@@ -527,7 +527,7 @@ class AgentExecutionLog(Base):
     autonomy_level = Column(Integer, default=2)
     provider_used = Column(String(180), default="deterministic-expert-engine")
     model_used = Column(String(100), default="rule-based-v1")
-    processing_type = Column(String(50), default="DETERMINISTIC_PYTHON_ENGINE")  # REAL_LLM, LOCAL_MODEL, DETERMINISTIC_PYTHON_ENGINE, TEMPLATE_ENGINE, FALLBACK
+    processing_type = Column(String(120), default="DETERMINISTIC_PYTHON_ENGINE")  # REAL_LLM, LOCAL_MODEL, DETERMINISTIC_PYTHON_ENGINE, TEMPLATE_ENGINE, FALLBACK
     tokens_consumed = Column(Integer, default=0)
     estimated_cost_brl = Column(Float, default=0.0)
     input_payload_json = Column(Text, default="{}")

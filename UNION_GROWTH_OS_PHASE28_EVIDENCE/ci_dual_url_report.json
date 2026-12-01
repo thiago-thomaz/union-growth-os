@@ -1,9 +1,9 @@
 {
-  "verified_at": "2026-12-01T14:11:01Z",
+  "verified_at": "2026-12-01T14:48:23Z",
   "trigger_type": "VERIFICATION_ONLY",
   "deployment_uuid": "",
   "expected_version": "2.5.0",
-  "expected_commit": "feae67232ede6318429810c8a62c6c2092b08443",
+  "expected_commit": "8e09016bab8ddc8ea225fdce58ca9fa111275a99",
   "all_passed": true,
   "targets": [
     {
@@ -12,50 +12,50 @@
         "/": {
           "ok": true,
           "status_code": 200,
-          "latency_ms": 142,
+          "latency_ms": 449,
           "error": ""
         },
         "/health": {
           "ok": true,
           "status_code": 200,
-          "latency_ms": 17,
+          "latency_ms": 24,
           "error": ""
         },
         "/ready": {
           "ok": true,
           "status_code": 200,
-          "latency_ms": 24,
+          "latency_ms": 26,
           "error": ""
         },
         "/api/v1/system/version": {
           "ok": true,
           "status_code": 200,
-          "latency_ms": 30,
+          "latency_ms": 37,
           "error": ""
         },
         "/api/v1/system/releases": {
           "ok": true,
           "status_code": 200,
-          "latency_ms": 33,
+          "latency_ms": 31,
           "error": ""
         },
         "/robots.txt": {
           "ok": true,
           "status_code": 200,
-          "latency_ms": 16,
+          "latency_ms": 18,
           "error": ""
         },
         "/sitemap.xml": {
           "ok": true,
           "status_code": 200,
-          "latency_ms": 18,
+          "latency_ms": 24,
           "error": ""
         }
       },
       "passed": true,
       "health": {
         "version": "2.5.0",
-        "git_commit": "feae67232ede6318429810c8a62c6c2092b08443",
+        "git_commit": "8e09016bab8ddc8ea225fdce58ca9fa111275a99",
         "database_status": "healthy",
         "is_fallback": false,
         "scheduler_running": true,
@@ -68,13 +68,13 @@
         "/": {
           "ok": true,
           "status_code": 200,
-          "latency_ms": 439,
+          "latency_ms": 334,
           "error": ""
         },
         "/health": {
           "ok": true,
           "status_code": 200,
-          "latency_ms": 33,
+          "latency_ms": 20,
           "error": ""
         },
         "/ready": {
@@ -86,32 +86,32 @@
         "/api/v1/system/version": {
           "ok": true,
           "status_code": 200,
-          "latency_ms": 33,
+          "latency_ms": 31,
           "error": ""
         },
         "/api/v1/system/releases": {
           "ok": true,
           "status_code": 200,
-          "latency_ms": 35,
+          "latency_ms": 25,
           "error": ""
         },
         "/robots.txt": {
           "ok": true,
           "status_code": 200,
-          "latency_ms": 28,
+          "latency_ms": 20,
           "error": ""
         },
         "/sitemap.xml": {
           "ok": true,
           "status_code": 200,
-          "latency_ms": 27,
+          "latency_ms": 28,
           "error": ""
         }
       },
       "passed": true,
       "health": {
         "version": "2.5.0",
-        "git_commit": "feae67232ede6318429810c8a62c6c2092b08443",
+        "git_commit": "8e09016bab8ddc8ea225fdce58ca9fa111275a99",
         "database_status": "healthy",
         "is_fallback": false,
         "scheduler_running": true,

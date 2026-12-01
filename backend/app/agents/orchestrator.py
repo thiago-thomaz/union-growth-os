@@ -1247,7 +1247,7 @@ class CentralOrchestrator:
             autonomy_level=autonomy,
             provider_used=provider_name[:178],
             model_used=model_label[:98],
-            processing_type=response_origin[:48],
+            processing_type=response_origin[:118],
             tokens_consumed=tokens_val,
             estimated_cost_brl=0.0,
             input_payload_json=json.dumps(params, ensure_ascii=False),

@@ -106,7 +106,7 @@ def run_automatic_schema_migrations(engine_instance=None):
     dialect_name = eng.dialect.name
     migrations = [
         ("agent_execution_logs", "model_used", "VARCHAR(100) DEFAULT 'rule-based-v1'"),
-        ("agent_execution_logs", "processing_type", "VARCHAR(50) DEFAULT 'DETERMINISTIC_PYTHON_ENGINE'"),
+        ("agent_execution_logs", "processing_type", "VARCHAR(120) DEFAULT 'DETERMINISTIC_PYTHON_ENGINE'"),
         ("agent_execution_logs", "tokens_consumed", "INTEGER DEFAULT 0"),
         ("agent_execution_logs", "estimated_cost_brl", "FLOAT DEFAULT 0.0"),
         ("content_factory_items", "responsible_agent", "VARCHAR(80) DEFAULT 'AGENT_04_SOCIAL'"),
@@ -176,6 +176,7 @@ def run_automatic_schema_migrations(engine_instance=None):
         if dialect_name == "postgresql":
             for widen_sql in (
                 "ALTER TABLE agent_execution_logs ALTER COLUMN provider_used TYPE VARCHAR(180);",
+                "ALTER TABLE agent_execution_logs ALTER COLUMN processing_type TYPE VARCHAR(120);",
             ):
                 try:
                     conn.execute(text(widen_sql))

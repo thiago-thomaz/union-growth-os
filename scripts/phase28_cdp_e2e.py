@@ -208,7 +208,13 @@ async def run_phase28_e2e():
             await asyncio.sleep(2.2)
             await cdp.wait_idle()
 
-            # 1. Global Header SemVer Badge v2.5.0 + Drawer
+            # 1. Dashboard Overview + Global Header SemVer Badge v2.5.0 + Drawer
+            dashboard_ok = await cdp.evaluate("""
+                (() => {
+                    const t = document.querySelector('main')?.innerText || '';
+                    return t.includes('Growth Score') && t.includes('ASK UNION');
+                })()
+            """)
             header_v25_ok = await cdp.evaluate("""
                 (() => {
                     const b = document.querySelector('#ug-version-badge-btn');
@@ -219,6 +225,7 @@ async def run_phase28_e2e():
             """)
             await cdp.evaluate("document.querySelector('#ug-version-badge-btn')?.click()")
             await cdp.wait_for_text("body", "2.5.0", timeout_s=8.0)
+            release_history_ok = await cdp.evaluate("(document.body.innerText || '').includes('Histórico de Releases')")
             sh1 = await cdp.screenshot("01_phase28_header_v250_drawer.png")
             if sh1:
                 report["screenshots"].append(sh1)
@@ -271,11 +278,17 @@ async def run_phase28_e2e():
             if sh4:
                 report["screenshots"].append(sh4)
 
-            # 4. AI Engines Hub Telemetry & Pollinations Free Tier
+            # 4. AI Agents Overview & AI Engines Hub Telemetry & Pollinations Free Tier
             await cdp.click_by_text("header button", "Modo Simples")
             await asyncio.sleep(0.5)
             await cdp.click_by_text("aside button", "Inteligência Artificial")
             await asyncio.sleep(0.6)
+            agents_ok = await cdp.evaluate("""
+                (() => {
+                    const t = document.querySelector('main')?.innerText || '';
+                    return t.includes('AI CEO') && (t.includes('Agentes') || t.includes('HYBRID') || t.includes('DETERMINISTIC'));
+                })()
+            """)
             await cdp.click_by_text('nav[aria-label*="Submenus"] button', "Modelos & Provedores")
             await cdp.wait_for_text("main", "Telemetria Multimotor", timeout_s=15.0)
             ai_telemetry_ok = await cdp.evaluate("""
@@ -336,10 +349,13 @@ async def run_phase28_e2e():
             report["checks"] = {
                 "login_ok": login_ok,
                 "switched_qa": switched_qa,
+                "dashboard_ok": dashboard_ok,
                 "header_v25_ok": header_v25_ok,
+                "release_history_ok": release_history_ok,
                 "pillars_31_ok": pillars_31_ok,
                 "pendencies_ok": pendencies_ok,
                 "free_connectors_ok": free_connectors_ok,
+                "agents_ok": agents_ok,
                 "ai_telemetry_ok": ai_telemetry_ok,
                 "cycle_and_toggle_ok": cycle_and_toggle_ok,
             }

@@ -3131,6 +3131,14 @@ def test_54_phase28_maturity_31_pillars_pendency_resolution_ai_free_connectors_a
     assert cyc2.json()["deduplicated"] is True
     assert cyc2.json()["cycle_key"] == c1_data["cycle_key"]
 
+    # 8. Validação definitiva do tamanho do campo processing_type (>= 120 chars) + persistência sem truncamento em 50 chars
+    from app.models.entities import AgentExecutionLog
+    assert AgentExecutionLog.__table__.c.processing_type.type.length >= 120
+    exec_logs = client.get("/api/v1/agents/executions", headers=h)
+    if exec_logs.status_code == 200 and isinstance(exec_logs.json(), list):
+        assert any(len(str(item.get("processing_type", ""))) > 50 for item in exec_logs.json())
+
+
 
 
 
