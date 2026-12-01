@@ -9,7 +9,7 @@ Pontuação calculada por evidência verificada via `GET /api/v1/system/maturity
 | **OPERACIONAL** (`6` pilares: B, L, Y, Z, AA, AE) | **91.5** | **90.5** | `STRONG` | Pilar `Y` CI/CD (`86.0`) depende de Secrets Coolify no GitHub |
 | **FUNCIONAL** (`6` pilares: C, P, Q, R, S, T) | **91.5** | **91.5** | `STRONG` | Ciclo autônomo em Modo Assistido até OAuth social/GA4/GSC |
 | **PRODUTO** (`4` pilares: M, N, O, AD) | **91.8** | **91.8** | `STRONG` | `S08` PDF `<5ms` corrigido, 0px overflow, acessibilidade AA |
-| **IA** (`2` pilares: J, K) | **88.0** | **91.0** | `STRONG`/`OP` | Pollinations Free (`498.8ms`, R$ 0) operacional; aguarda nova chave BYO Gemini/Groq |
+| **IA** (`2` pilares: J, K) | **88.0** | **91.0** | `STRONG`/`OP` | Pollinations Free (`2/2 ok • 6259ms`, R$ 0) operacional; aguarda nova chave BYO Gemini/Groq |
 | **COMERCIAL** (`2` pilares: U, V) | **83.5** | **83.5** | `OPERATIONAL` | Sandbox `charge_enabled=false` aguarda aprovação do proprietário (`U=79.0`) |
 | **INTEGRACOES** (`1` pilar: I) | **52.5** | **52.5** | `PARTIAL_EXTERNAL` | `4/5` conectores públicos operacionais + `1/18` catálogo; `17` OAuths aguardam chaves |
 | **MÉDIA GERAL DOS 31 PILARES** | **89.6/100** | **89.6/100** | `PRODUCTION_READY` | Score histórico 25 categorias persistido em QA: **`86.9/100`** |

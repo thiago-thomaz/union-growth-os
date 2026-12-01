@@ -17,7 +17,9 @@
 - **Correção S08 (PDF Latência Zero) & Hardening CI/CD (`CommercialRevenueWorkspace.tsx`, `scripts/ci_deploy_and_verify.py`, `scripts/ci_rollback_verify.py`, `.github/workflows/ci-cd.yml`)**:
   - Cache em memória / prefetch assíncrono do HTML de propostas permitindo abertura síncrona `<5ms` via `Blob` no clique de `PDF`.
   - CI/CD endurecido com paridade SemVer automática, dual-URL check e suporte a rollback manual (`workflow_dispatch`).
-- **Qualidade Local Pré-Deploy**: `npx tsc --noEmit` + `npm run build` (`86.5 kB` `/` | First Load `192 kB`) e `55/55` pytest aprovados (`75.73s`).
+- **Migração PostgreSQL & Validação Final (`92e336eb`)**:
+  - Coluna `agent_execution_logs.processing_type` ampliada permanentemente no PostgreSQL para `VARCHAR(120)` de forma idempotente e não-destrutiva (comprovada com payload de `58` chars e preservação integral dos dados nos `5` tenants).
+  - **Qualidade Verificada (`v2.5.0`)**: `npx tsc --noEmit` (`EXIT=0`), `npm run build` (`EXIT=0`, `86.5 kB` `/` | First Load `192 kB`), **`55/55` pytest** (`EXIT=0`, `156.48s`), `phase28_cdp_e2e.py` (`EXIT=0`, `11/11` checks), mais regressões `phase22` (`13/13`), `phase23` (`20/20`), `phase24` (`3/3`), `phase25` (`8/8`) e `phase26` (`11/11`) com `EXIT=0`, e `phase27` (`10/12`, `EXIT=1` apenas pelas 2 asserções legadas `v2.4.0` e aba inicial antiga).
 
 ## [2.4.0 — FASE 27] — 2026-11-27
 
