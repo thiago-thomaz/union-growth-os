@@ -1226,33 +1226,35 @@ class CentralOrchestrator:
         }
         output_data["_response_origin"] = response_origin
         output_data["_llm_used"] = llm_used
-        provider_name = f"{provider_name[:90]} | origem={response_origin}"[:180]
+        provider_name = f"{provider_name[:90]} | origem={response_origin}"[:178]
 
         model_label = output_data.get("_llm_model") or (
             "ollama/llama3.2" if response_origin == "LOCAL_MODEL"
             else ("gemini-2.5-flash" if response_origin == "REAL_LLM"
-            else ("framework-template-v1" if response_origin == "TEMPLATE_ENGINE" else "python-rules-v1"))
-        )
+            else ("pollinations/openai" if "pollinations_free" in response_origin
+            else ("router/llm" if response_origin.startswith("REAL_LLM")
+            else ("framework-template-v1" if response_origin == "TEMPLATE_ENGINE" else "python-rules-v1"))))
+        )[:98]
         tokens_val = int(output_data.get("_tokens_consumed", 350) if llm_used else 0)
 
         log_entry = AgentExecutionLog(
             tenant_id=tenant.id,
             workflow_run_id=contract.workflow_run_id,
             agent_id=aid,
-            agent_name=agent_meta["name"],
-            task_name=contract.task_name,
-            parent_agent_id=contract.sender_agent,
+            agent_name=agent_meta["name"][:118],
+            task_name=contract.task_name[:138],
+            parent_agent_id=(contract.sender_agent or "")[:58],
             autonomy_level=autonomy,
-            provider_used=provider_name,
-            model_used=model_label,
-            processing_type=response_origin,
+            provider_used=provider_name[:178],
+            model_used=model_label[:98],
+            processing_type=response_origin[:48],
             tokens_consumed=tokens_val,
             estimated_cost_brl=0.0,
             input_payload_json=json.dumps(params, ensure_ascii=False),
             output_payload_json=json.dumps(output_data, ensure_ascii=False),
             quality_score=96.0,
             duration_ms=duration_ms,
-            status=status_str,
+            status=status_str[:38],
         )
         db.add(log_entry)
         db.commit()

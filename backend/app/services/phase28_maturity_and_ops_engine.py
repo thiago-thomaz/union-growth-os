@@ -834,7 +834,7 @@ def run_complete_autonomous_marketing_cycle_service(
         stages_completed_json=json.dumps(stages, ensure_ascii=False),
         artifacts_summary_json=json.dumps(artifacts, ensure_ascii=False),
         metrics_collected_json=json.dumps(metrics, ensure_ascii=False),
-        ai_provider_used=res_copy.response_origin,
+        ai_provider_used=(res_copy.response_origin or "hybrid")[:78],
         total_duration_ms=duration_ms,
     )
     db.add(cycle_row)

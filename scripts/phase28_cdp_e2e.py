@@ -294,15 +294,18 @@ async def run_phase28_e2e():
             await cdp.click_by_text('nav[aria-label*="Submenus"] button', "Automações 24/7")
             await cdp.wait_for_text("main", "Ciclo Autônomo Completo de Marketing", timeout_s=15.0)
             await cdp.click_by_text("main button", "Executar Ciclo Autônomo (10 Etapas)")
-            await asyncio.sleep(5.0)
+            await cdp.wait_for_text("body", "etapas concluídas", timeout_s=22.0)
+            await asyncio.sleep(0.6)
             toggled_pause = await cdp.click_by_text("main button", "Pausar")
-            await asyncio.sleep(1.5)
+            await cdp.wait_for_text("main", "Retomar", timeout_s=10.0)
+            await asyncio.sleep(0.4)
             toggled_resume = await cdp.click_by_text("main button", "Retomar")
-            await asyncio.sleep(1.5)
+            await cdp.wait_idle()
+            await asyncio.sleep(0.8)
             cycle_and_toggle_ok = await cdp.evaluate("""
                 (() => {
                     const t = document.querySelector('main')?.innerText || '';
-                    return t.includes('Ciclo Autônomo Completo de Marketing') && (t.includes('Pausar') || t.includes('Retomar'));
+                    return t.includes('Ciclo Autônomo Completo de Marketing') && t.includes('Pausar');
                 })()
             """) and toggled_pause and toggled_resume
             sh6 = await cdp.screenshot("06_phase28_automations_toggle_autonomous_cycle.png")

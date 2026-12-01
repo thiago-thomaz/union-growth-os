@@ -2004,6 +2004,10 @@ class AIRouter:
                     db.add(fb_rec)
 
                 db.commit()
+                if prov_rec:
+                    prov_rec.status = "CONNECTED"
+                    prov_rec.last_error = ""
+                    db.commit()
                 breaker_store.pop(cb_key, None)
                 ok_payload = {
                     "ok": True,
