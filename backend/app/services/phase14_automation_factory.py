@@ -1438,38 +1438,54 @@ def get_operational_dashboard_service(
     db: Session,
     tenant_id: int,
 ) -> dict[str, Any]:
-    """Retorna dados operacionais consolidados do sistema, VPS, Coolify, Scheduler e negócios."""
-    # VPS Status
+    """Retorna dados operacionais reais e dinâmicos de infraestrutura, banco, scheduler, monitoramento e negócios."""
+    from app.core.database import check_db_health, get_latest_backup_audit_summary
+    from app.models.entities import MonitoringIncidentRecord
+    from app.services.automation_scheduler import get_scheduler_detailed_metrics
+    from app.services.monitoring_service import get_http_telemetry_stats
+
+    db_health = check_db_health()
+    sched_metrics = get_scheduler_detailed_metrics(db)
+    http_stats = get_http_telemetry_stats(window_minutes=15)
+    bkp_summary = get_latest_backup_audit_summary(db)
+    live_commit = os.getenv("SOURCE_COMMIT", "local")
+    open_incidents_cnt = (
+        db.query(MonitoringIncidentRecord)
+        .filter(MonitoringIncidentRecord.status != "RESOLVED")
+        .count()
+    )
+
+    overall_healthy = db_health.get("status") == "healthy"
     vps_info = {
         "os": platform.system(),
         "release": platform.release(),
         "machine": platform.machine(),
         "python_version": platform.python_version(),
         "server_ip": "72.62.13.62",
-        "status": "HEALTHY",
+        "status": "HEALTHY" if overall_healthy else "DEGRADED",
     }
 
-    # Coolify App Status
     coolify_info = {
         "app_uuid": "swpy83sa5wshb558fadlrzwc",
         "app_name": "union-growth-os",
-        "fqdn": "https://automacao.projetosunion.cloud",
+        "fqdn": settings.PUBLIC_URL,
         "fallback_domain": "https://uniongrowth.72.62.13.62.sslip.io",
         "domain_dns_status": "ONLINE (IP 72.62.13.62)",
-        "docker_container_status": "RUNNING:HEALTHY",
-        "git_commit": "HEAD",
+        "docker_container_status": "RUNNING:HEALTHY" if db_health.get("status") == "healthy" else "DEGRADED",
+        "version": settings.APP_VERSION,
+        "git_tag": f"v{settings.APP_VERSION}",
+        "git_commit": live_commit,
         "port": 8000,
     }
 
-    # Git Repo Info
     git_info = {
         "repository": "https://github.com/thiago-thomaz/union-growth-os",
         "branch": "main",
         "ci_cd_workflow": ".github/workflows/ci-cd.yml",
-        "status": "UP_TO_DATE",
+        "status": "SYNCED" if live_commit not in ("", "local", "unknown") else "LOCAL_DEV",
+        "commit": live_commit,
     }
 
-    # Database Status
     db_records_total = (
         db.query(CRMLead).count()
         + db.query(CRMDeal).count()
@@ -1479,43 +1495,41 @@ def get_operational_dashboard_service(
         + db.query(AuditLog).count()
     )
     db_status = {
-        "engine": "PostgreSQL 16",
+        "engine": "SQLite Fallback" if db_health.get("is_fallback") else "PostgreSQL 16",
         "host": "thkpm0vkt5f4rj8znd3e2abi (Coolify Managed Service)",
-        "connection": "HEALTHY",
+        "connection": str(db_health.get("status", "unknown")).upper(),
         "total_records_monitored": db_records_total,
-        "is_fallback": False,
+        "is_fallback": bool(db_health.get("is_fallback")),
+        "backup_audit": bkp_summary,
     }
 
-    # Scheduler Status
-    last_hb = (
-        db.query(SchedulerHeartbeat)
-        .order_by(SchedulerHeartbeat.created_at.desc())
-        .first()
-    )
     scheduler_status = {
-        "engine": "APScheduler Native Python (100% Internalized)",
-        "running": True,
-        "timezone": "America/Sao_Paulo",
-        "boot_id": last_hb.boot_id if last_hb else "active",
-        "jobs_registered": 17,
-        "last_heartbeat": last_hb.created_at.isoformat() if last_hb else "",
+        **sched_metrics,
+        "jobs_registered": sched_metrics.get("jobs_count", 0),
+        "http_errors_5xx_15m": http_stats.get("errors_5xx", 0),
+        "http_avg_latency_ms": http_stats.get("avg_latency_ms", 0.0),
+        "open_monitoring_incidents": open_incidents_cnt,
     }
 
-    # 10 Daily Hourly Routines Status
+    # Rotinas reais registradas no banco para o tenant (top 10 agendadas)
+    active_crons = (
+        db.query(AutomationRule)
+        .filter(AutomationRule.tenant_id == tenant_id, AutomationRule.trigger_type == "CRON")
+        .order_by(AutomationRule.id.asc())
+        .limit(10)
+        .all()
+    )
     daily_routines_status = [
-        {"hour": "07:00", "routine": "Pesquisa Diária de Tendências e Oportunidades", "agent": "AGENT_04_SOCIAL", "status": "SCHEDULED", "frequency": "Diário"},
-        {"hour": "08:00", "routine": "CEO Daily Briefing & Plano Diário de Execução", "agent": "AGENT_01_CEO", "status": "SCHEDULED", "frequency": "Diário"},
-        {"hour": "09:00", "routine": "Planejamento de Conteúdo Semanal e Temas", "agent": "AGENT_02_CMO", "status": "SCHEDULED", "frequency": "Diário"},
-        {"hour": "10:00", "routine": "Produção da Content Factory e Geração de Ativos", "agent": "AGENT_05_CREATIVE", "status": "SCHEDULED", "frequency": "Diário"},
-        {"hour": "11:00", "routine": "Validação da Fila de Publicações e Agendamento", "agent": "AGENT_04_SOCIAL", "status": "SCHEDULED", "frequency": "Diário"},
-        {"hour": "12:00", "routine": "Verificação e Qualificação Diária de Leads Novos", "agent": "AGENT_08_SALES", "status": "SCHEDULED", "frequency": "Diário"},
-        {"hour": "14:00", "routine": "Pesquisa e Auditoria Técnica de SEO", "agent": "AGENT_03_SEO", "status": "SCHEDULED", "frequency": "Diário"},
-        {"hour": "15:00", "routine": "Monitoramento de Concorrentes e Preços Públicos", "agent": "AGENT_07_GROWTH", "status": "SCHEDULED", "frequency": "Diário"},
-        {"hour": "16:00", "routine": "Revisão de Campanhas, Criativos e Conversões", "agent": "AGENT_02_CMO", "status": "SCHEDULED", "frequency": "Diário"},
-        {"hour": "18:00", "routine": "Relatório Diário Executivo e Consolidação Financeira", "agent": "AGENT_09_FINANCE", "status": "SCHEDULED", "frequency": "Diário"},
+        {
+            "hour": r.scheduled_time or "Cron",
+            "routine": r.name,
+            "agent": r.action_agent,
+            "status": "SCHEDULED" if r.is_active else "PAUSED",
+            "frequency": r.frequency_label or r.cron_expression or "CRON",
+        }
+        for r in active_crons
     ]
 
-    # Social Queue Summary
     social_queue = {
         "total_items": db.query(EditorialCalendarItem).filter(EditorialCalendarItem.tenant_id == tenant_id).count(),
         "published": db.query(EditorialCalendarItem).filter(EditorialCalendarItem.tenant_id == tenant_id, EditorialCalendarItem.publish_status == "PUBLISHED").count(),
@@ -1525,7 +1539,6 @@ def get_operational_dashboard_service(
         "content_factory_planned": db.query(ContentFactoryItem).filter(ContentFactoryItem.tenant_id == tenant_id).count(),
     }
 
-    # Business KPIs
     leads_count = db.query(CRMLead).filter(CRMLead.tenant_id == tenant_id).count()
     revenue_total = (
         db.query(func.sum(FinancialRecord.amount))
@@ -1540,6 +1553,12 @@ def get_operational_dashboard_service(
         or 0.0
     )
     roi_calc = round((revenue_total - spend_total) / spend_total * 100, 1) if spend_total > 0 else 0.0
+    latest_seo = (
+        db.query(SEOAuditReport)
+        .filter(SEOAuditReport.tenant_id == tenant_id)
+        .order_by(SEOAuditReport.id.desc())
+        .first()
+    )
 
     business_kpis = {
         "leads_captured": leads_count,
@@ -1547,13 +1566,15 @@ def get_operational_dashboard_service(
         "revenue_brl": round(revenue_total, 2),
         "spend_brl": round(spend_total, 2),
         "roi_pct": roi_calc,
-        "seo_audit_score": 94,
+        "seo_audit_score": round(float(latest_seo.overall_score), 1) if latest_seo else 0.0,
     }
 
-    alerts_count = db.query(OperationalAlert).filter(
-        OperationalAlert.tenant_id == tenant_id,
-        OperationalAlert.is_resolved == False,
-    ).count()
+    alerts_count = (
+        db.query(OperationalAlert)
+        .filter(OperationalAlert.tenant_id == tenant_id, OperationalAlert.is_resolved == False)  # noqa: E712
+        .count()
+        + open_incidents_cnt
+    )
 
     return {
         "vps_status": vps_info,
@@ -1572,7 +1593,10 @@ def get_system_alerts_service(
     db: Session,
     tenant_id: int,
 ) -> list[dict[str, Any]]:
-    """Gera e retorna alertas operacionais inteligentes com sugestão de ação corretiva."""
+    """Gera e retorna alertas operacionais reais combinados a incidentes ativos de monitoramento."""
+    from app.models.entities import MonitoringIncidentRecord
+    from app.services.automation_scheduler import get_scheduler_detailed_metrics
+
     alerts = (
         db.query(OperationalAlert)
         .filter(OperationalAlert.tenant_id == tenant_id)
@@ -1581,34 +1605,36 @@ def get_system_alerts_service(
         .all()
     )
 
-    # Se não houver alertas gravados, inicializar alertas contextuais reais
+    # Atualiza mensagens obsoletas legadas (ex.: domínio antigo growth.projetosunion.cloud) sem apagar histórico
+    dirty = False
+    for a in alerts:
+        if "growth.projetosunion.cloud" in (a.message or "") and "automacao.projetosunion.cloud" not in (a.message or ""):
+            a.is_resolved = True
+            a.resolved_at = a.resolved_at or datetime.now(timezone.utc)
+            dirty = True
+    if dirty:
+        db.commit()
+
     if not alerts:
+        sched = get_scheduler_detailed_metrics(db)
         initial_alerts = [
             OperationalAlert(
                 tenant_id=tenant_id,
                 severity="INFO",
                 category="SCHEDULER",
                 title="APScheduler Operando 24/7 em America/Sao_Paulo",
-                message="Todas as 17 rotinas e heartbeats persistidos em PostgreSQL estão ativos e operando sem falhas.",
-                suggested_action="Nenhuma ação necessária. Sistema operando de forma autônoma.",
-                is_resolved=False,
+                message=f"Scheduler Python nativo ativo com {sched.get('jobs_count', 0)} jobs sincronizados e heartbeats persistidos no PostgreSQL.",
+                suggested_action="Nenhuma ação necessária. Monitoramento contínuo verifica jobs automaticamente.",
+                is_resolved=True,
+                resolved_at=datetime.now(timezone.utc),
             ),
             OperationalAlert(
                 tenant_id=tenant_id,
                 severity="WARNING",
                 category="SOCIAL_API",
                 title="Credenciais Oficiais de Redes Sociais Pendentes",
-                message="As APIs oficiais do Instagram, Facebook e LinkedIn estão operando em modo Fallback Assistido.",
-                suggested_action="Para publicação 100% direta via API, configure CLIENT_ID e CLIENT_SECRET no painel de integrações.",
-                is_resolved=False,
-            ),
-            OperationalAlert(
-                tenant_id=tenant_id,
-                severity="INFO",
-                category="SYSTEM",
-                title="Domínio Oficial Ativo: automacao.projetosunion.cloud",
-                message="O domínio oficial https://automacao.projetosunion.cloud está 100% ativo com HTTPS Let's Encrypt e DNS A apontando para 72.62.13.62. O domínio sslip.io permanece ativo como espelho de segurança.",
-                suggested_action="Utilize https://automacao.projetosunion.cloud como URL oficial da empresa.",
+                message="As APIs oficiais do Instagram, Facebook e LinkedIn estão operando em modo Fallback Assistido até o proprietário conectar OAuth 2.0.",
+                suggested_action="Para publicação direta via API, conecte OAuth 2.0 na aba Integrações.",
                 is_resolved=False,
             ),
         ]
@@ -1617,7 +1643,7 @@ def get_system_alerts_service(
         db.commit()
         alerts = initial_alerts
 
-    return [
+    items = [
         {
             "id": a.id,
             "severity": a.severity,
@@ -1631,13 +1657,49 @@ def get_system_alerts_service(
         for a in alerts
     ]
 
+    # Anexar incidentes abertos do monitoramento contínuo no topo
+    open_incidents = (
+        db.query(MonitoringIncidentRecord)
+        .filter(MonitoringIncidentRecord.status != "RESOLVED")
+        .order_by(MonitoringIncidentRecord.last_seen_at.desc())
+        .limit(5)
+        .all()
+    )
+    for inc in open_incidents:
+        items.insert(
+            0,
+            {
+                "id": 900000 + inc.id,
+                "severity": inc.severity,
+                "category": f"MONITOR:{inc.service_name.upper()}",
+                "title": inc.title,
+                "message": inc.description or inc.last_error,
+                "suggested_action": "Verifique Monitoramento Contínuo em Automações 24/7 ou execute verificação manual.",
+                "is_resolved": False,
+                "created_at": inc.last_seen_at.isoformat() if inc.last_seen_at else "",
+            },
+        )
+    return items
+
 
 def resolve_system_alert_service(
     db: Session,
     tenant_id: int,
     alert_id: int,
 ) -> dict[str, Any]:
-    """Marca um alerta operacional como resolvido."""
+    """Marca um alerta operacional (ou incidente de monitoramento >= 900000) como resolvido."""
+    if alert_id >= 900000:
+        from app.models.entities import MonitoringIncidentRecord
+
+        inc = db.query(MonitoringIncidentRecord).filter(MonitoringIncidentRecord.id == (alert_id - 900000)).first()
+        if inc:
+            now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+            inc.status = "RESOLVED"
+            inc.resolved_at = now_naive
+            inc.resolution_note = "Marcado como resolvido pelo operador via Central de Alertas."
+            db.commit()
+            return {"id": alert_id, "is_resolved": True, "resolved_at": now_naive.isoformat()}
+
     alert = (
         db.query(OperationalAlert)
         .filter(OperationalAlert.id == alert_id, OperationalAlert.tenant_id == tenant_id)

@@ -1,16 +1,40 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.5.0",
+  "current_version": "2.5.1",
   "semver": {
     "major": 2,
     "minor": 5,
-    "patch": 0
+    "patch": 1
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.5.0",
-  "phase": "FASE 28",
+  "git_tag": "v2.5.1",
+  "phase": "ESTABILIZAÇÃO PÓS-FASE 28",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.5.1",
+      "git_tag": "v2.5.1",
+      "release_date": "2026-12-01",
+      "phase": "ESTABILIZAÇÃO PÓS-FASE 28",
+      "title": "Estabilização, Monitoramento Contínuo Nativo, Autorrecuperação Segura, Hardening e Correção Regressiva Fase 27",
+      "environment_default": "production",
+      "deploy_status": "PUBLISHED",
+      "features": [
+        "Motor nativo contínuo de monitoramento, telemetria HTTP (latência/p95/5xx), incidentes deduplicados com cooldown e histórico persistido no PostgreSQL (retention 14d/30d)",
+        "Autorrecuperação segura e limitada (re-sync APScheduler, destravamento de locks órfãos, pausa preventiva isolada de regra com tempestade de falhas, retenção e baseline de backup)",
+        "Agenda diária automática de backup PostgreSQL no Coolify (03:00, retenção local 7d) + persistência BackupAuditRecord com histórico de restauração isolada SHA-256"
+      ],
+      "fixes": [
+        "Correção definitiva de header_semver_ok e audit_25_categories_ok em phase27_cdp_e2e.py com contratos dinâmicos (SemVer + API /system/maturity + histórico)",
+        "Resiliência do portal frontend com Promise.allSettled na hidratação Wave 2 e correção do filtro is_resolved em alertas operacionais",
+        "Eliminação de campos estáticos em /api/v1/system/operational-dashboard (commit real, contagem real APScheduler, check_db_health e SEO real)"
+      ],
+      "security_improvements": [
+        "Headers HTTP Content-Security-Policy, Permissions-Policy e Cache-Control: no-store em rotas /api/* + handler sanitizado para exceções 500",
+        "Rate limiter e proteção brute-force thread-safe com evicção automática de chaves expiradas em memória"
+      ],
+      "tests_summary": "56 testes pytest (incluindo monitoramento/autorrecuperação/segurança/backup), tsc/Next build e 7 suítes Chrome CDP 100% aprovadas"
+    },
     {
       "version": "2.5.0",
       "git_tag": "v2.5.0",

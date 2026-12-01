@@ -1467,6 +1467,65 @@ class MarketingAutonomousCycleRecord(Base):
     created_at = Column(DateTime, default=utcnow)
 
 
+# ESTABILIZAÇÃO v2.5.1: Histórico Contínuo de Monitoramento, Incidentes e Auditoria de Backup
+class MonitoringCheckRecord(Base):
+    __tablename__ = "monitoring_check_records"
+
+    id = Column(Integer, primary_key=True, index=True)
+    service_name = Column(String(80), nullable=False, index=True)
+    status = Column(String(30), nullable=False, index=True)  # OK, DEGRADED, ERROR
+    severity = Column(String(20), nullable=False, default="INFO")  # INFO, WARNING, ERROR, CRITICAL
+    latency_ms = Column(Float, default=0.0)
+    source = Column(String(40), default="SCHEDULER")  # SCHEDULER, API, SELF_HEAL, BACKUP
+    version = Column(String(40), default="")
+    git_commit = Column(String(80), default="")
+    error_message = Column(Text, default="")
+    details_json = Column(Text, default="{}")
+    created_at = Column(DateTime, default=utcnow, index=True)
+
+
+class MonitoringIncidentRecord(Base):
+    __tablename__ = "monitoring_incidents"
+
+    id = Column(Integer, primary_key=True, index=True)
+    incident_key = Column(String(120), nullable=False, unique=True, index=True)
+    service_name = Column(String(80), nullable=False, index=True)
+    severity = Column(String(20), nullable=False, default="WARNING")  # INFO, WARNING, ERROR, CRITICAL
+    status = Column(String(30), nullable=False, default="OPEN", index=True)  # OPEN, RECOVERING, RESOLVED
+    title = Column(String(255), nullable=False)
+    description = Column(Text, default="")
+    occurrences = Column(Integer, default=1)
+    recovery_attempts = Column(Integer, default=0)
+    max_recovery_attempts = Column(Integer, default=3)
+    cooldown_until = Column(DateTime, nullable=True)
+    last_error = Column(Text, default="")
+    resolution_note = Column(Text, default="")
+    version = Column(String(40), default="")
+    git_commit = Column(String(80), default="")
+    first_seen_at = Column(DateTime, default=utcnow)
+    last_seen_at = Column(DateTime, default=utcnow)
+    resolved_at = Column(DateTime, nullable=True)
+
+
+class BackupAuditRecord(Base):
+    __tablename__ = "backup_audit_records"
+
+    id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, nullable=True, index=True)
+    backup_file = Column(String(255), nullable=False)
+    size_bytes = Column(Integer, default=0)
+    sha256 = Column(String(64), nullable=False)
+    total_records = Column(Integer, default=0)
+    tables_count = Column(Integer, default=0)
+    engine_source = Column(String(40), default="postgresql")
+    restore_verified = Column(Boolean, default=False)
+    restore_verified_at = Column(DateTime, nullable=True)
+    restore_target = Column(String(120), default="")
+    error_message = Column(Text, default="")
+    created_at = Column(DateTime, default=utcnow, index=True)
+
+
+
 
 
 

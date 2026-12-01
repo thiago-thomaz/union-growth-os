@@ -106,7 +106,7 @@ export function MyWorkHub({
     }
 
     for (const al of systemAlerts || []) {
-      const resolved = al.status === "RESOLVED";
+      const resolved = Boolean(al.is_resolved) || al.status === "RESOLVED";
       list.push({
         id: `alert-${al.id || al.title}`,
         kind: "ALERT",

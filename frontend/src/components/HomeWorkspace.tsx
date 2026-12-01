@@ -105,7 +105,7 @@ export function HomeWorkspace({
   ).length;
   const campaignsCount = (marketingData?.campaigns || []).length;
   const pendingApprovals = (approvalsData || []).filter((a: any) => a.status === "PENDING");
-  const openAlerts = (systemAlerts || []).filter((a: any) => a.status !== "RESOLVED");
+  const openAlerts = (systemAlerts || []).filter((a: any) => !a.is_resolved && a.status !== "RESOLVED");
   const recentLogs: any[] = overviewData?.recent_agent_logs || [];
 
   // Progresso discreto de Onboarding (6 Etapas)

@@ -3026,10 +3026,15 @@ def test_54_phase28_maturity_31_pillars_pendency_resolution_ai_free_connectors_a
     token = admin_token(client)
     h = _auth_headers(token)
 
-    # 1. SemVer oficial v2.5.0 e Matriz de 31 Pilares + 7 Dimensões
+    # 1. SemVer oficial (validado dinamicamente contra release_manifest.json) e Matriz de 31 Pilares + 7 Dimensões
+    import re
+    from app.core.config import load_release_manifest
+
+    manifest = load_release_manifest()
     v_res = client.get("/api/v1/system/version", headers=h)
     assert v_res.status_code == 200
-    assert v_res.json()["version"] == "2.5.0"
+    assert re.match(r"^\d+\.\d+\.\d+$", v_res.json()["version"])
+    assert v_res.json()["version"] == manifest["current_version"]
 
     m_res = client.get("/api/v1/system/maturity", headers=h)
     assert m_res.status_code == 200
@@ -3137,6 +3142,130 @@ def test_54_phase28_maturity_31_pillars_pendency_resolution_ai_free_connectors_a
     exec_logs = client.get("/api/v1/agents/executions", headers=h)
     if exec_logs.status_code == 200 and isinstance(exec_logs.json(), list):
         assert any(len(str(item.get("processing_type", ""))) > 50 for item in exec_logs.json())
+
+
+def test_55_stabilization_monitoring_self_recovery_backup_security_and_contracts(client: TestClient):
+    """
+    ESTABILIZAÇÃO v2.5.1:
+    Valida monitoramento contínuo nativo, telemetria HTTP, política de incidentes com cooldown/limite,
+    autorrecuperação segura de scheduler/locks, persistência BackupAuditRecord + retenção,
+    headers HTTP defensivos (CSP, Permissions-Policy, Cache-Control), rate-limit bounded e contratos dinâmicos.
+    """
+    import time
+    from app.core.config import load_release_manifest
+    from app.core.database import SessionLocal
+    from app.core.security import _rate_buckets, _prune_stale_ip_buckets
+    from app.models.entities import AutomationExecution, MonitoringCheckRecord, MonitoringIncidentRecord
+    from app.services.automation_scheduler import _running_rules_lock, _running_rules_started_at, execute_automation_rule, ensure_tenant_automations_seeded
+    from app.services.monitoring_service import (
+        _open_or_update_incident,
+        _resolve_incident_if_open,
+        run_continuous_monitoring_cycle,
+    )
+
+    token = admin_token(client)
+    h = _auth_headers(token)
+
+    # 1. Headers de segurança defensivos em /health e /api/v1/* + Paridade dinâmica SemVer
+    r_hlt = client.get("/health")
+    assert r_hlt.status_code == 200
+    assert r_hlt.headers.get("x-content-type-options") == "nosniff"
+    assert r_hlt.headers.get("x-frame-options") == "SAMEORIGIN"
+    assert "default-src 'self'" in (r_hlt.headers.get("content-security-policy") or "")
+    assert r_hlt.headers.get("permissions-policy") == "camera=(), microphone=(), geolocation=()"
+
+    r_ver = client.get("/api/v1/system/version")
+    assert r_ver.status_code == 200
+    assert "no-store" in (r_ver.headers.get("cache-control") or "")
+    manifest = load_release_manifest()
+    assert r_ver.json()["version"] == manifest["current_version"]
+    assert r_hlt.json()["version"] == manifest["current_version"]
+
+    # 2. Execução do ciclo de monitoramento contínuo & Persistência no banco
+    r_run = client.post("/api/v1/system/monitoring/run", headers=h, json={"check_public_urls": False})
+    assert r_run.status_code == 200
+    run_data = r_run.json()
+    assert run_data["overall_status"] in ("OPERATIONAL", "ATTENTION", "DEGRADED")
+    assert len(run_data["checks"]) >= 4
+
+    r_mon = client.get("/api/v1/system/monitoring", headers=h)
+    assert r_mon.status_code == 200
+    mon = r_mon.json()
+    assert mon["version"] == manifest["current_version"]
+    assert len(mon["recent_checks"]) >= 4
+    assert "scheduler" in mon and "http_telemetry" in mon and "backups" in mon
+    assert "separation_disclaimer" in mon
+
+    # 3. Dashboard Operacional sem valores estáticos antigos ("HEAD" / seo 94 fixo)
+    r_op = client.get("/api/v1/system/operational-dashboard", headers=h)
+    assert r_op.status_code == 200
+    op = r_op.json()
+    assert op["coolify_status"]["git_commit"] != "HEAD"
+    assert op["coolify_status"]["version"] == manifest["current_version"]
+    assert "active_cron_rules" in op["scheduler_status"]
+
+    # 4. Política de Incidentes (dedup + cooldown + limite de recuperação + resolução após validação) + Self-Recovery de lock órfão
+    db = SessionLocal()
+    try:
+        inc1, can1 = _open_or_update_incident(
+            db,
+            incident_key="test_incident_policy_lock",
+            service_name="apscheduler",
+            severity="WARNING",
+            title="Teste incidente dedup",
+            description="Validando cooldown",
+        )
+        db.commit()
+        assert can1 is True and inc1.occurrences == 1
+        inc2, can2 = _open_or_update_incident(
+            db,
+            incident_key="test_incident_policy_lock",
+            service_name="apscheduler",
+            severity="WARNING",
+            title="Teste incidente dedup",
+            description="Segunda ocorrencia dentro do cooldown",
+        )
+        db.commit()
+        assert inc2.id == inc1.id and inc2.occurrences == 2 and can2 is False
+        assert _resolve_incident_if_open(db, "test_incident_policy_lock", "Validado em teste") is True
+        db.commit()
+
+        # Simular lock órfão expirado (> 300s) e validar destravamento seguro
+        _running_rules_lock.add(999999)
+        _running_rules_started_at[999999] = time.time() - 600
+        res_heal = run_continuous_monitoring_cycle(db, source="API", check_public_urls=False)
+        assert 999999 not in _running_rules_lock
+        assert any(a["action"] == "release_stale_rule_concurrency_lock" for a in res_heal["self_recovery_actions"])
+
+        # Limpeza segura do incidente sintetico criado apenas para o teste
+        db.query(MonitoringIncidentRecord).filter(MonitoringIncidentRecord.incident_key == "test_incident_policy_lock").delete()
+        db.query(MonitoringCheckRecord).filter(MonitoringCheckRecord.source == "API").delete()
+        db.commit()
+
+        # Idempotência de regra #14 (weekly_database_backup) gerando BackupAuditRecord real
+        rules = ensure_tenant_automations_seeded(db, 1)
+        bkp_rule = next(r for r in rules if r.code_key == "weekly_database_backup_sun")
+        idem = f"test-bkp-idem-{int(time.time())}"
+        ex1 = execute_automation_rule(db, bkp_rule, idempotency_key=idem)
+        ex2 = execute_automation_rule(db, bkp_rule, idempotency_key=idem)
+        assert ex1.id == ex2.id
+        db.query(AutomationExecution).filter(AutomationExecution.idempotency_key == idem).delete()
+        db.commit()
+    finally:
+        db.close()
+
+    # 5. Backup + Teste de Restauração Isolada persistindo BackupAuditRecord
+    r_rst = client.post("/api/v1/system/backup/test-restore", headers=h)
+    assert r_rst.status_code == 200 and r_rst.json()["status"] == "RESTORE_VERIFIED"
+    r_bkp_hist = client.get("/api/v1/system/backups/history", headers=h)
+    assert r_bkp_hist.status_code == 200
+    assert any(b["restore_verified"] is True for b in r_bkp_hist.json()["records"])
+
+    # 6. Rate limiter bounded eviction em memória
+    _rate_buckets["198.51.100.250"] = [time.time() - 120.0]
+    _prune_stale_ip_buckets(time.time())
+    assert "198.51.100.250" not in _rate_buckets
+
 
 
 

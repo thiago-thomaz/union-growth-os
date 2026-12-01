@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { MetricStrip, OriginBadge, StatusPill } from "@/components/DesignSystem";
 import { ConversationalAutomationPanel } from "@/components/ConversationalAutomationAndAnalytics";
 
@@ -30,6 +30,24 @@ export function AIAutonomyAndOpsWorkspace({
   onReload,
   showNotice,
 }: any) {
+  const [monitoringData, setMonitoringData] = useState<any>(null);
+  const [runningMonitor, setRunningMonitor] = useState(false);
+
+  const loadMonitoring = useCallback(async () => {
+    try {
+      const m = await apiFetch("/api/v1/system/monitoring");
+      setMonitoringData(m);
+    } catch {
+      // fallback gracefully to opDashboard
+    }
+  }, [apiFetch]);
+
+  useEffect(() => {
+    if (mode === "operational247") {
+      loadMonitoring();
+    }
+  }, [mode, loadMonitoring]);
+
   if (mode === "ceo") {
     return (
       <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
@@ -201,16 +219,148 @@ export function AIAutonomyAndOpsWorkspace({
   }
 
   if (mode === "operational247") {
+    const monSched = monitoringData?.scheduler || opDashboard?.scheduler_status || {};
+    const monDb = monitoringData?.database || {};
+    const monHttp = monitoringData?.http_telemetry || {};
+    const monBkp = monitoringData?.backups || opDashboard?.database_status?.backup_audit || {};
+    const incidents: any[] = monitoringData?.incidents || [];
+    const checks: any[] = monitoringData?.recent_checks || [];
+
     return (
       <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
+        <div className="ug-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div>
+            <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+              Monitoramento Contínuo, Saúde &amp; Autorrecuperação Segura
+            </h3>
+            <p className="text-[11px] text-[var(--ug-text-muted)]">
+              {monitoringData?.separation_disclaimer ||
+                "Disponibilidade (health/latência/DB/APScheduler) separada do Scorecard de Maturidade e da IA."}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill
+              status={monitoringData?.overall_status === "DEGRADED" ? "FAILED" : monitoringData?.overall_status === "ATTENTION" ? "PENDING" : "EXECUTED"}
+              label={monitoringData?.overall_status || "OPERATIONAL"}
+            />
+            <button
+              type="button"
+              disabled={runningMonitor}
+              onClick={async () => {
+                setRunningMonitor(true);
+                try {
+                  const res = await apiFetch("/api/v1/system/monitoring/run", {
+                    method: "POST",
+                    body: JSON.stringify({ check_public_urls: false }),
+                  });
+                  await loadMonitoring();
+                  await onReload();
+                  showNotice(`Verificação concluída: ${res.overall_status} • ${res.open_incidents_count} incidente(s) aberto(s).`);
+                } finally {
+                  setRunningMonitor(false);
+                }
+              }}
+              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+            >
+              {runningMonitor ? "Verificando..." : "Executar Verificação Agora"}
+            </button>
+          </div>
+        </div>
+
         <MetricStrip
           items={[
-            { key: "vps", label: "VPS Host (Coolify)", value: opDashboard?.vps_status?.status || "HEALTHY", subtext: `IP: ${opDashboard?.vps_status?.server_ip || "72.62.13.62"}`, origin: "REAL" },
-            { key: "pg", label: "PostgreSQL 16", value: opDashboard?.database_status?.connection || "CONECTADO", subtext: `${opDashboard?.database_status?.total_records_monitored || 0} registros`, origin: "REAL" },
-            { key: "sch", label: "APScheduler Nativo", value: "100% Python", subtext: "Zero dependência n8n", origin: "REAL" },
-            { key: "cost", label: "Custo Cloud Extra", value: "R$ 0,00", subtext: "Arquitetura nativa gratuita", origin: "REAL" },
+            {
+              key: "uptime",
+              label: "Uptime Observado",
+              value: `${monitoringData?.observed_uptime_pct ?? 100}%`,
+              subtext: `Latência ${monHttp.avg_latency_ms ?? 0}ms • HTTP 5xx (15m): ${monHttp.errors_5xx ?? 0}`,
+              origin: "REAL",
+              source: "Monitoramento Nativo",
+            },
+            {
+              key: "pg",
+              label: "PostgreSQL 16",
+              value: opDashboard?.database_status?.connection || String(monDb.status || "HEALTHY").toUpperCase(),
+              subtext: `${opDashboard?.database_status?.total_records_monitored || 0} reg • Fallback: ${monDb.is_fallback ? "SIM" : "NÃO"}`,
+              origin: "REAL",
+              source: "SELECT 1",
+            },
+            {
+              key: "sch",
+              label: "APScheduler Nativo",
+              value: `${monSched.jobs_count ?? monSched.jobs_registered ?? 0} jobs`,
+              subtext: `Ativas: ${monSched.active_cron_rules ?? "-"} • Atrasos: ${monSched.delayed_jobs_count ?? 0} • 0% n8n`,
+              origin: "REAL",
+              source: "APScheduler",
+            },
+            {
+              key: "deploy",
+              label: "Deploy & Backup SHA-256",
+              value: `v${monitoringData?.version || opDashboard?.coolify_status?.version || "2.5.1"}`,
+              subtext: `Commit ${String(monitoringData?.git_commit || opDashboard?.coolify_status?.git_commit || "local").slice(0, 8)} • ${monBkp.local_files_count ?? 0} bkp`,
+              origin: "REAL",
+              source: "Release + Backup",
+            },
           ]}
         />
+
+        {(incidents.length > 0 || checks.length > 0) && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+            <div className="ug-card rounded-xl overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex items-center justify-between">
+                <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+                  Incidentes &amp; Autorrecuperação ({incidents.length})
+                </h4>
+                <span className="text-[11px] text-[var(--ug-text-muted)]">
+                  Abertos: {monitoringData?.open_incidents_count ?? 0}
+                </span>
+              </div>
+              <div className="divide-y divide-white/[0.05] max-h-72 overflow-y-auto">
+                {incidents.length === 0 ? (
+                  <div className="px-5 py-4 text-[var(--ug-text-muted)]">Nenhum incidente registrado até o momento.</div>
+                ) : (
+                  incidents.map((inc: any) => (
+                    <div key={inc.id} className="px-5 py-3 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[var(--ug-text-primary)]">{inc.title}</span>
+                        <StatusPill status={inc.status === "RESOLVED" ? "EXECUTED" : "FAILED"} label={`${inc.severity} • ${inc.status}`} />
+                      </div>
+                      <div className="text-[11px] text-[var(--ug-text-muted)]">
+                        Serviço: {inc.service_name} • Ocorrências: {inc.occurrences} • Recuperações: {inc.recovery_attempts}/{inc.max_recovery_attempts}
+                      </div>
+                      {inc.resolution_note && (
+                        <div className="text-[11px] text-emerald-400">{inc.resolution_note}</div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="ug-card rounded-xl overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex items-center justify-between">
+                <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+                  Histórico Recente de Verificações ({checks.length})
+                </h4>
+                <span className="text-[11px] text-[var(--ug-text-muted)]">Retenção 14d</span>
+              </div>
+              <div className="divide-y divide-white/[0.05] max-h-72 overflow-y-auto">
+                {checks.map((chk: any) => (
+                  <div key={chk.id} className="px-5 py-2.5 flex items-center justify-between gap-2">
+                    <div>
+                      <span className="font-semibold text-[var(--ug-text-primary)]">{chk.service_name}</span>
+                      <span className="text-[11px] text-[var(--ug-text-muted)] ml-2">
+                        {chk.source} • {chk.latency_ms}ms
+                      </span>
+                    </div>
+                    <StatusPill status={chk.status === "OK" ? "EXECUTED" : "PENDING"} label={chk.status} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="ug-card rounded-xl overflow-hidden">
           <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex items-center justify-between">
             <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">Rotinas Contínuas</h3>

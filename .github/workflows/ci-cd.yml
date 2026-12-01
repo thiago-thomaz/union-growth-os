@@ -80,6 +80,10 @@ jobs:
           cfg_txt = Path('backend/app/core/config.py').read_text(encoding='utf-8')
           assert manifest['current_version'] in cfg_txt, f\"SemVer parity failed: {manifest['current_version']} missing in config.py fallback\"
           assert Path('scripts/ci_rollback_verify.py').exists(), 'ci_rollback_verify.py missing'
+          assert Path('scripts/phase27_cdp_e2e.py').exists() and Path('scripts/phase28_cdp_e2e.py').exists(), 'Regression suites missing'
+          for rel_p in ('scripts/phase27_cdp_e2e.py', 'scripts/phase28_cdp_e2e.py'):
+              rel_txt = Path(rel_p).read_text(encoding='utf-8')
+              assert '/api/v1/system/version' in rel_txt, f'{rel_p} must validate version dynamically via API contract'
           literal_patterns = [
               'BEGIN RSA PRIVATE KEY',
               'BEGIN OPENSSH PRIVATE KEY',

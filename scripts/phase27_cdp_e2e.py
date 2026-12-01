@@ -14,6 +14,8 @@ from pathlib import Path
 import httpx
 import websockets
 
+import re
+
 ROOT_DIR = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT_DIR / "UNION_GROWTH_OS_PHASE27_EVIDENCE"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -31,6 +33,7 @@ class CDPClient:
         self.console_errors = []
         self.exceptions = []
         self.network_4xx_5xx = []
+        self.network_failed = []
         self.url_token_leaks = []
         self._reader_task = asyncio.create_task(self._read_loop())
 
@@ -52,6 +55,10 @@ class CDPClient:
                         m = params.get("message", {})
                         if m.get("level") == "error":
                             self.console_errors.append(str(m.get("text", ""))[:260])
+                    elif method == "Network.loadingFailed":
+                        err = str(params.get("errorText") or "")
+                        if err and not params.get("canceled"):
+                            self.network_failed.append(err[:180])
                     elif method == "Network.requestWillBeSent":
                         url = params.get("request", {}).get("url", "")
                         if "access_token=" in url.lower() or "token=eyj" in url.lower():
@@ -203,44 +210,60 @@ async def run_phase27_e2e():
             await asyncio.sleep(4.2)
             await cdp.wait_idle()
 
-            # Isolar exclusivamente no tenant QA_AUTOMATED_TENANT
-            switched_qa = await cdp.evaluate("""
+            # Fontes oficiais para validação contratual dinâmica (sem versões ou quantidades hardcoded)
+            ver_payload = httpx.get(f"{PROD_URL}/api/v1/system/version", timeout=15.0).json()
+            health_payload = httpx.get(f"{PROD_URL}/health", timeout=15.0).json()
+            releases_payload = httpx.get(f"{PROD_URL}/api/v1/system/releases", timeout=15.0).json()
+            expected_version = str(ver_payload.get("version") or "").strip()
+            expected_env = str(ver_payload.get("environment_label") or "PRODUCTION").strip()
+            expected_tag = str(ver_payload.get("git_tag") or f"v{expected_version}").strip()
+            releases_list = releases_payload.get("releases") or []
+            expected_releases_count = len(releases_list)
+            prev_tag = str(releases_list[1].get("git_tag") or "") if expected_releases_count > 1 else expected_tag
+            semver_valid = bool(re.match(r"^\d+\.\d+\.\d+$", expected_version))
+            version_consistent_with_health = expected_version == str(health_payload.get("version") or "").strip()
+
+            # Isolar exclusivamente no tenant QA_AUTOMATED_TENANT (setter compatível com React controlled select)
+            qa_tid = await cdp.evaluate("""
                 (() => {
                     const sel = document.querySelector('#ug-tenant-select');
-                    if (!sel) return false;
+                    if (!sel) return null;
                     const opt = Array.from(sel.options).find(o => o.text.includes('QA_AUTOMATED'));
-                    if (!opt) return false;
-                    sel.value = opt.value;
+                    if (!opt) return null;
+                    const setSel = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+                    setSel.call(sel, opt.value);
                     sel.dispatchEvent(new Event('change', { bubbles: true }));
-                    return true;
+                    return Number(opt.value);
                 })()
             """)
-            await asyncio.sleep(2.2)
+            switched_qa = bool(qa_tid)
+            await asyncio.sleep(2.4)
             await cdp.wait_idle()
 
-            # 1. Global Header SemVer Badge
-            header_semver_ok = await cdp.evaluate("""
-                (() => {
-                    const b = document.querySelector('#ug-version-badge-btn');
-                    if (!b) return false;
-                    const txt = b.innerText || '';
-                    return txt.includes('v2.4.0') && txt.includes('PRODUCTION');
-                })()
-            """)
+            # 1. Global Header SemVer Badge (contrato dinâmico SemVer + consistência /health + /system/version)
+            badge_text = await cdp.evaluate("(document.querySelector('#ug-version-badge-btn')?.innerText) || ''") or ""
+            header_semver_ok = bool(
+                semver_valid
+                and version_consistent_with_health
+                and expected_tag in badge_text
+                and expected_env in badge_text
+            )
             sh1 = await cdp.screenshot("01_phase27_header_semver_badge.png")
             if sh1:
                 report["screenshots"].append(sh1)
 
-            # 2. Release History Drawer
+            # 2. Release History Drawer (contagem real e releases oficiais via API)
             await cdp.evaluate("document.querySelector('#ug-version-badge-btn')?.click()")
-            await cdp.wait_for_text("body", "Histórico de Releases (6)", timeout_s=10.0)
+            await cdp.wait_for_text("body", f"Histórico de Releases ({expected_releases_count})", timeout_s=10.0)
             await asyncio.sleep(0.4)
-            release_drawer_ok = await cdp.evaluate("""
-                (() => {
-                    const t = document.body.innerText || '';
-                    return t.includes('Controle SemVer') && t.includes('2.4.0') && t.includes('Histórico de Releases') && t.includes('v2.3.0');
-                })()
-            """)
+            body_txt = await cdp.evaluate("(document.body.innerText) || ''") or ""
+            release_drawer_ok = (
+                "Controle SemVer" in body_txt
+                and expected_version in body_txt
+                and f"Histórico de Releases ({expected_releases_count})" in body_txt
+                and expected_releases_count > 0
+                and prev_tag in body_txt
+            )
             sh2 = await cdp.screenshot("02_phase27_release_history_drawer.png")
             if sh2:
                 report["screenshots"].append(sh2)
@@ -248,21 +271,71 @@ async def run_phase27_e2e():
             # Jump from Drawer -> Audit Center (or click menu)
             jumped_audit = await cdp.click_by_text("button", "Central de Auditoria")
             if not jumped_audit:
+                await cdp.click_by_text("button", "Fechar")
                 await cdp.click_by_text("aside button", "Gestão")
                 await cdp.click_by_text('nav[aria-label*="Submenus"] button', "Auditoria")
             await asyncio.sleep(1.5)
             await cdp.wait_idle()
 
-            # 3. 25-Category Evidence Audit Center
+            # 3. Audit Center Integrity: contrato dinâmico API (/system/maturity + /system/audit/run) + UI real
+            token_val = await cdp.evaluate("localStorage.getItem('ug_token')") or ""
+            api_hdrs = {"Authorization": f"Bearer {token_val}", "X-Tenant-Id": str(qa_tid or "")}
+            maturity_api = httpx.get(f"{PROD_URL}/api/v1/system/maturity", headers=api_hdrs, timeout=15.0).json()
+            pillars_api = maturity_api.get("pillars_31") or []
+            dims_obj = maturity_api.get("dimensions_7") or {}
+            dims_labels = [str(d.get("dimension") or k) for k, d in dims_obj.items()]
+            pillar_names_unique = len({str(p.get("pillar") or p.get("name") or "").strip() for p in pillars_api if p.get("pillar") or p.get("name")})
+
             await cdp.click_by_text("main button", "EXECUTAR AUDITORIA COMPLETA")
-            await cdp.wait_for_text("main", "Scorecard Objetivo das 25 Categorias", timeout_s=20.0)
-            await asyncio.sleep(0.5)
-            audit_25_ok = await cdp.evaluate("""
-                (() => {
-                    const t = document.querySelector('main')?.innerText || '';
-                    return t.includes('Scorecard Objetivo das 25 Categorias') && t.includes('1. UX/UI') && t.includes('25. Scalability');
-                })()
-            """)
+            await asyncio.sleep(2.5)
+            await cdp.wait_idle()
+            await cdp.wait_for_text("main", "Scorecard Oficial", timeout_s=15.0)
+            audit_hist = httpx.get(f"{PROD_URL}/api/v1/system/audit/history", headers=api_hdrs, timeout=15.0).json()
+            latest_run = audit_hist.get("latest") or {}
+            audit_cats_api = latest_run.get("categories") or []
+            if not audit_cats_api:
+                run_resp = httpx.post(f"{PROD_URL}/api/v1/system/audit/run", headers=api_hdrs, timeout=20.0).json()
+                audit_cats_api = run_resp.get("categories") or []
+                latest_run = run_resp
+
+            main_txt = await cdp.evaluate("(document.querySelector('main')?.innerText) || ''") or ""
+            first_pillar = str(pillars_api[0].get("pillar") or pillars_api[0].get("name") or "") if pillars_api else ""
+            last_pillar = str(pillars_api[-1].get("pillar") or pillars_api[-1].get("name") or "") if pillars_api else ""
+            pillars_rendered_ok = (
+                len(pillars_api) > 0
+                and pillar_names_unique == len(pillars_api)
+                and len(dims_labels) > 0
+                and all(dl in main_txt for dl in dims_labels)
+                and bool(first_pillar and first_pillar in main_txt)
+                and bool(last_pillar and last_pillar in main_txt)
+                and str(maturity_api.get("overall_maturity_score")) in main_txt
+            )
+
+            # Validar também a aba das Categorias Históricas contra o payload real da auditoria
+            await cdp.click_by_text("main button", "Categorias Históricas")
+            await cdp.wait_for_text("main", str(latest_run.get("global_score") or "86"), timeout_s=12.0)
+            await asyncio.sleep(0.4)
+            hist_main_txt = await cdp.evaluate("(document.querySelector('main')?.innerText) || ''") or ""
+            cat_names_unique = len({str(c.get("category") or c.get("name") or "").strip() for c in audit_cats_api if c.get("category") or c.get("name")})
+            first_cat_name = str(audit_cats_api[0].get("category") or audit_cats_api[0].get("name") or "") if audit_cats_api else ""
+            last_cat_name = str(audit_cats_api[-1].get("category") or audit_cats_api[-1].get("name") or "") if audit_cats_api else ""
+            cats_rendered_ok = (
+                len(audit_cats_api) > 0
+                and cat_names_unique == len(audit_cats_api)
+                and bool(first_cat_name and first_cat_name in hist_main_txt)
+                and bool(last_cat_name and last_cat_name in hist_main_txt)
+                and str(latest_run.get("global_score")) in hist_main_txt
+            )
+            audit_25_ok = bool(pillars_rendered_ok and cats_rendered_ok)
+            report["audit_contract_validation"] = {
+                "expected_version": expected_version,
+                "expected_releases_count": expected_releases_count,
+                "pillars_count": len(pillars_api),
+                "dimensions_count": len(dims_labels),
+                "categories_count": len(audit_cats_api),
+                "pillars_rendered_ok": pillars_rendered_ok,
+                "categories_rendered_ok": cats_rendered_ok,
+            }
             sh3 = await cdp.screenshot("03_phase27_audit_25_categories.png")
             if sh3:
                 report["screenshots"].append(sh3)
@@ -450,8 +523,10 @@ async def run_phase27_e2e():
                 "exceptions_count": len(cdp.exceptions),
                 "exceptions": cdp.exceptions,
                 "network_4xx_5xx_count": len(cdp.network_4xx_5xx),
+                "network_failed_count": len(cdp.network_failed),
                 "url_token_leaks_count": len(cdp.url_token_leaks),
                 "network_4xx_5xx": cdp.network_4xx_5xx,
+                "network_failed": cdp.network_failed,
             }
             report["all_phase27_e2e_passed"] = (
                 bool(
@@ -473,6 +548,7 @@ async def run_phase27_e2e():
                 and len(cdp.console_errors) == 0
                 and len(cdp.exceptions) == 0
                 and len(cdp.network_4xx_5xx) == 0
+                and len(cdp.network_failed) == 0
                 and len(cdp.url_token_leaks) == 0
             )
             await cdp.close()

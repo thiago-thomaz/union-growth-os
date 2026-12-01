@@ -26,6 +26,10 @@ from app.services.phase28_maturity_and_ops_engine import (
     run_phase28_maturity_audit_service,
     toggle_automation_rule_service,
 )
+from app.services.monitoring_service import (
+    get_monitoring_dashboard_payload,
+    run_continuous_monitoring_cycle,
+)
 
 phase28_router = APIRouter()
 
@@ -235,5 +239,62 @@ def list_autonomous_marketing_cycles(
                 "created_at": r.created_at.isoformat() if r.created_at else None,
             }
             for r in rows
+        ],
+    }
+
+
+class MonitoringRunInput(BaseModel):
+    check_public_urls: bool = Field(default=False)
+
+
+@phase28_router.get("/system/monitoring")
+def get_system_monitoring(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Painel nativo de monitoramento contínuo, latência, backups, APScheduler e incidentes."""
+    tid = get_active_tenant_id(user)
+    return get_monitoring_dashboard_payload(db, tenant_id=tid)
+
+
+@phase28_router.post("/system/monitoring/run")
+def run_system_monitoring_check(
+    payload: MonitoringRunInput | None = None,
+    user: User = Depends(require_roles("owner", "admin", "manager")),
+    db: Session = Depends(get_db),
+):
+    """Executa ciclo imediato de monitoramento contínuo e autorrecuperação segura."""
+    check_urls = bool(payload.check_public_urls) if payload else False
+    return run_continuous_monitoring_cycle(db, source="API", check_public_urls=check_urls)
+
+
+@phase28_router.get("/system/backups/history")
+def get_system_backups_history(
+    user: User = Depends(require_roles("owner", "admin", "manager")),
+    db: Session = Depends(get_db),
+):
+    """Lista backups persistidos em banco e arquivos locais ativos."""
+    from app.core.database import get_latest_backup_audit_summary
+    from app.models.entities import BackupAuditRecord
+
+    summary = get_latest_backup_audit_summary(db)
+    records = db.query(BackupAuditRecord).order_by(BackupAuditRecord.id.desc()).limit(25).all()
+    return {
+        "summary": summary,
+        "records": [
+            {
+                "id": b.id,
+                "tenant_id": b.tenant_id,
+                "backup_file": b.backup_file,
+                "size_bytes": b.size_bytes,
+                "sha256": b.sha256,
+                "total_records": b.total_records,
+                "tables_count": b.tables_count,
+                "engine_source": b.engine_source,
+                "restore_verified": b.restore_verified,
+                "restore_verified_at": b.restore_verified_at.isoformat() if b.restore_verified_at else None,
+                "created_at": b.created_at.isoformat() if b.created_at else None,
+            }
+            for b in records
         ],
     }

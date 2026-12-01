@@ -31,6 +31,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--check-fallback-url", action="store_true", default=True)
     parser.add_argument("--expected-commit", default=os.getenv("GITHUB_SHA", "HEAD"))
     parser.add_argument("--expected-version", default="")
+    parser.add_argument("--strict-commit", action="store_true", default=False)
     parser.add_argument("--timeout-seconds", type=int, default=600)
     parser.add_argument("--poll-interval", type=int, default=10)
     parser.add_argument("--json-out", default="")
@@ -123,7 +124,12 @@ def _write_github_summary(markdown_lines: list[str]) -> None:
         pass
 
 
-def check_single_url(target_url: str, expected_commit: str = "", expected_version: str = "") -> dict[str, Any]:
+def check_single_url(
+    target_url: str,
+    expected_commit: str = "",
+    expected_version: str = "",
+    strict_parity: bool = False,
+) -> dict[str, Any]:
     print("\n" + "=" * 70)
     print(f"[PRODUÇÃO] EXECUTANDO CHECKS HTTP/DB/SEMVER EM: {target_url}")
     print("=" * 70)
@@ -173,6 +179,10 @@ def check_single_url(target_url: str, expected_commit: str = "", expected_versio
         try:
             h_res = client.get(f"{target_url.rstrip('/')}/health")
             if h_res.status_code == 200:
+                sec_ok = (
+                    h_res.headers.get("x-content-type-options") == "nosniff"
+                    and h_res.headers.get("x-frame-options") == "SAMEORIGIN"
+                )
                 hd = h_res.json()
                 db_st = hd.get("database", {}).get("status")
                 sched_ok = hd.get("scheduler", {}).get("running")
@@ -185,14 +195,25 @@ def check_single_url(target_url: str, expected_commit: str = "", expected_versio
                     "is_fallback": hd.get("database", {}).get("is_fallback"),
                     "scheduler_running": sched_ok,
                     "scheduler_jobs": hd.get("scheduler", {}).get("jobs_count"),
+                    "security_headers_ok": sec_ok,
                 }
-                print(f"  [INFO] Version={obs_ver} | Commit={obs_commit[:12]} | DB={db_st} | Scheduler={sched_ok} ({hd.get('scheduler', {}).get('jobs_count')} jobs)")
-                if db_st != "healthy" or not sched_ok or hd.get("database", {}).get("is_fallback") is True:
+                print(f"  [INFO] Version={obs_ver} | Commit={obs_commit[:12]} | DB={db_st} | Scheduler={sched_ok} ({hd.get('scheduler', {}).get('jobs_count')} jobs) | SecHeaders={sec_ok}")
+                if db_st != "healthy" or not sched_ok or hd.get("database", {}).get("is_fallback") is True or not sec_ok:
                     report["passed"] = False
                 if expected_version and obs_ver != expected_version:
-                    print(f"  [AVISO] Versão observada ({obs_ver}) != esperada ({expected_version}).")
+                    msg = f"Versão observada ({obs_ver}) != esperada ({expected_version})."
+                    if strict_parity:
+                        print(f"  [FAIL] {msg}")
+                        report["passed"] = False
+                    else:
+                        print(f"  [AVISO] {msg}")
                 if expected_commit and expected_commit not in ("HEAD", "") and obs_commit and not obs_commit.startswith(expected_commit[:8]):
-                    print(f"  [AVISO] Commit observado ({obs_commit[:10]}) != esperado ({expected_commit[:10]}).")
+                    msg = f"Commit observado ({obs_commit[:10]}) != esperado ({expected_commit[:10]})."
+                    if strict_parity:
+                        print(f"  [FAIL] {msg}")
+                        report["passed"] = False
+                    else:
+                        print(f"  [AVISO] {msg}")
         except Exception as exc:
             report["passed"] = False
             report["health_error"] = str(exc)
@@ -216,10 +237,11 @@ def main() -> None:
     else:
         print("[INFO CI/CD] Sem credenciais COOLIFY_API_TOKEN/WEBHOOK neste ambiente — executando verificação live.")
 
-    primary = check_single_url(args.target_url, args.expected_commit, exp_ver)
+    strict_parity = bool(args.strict_commit or has_creds)
+    primary = check_single_url(args.target_url, args.expected_commit, exp_ver, strict_parity=strict_parity)
     reports = [primary]
     if args.check_fallback_url and args.fallback_url and args.fallback_url.rstrip("/") != args.target_url.rstrip("/"):
-        reports.append(check_single_url(args.fallback_url, args.expected_commit, exp_ver))
+        reports.append(check_single_url(args.fallback_url, args.expected_commit, exp_ver, strict_parity=strict_parity))
 
     all_passed = all(r["passed"] for r in reports)
     evidence = {

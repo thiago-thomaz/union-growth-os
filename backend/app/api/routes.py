@@ -24,6 +24,7 @@ from app.core.database import (
     check_db_health,
     create_database_backup,
     get_db,
+    mark_backup_restore_verified,
     restore_database_from_backup,
     verify_backup_integrity,
 )
@@ -2388,6 +2389,7 @@ def test_database_restore_isolated(
         target_engine_url="sqlite:///:memory:",
         allow_production_overwrite=False,
     )
+    mark_backup_restore_verified(db, backup_meta["backup_file"], restore_report)
 
     record_audit_log(
         db,
@@ -2596,6 +2598,10 @@ def security_self_audit(user: User = Depends(require_roles("owner", "admin")), d
         "credentials_encryption": "Fernet (AES-128-CBC + HMAC)",
         "cors_allowed_origins": _s.cors_origins_list,
         "rate_limit_per_minute": _s.RATE_LIMIT_PER_MINUTE,
+        "rate_limiter_bounded": True,
+        "csp_header_enabled": True,
+        "api_cache_no_store": True,
+        "monitoring_native_active": True,
         "login_bruteforce_protection": "8 falhas / 5 min por IP+e-mail",
         "tenant_isolation": "Todas as consultas filtram tenant_id; X-Tenant-Id só aceito para tenants do próprio owner",
         "environment": _s.ENVIRONMENT,

@@ -29,7 +29,7 @@ def sync_release_records_service(db: Session) -> dict[str, Any]:
         existing = db.query(ReleaseRecord).filter(ReleaseRecord.version == ver).first()
         commit_val = source_commit if ver == manifest.get("current_version") and source_commit not in ("", "local", "unknown") else str(rel.get("commit_sha") or "")
         if existing:
-            if commit_val and not existing.commit_sha:
+            if commit_val and (ver == manifest.get("current_version") or not existing.commit_sha):
                 existing.commit_sha = commit_val
             existing.title = str(rel.get("title") or existing.title)
             existing.features_json = json.dumps(rel.get("features", []), ensure_ascii=False)

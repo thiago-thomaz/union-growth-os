@@ -13,7 +13,7 @@
     "automations_presets_flow_ok": true,
     "plans_entitlements_ok": true,
     "light_mode_ok": true,
-    "total_elapsed_s": 50.35
+    "total_elapsed_s": 84.26
   },
   "accessibility": {
     "lang": "pt-BR",
@@ -75,47 +75,47 @@
   "screenshots": [
     {
       "file": "01_phase27_header_semver_badge.png",
-      "size_bytes": 237548
+      "size_bytes": 237132
     },
     {
       "file": "02_phase27_release_history_drawer.png",
-      "size_bytes": 342101
+      "size_bytes": 348417
     },
     {
       "file": "03_phase27_audit_25_categories.png",
-      "size_bytes": 187102
+      "size_bytes": 192445
     },
     {
       "file": "04_phase27_traceability_matrix.png",
-      "size_bytes": 230299
+      "size_bytes": 216569
     },
     {
       "file": "05_phase27_backup_restore_test.png",
-      "size_bytes": 200157
+      "size_bytes": 217318
     },
     {
       "file": "06_phase27_persistent_growth_center.png",
-      "size_bytes": 249877
+      "size_bytes": 250152
     },
     {
       "file": "08_phase27_automations_presets_flow.png",
-      "size_bytes": 206310
+      "size_bytes": 218763
     },
     {
       "file": "07_phase27_ai_benchmark_12_agents.png",
-      "size_bytes": 181026
+      "size_bytes": 183703
     },
     {
       "file": "09_phase27_plans_entitlements.png",
-      "size_bytes": 183411
+      "size_bytes": 183527
     },
     {
       "file": "10_phase27_light_mode.png",
-      "size_bytes": 181769
+      "size_bytes": 181782
     },
     {
       "file": "11_phase27_mobile_360x800.png",
-      "size_bytes": 64525
+      "size_bytes": 64679
     }
   ],
   "telemetry": {
@@ -124,8 +124,19 @@
     "exceptions_count": 0,
     "exceptions": [],
     "network_4xx_5xx_count": 0,
+    "network_failed_count": 0,
     "url_token_leaks_count": 0,
-    "network_4xx_5xx": []
+    "network_4xx_5xx": [],
+    "network_failed": []
+  },
+  "audit_contract_validation": {
+    "expected_version": "2.5.0",
+    "expected_releases_count": 7,
+    "pillars_count": 31,
+    "dimensions_count": 7,
+    "categories_count": 25,
+    "pillars_rendered_ok": true,
+    "categories_rendered_ok": true
   },
   "all_phase27_e2e_passed": true
 }

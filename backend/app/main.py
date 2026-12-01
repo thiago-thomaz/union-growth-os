@@ -1,4 +1,6 @@
+import logging
 import os
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,13 +14,21 @@ from app.api.routes import router as api_v1_router
 from app.core.config import settings
 from app.core.database import Base, SessionLocal, check_db_health, engine, run_automatic_schema_migrations
 from app.services.automation_scheduler import get_scheduler_status, start_native_scheduler
+from app.services.monitoring_service import record_http_telemetry
 from app.services.seed_service import ensure_initial_workspace_seeded
 from app.services.seo_and_market_engine import generate_dynamic_robots_txt, generate_dynamic_sitemap_xml
 from app.services.versioning_engine import sync_release_records_service
 
+logger = logging.getLogger("union_growth_os.main")
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if settings.ENVIRONMENT.lower() == "production" and (
+        settings.SECRET_KEY.startswith("union-growth-os-default")
+        or settings.JWT_SECRET.startswith("union-growth-os-jwt-secret")
+    ):
+        logger.warning("SECURITY WARNING: Default signing/JWT secret detected in production configuration.")
     Base.metadata.create_all(bind=engine)
     run_automatic_schema_migrations(engine)
     db = SessionLocal()
@@ -49,12 +59,34 @@ app.add_middleware(
 
 @app.middleware("http")
 async def security_headers_middleware(request: Request, call_next):
-    response: Response = await call_next(request)
+    t0 = time.perf_counter()
+    try:
+        response: Response = await call_next(request)
+    except Exception as exc:
+        latency_ms = round((time.perf_counter() - t0) * 1000, 2)
+        record_http_telemetry(request.url.path, 500, latency_ms)
+        logger.exception("Unhandled HTTP exception on %s: %s", request.url.path, exc)
+        response = JSONResponse(
+            status_code=500,
+            content={"detail": "Erro interno controlado no servidor. O incidente foi registrado no monitoramento."},
+        )
+    else:
+        latency_ms = round((time.perf_counter() - t0) * 1000, 2)
+        record_http_telemetry(request.url.path, response.status_code, latency_ms)
+
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("X-XSS-Protection", "1; mode=block")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; "
+        "script-src 'self' 'unsafe-inline'; connect-src 'self' https:; frame-ancestors 'self'",
+    )
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
     return response
 
 

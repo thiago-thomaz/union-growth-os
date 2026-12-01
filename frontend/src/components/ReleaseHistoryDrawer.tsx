@@ -20,23 +20,27 @@ export function ReleaseHistoryDrawer({
 }) {
   const [releasesData, setReleasesData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
+
+  const fetchReleases = React.useCallback(() => {
+    setLoading(true);
+    setLoadError("");
+    return apiFetch("/api/v1/system/releases")
+      .then((res) => {
+        setReleasesData(res);
+      })
+      .catch((err: any) => {
+        setLoadError(err?.message || "Não foi possível carregar o histórico de versões.");
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [apiFetch]);
 
   useEffect(() => {
     if (!open) return;
-    let active = true;
-    setLoading(true);
-    apiFetch("/api/v1/system/releases")
-      .then((res) => {
-        if (active) setReleasesData(res);
-      })
-      .catch(() => null)
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [open, apiFetch]);
+    fetchReleases();
+  }, [open, fetchReleases]);
 
   const semver = versionInfo?.semver || { major: 2, minor: 4, patch: 0 };
   const releases = releasesData?.releases || [];
@@ -123,6 +127,17 @@ export function ReleaseHistoryDrawer({
           {loading ? (
             <div className="ug-card rounded-xl p-6 text-center text-[var(--ug-text-muted)]">
               Carregando histórico de versões...
+            </div>
+          ) : loadError ? (
+            <div className="ug-card rounded-xl p-5 space-y-2 text-center border border-amber-500/30">
+              <div className="text-amber-400 font-medium">{loadError}</div>
+              <button
+                type="button"
+                onClick={fetchReleases}
+                className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium"
+              >
+                Tentar Novamente
+              </button>
             </div>
           ) : (
             <div className="space-y-3">

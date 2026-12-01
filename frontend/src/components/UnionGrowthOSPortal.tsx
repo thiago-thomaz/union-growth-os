@@ -358,6 +358,38 @@ export default function UnionGrowthOSPortal() {
       if (cmdRes) setCommandCenterData(cmdRes);
       if (actRes) setActivationData(actRes);
 
+      const results = await Promise.allSettled([
+        apiFetch("/api/v1/agents"),
+        apiFetch("/api/v1/ceo/briefings"),
+        apiFetch("/api/v1/marketing/overview"),
+        apiFetch("/api/v1/seo/overview"),
+        apiFetch("/api/v1/social/calendar"),
+        apiFetch("/api/v1/creative/assets"),
+        apiFetch("/api/v1/copywriter/items"),
+        apiFetch("/api/v1/growth/experiments"),
+        apiFetch("/api/v1/crm/overview"),
+        apiFetch("/api/v1/competitors"),
+        apiFetch("/api/v1/finance/overview"),
+        apiFetch("/api/v1/customer-success/overview"),
+        apiFetch("/api/v1/automations"),
+        apiFetch("/api/v1/approvals"),
+        apiFetch("/api/v1/reports/executive"),
+        apiFetch("/api/v1/integrations"),
+        apiFetch("/api/v1/audit-logs"),
+        apiFetch("/api/v1/content-factory/items"),
+        apiFetch("/api/v1/system/operational-dashboard"),
+        apiFetch("/api/v1/system/alerts"),
+        apiFetch("/api/v1/system/resource-costs"),
+        apiFetch(`/api/v1/commercial/multibusiness-dashboard?unit=${selectedUnit}`),
+        apiFetch("/api/v1/ai-engines/config"),
+        apiFetch("/api/v1/system/pilot-7-days"),
+        apiFetch("/api/v1/growth-os/analytics-attribution"),
+        apiFetch("/api/v1/plans/overview"),
+        apiFetch("/api/v1/growth-os/revenue-intelligence"),
+      ]);
+      if (loadSeqRef.current !== seq) return;
+      const val = (idx: number, fallback?: any) =>
+        results[idx]?.status === "fulfilled" ? (results[idx] as PromiseFulfilledResult<any>).value : fallback;
       const [
         ag,
         ceo,
@@ -386,63 +418,40 @@ export default function UnionGrowthOSPortal() {
         attrRes,
         plRes,
         revRes,
-      ] = await Promise.all([
-        apiFetch("/api/v1/agents"),
-        apiFetch("/api/v1/ceo/briefings"),
-        apiFetch("/api/v1/marketing/overview"),
-        apiFetch("/api/v1/seo/overview"),
-        apiFetch("/api/v1/social/calendar"),
-        apiFetch("/api/v1/creative/assets"),
-        apiFetch("/api/v1/copywriter/items"),
-        apiFetch("/api/v1/growth/experiments"),
-        apiFetch("/api/v1/crm/overview"),
-        apiFetch("/api/v1/competitors"),
-        apiFetch("/api/v1/finance/overview"),
-        apiFetch("/api/v1/customer-success/overview"),
-        apiFetch("/api/v1/automations"),
-        apiFetch("/api/v1/approvals"),
-        apiFetch("/api/v1/reports/executive"),
-        apiFetch("/api/v1/integrations"),
-        apiFetch("/api/v1/audit-logs"),
-        apiFetch("/api/v1/content-factory/items").catch(() => []),
-        apiFetch("/api/v1/system/operational-dashboard").catch(() => null),
-        apiFetch("/api/v1/system/alerts").catch(() => []),
-        apiFetch("/api/v1/system/resource-costs").catch(() => null),
-        apiFetch(`/api/v1/commercial/multibusiness-dashboard?unit=${selectedUnit}`).catch(() => null),
-        apiFetch("/api/v1/ai-engines/config").catch(() => null),
-        apiFetch("/api/v1/system/pilot-7-days").catch(() => null),
-        apiFetch("/api/v1/growth-os/analytics-attribution").catch(() => null),
-        apiFetch("/api/v1/plans/overview").catch(() => null),
-        apiFetch("/api/v1/growth-os/revenue-intelligence").catch(() => null),
-      ]);
-      if (loadSeqRef.current !== seq) return;
-      setAgentsData(ag);
-      setCeoData(ceo);
-      setMarketingData(mkt);
-      setSeoData(seo);
-      setCalendarData(cal);
-      setCreativeData(cre);
-      setCopyData(cp);
-      setGrowthData(gr);
-      setCrmData(crm);
-      setCompetitorsData(comp);
-      setFinanceData(fin);
-      setCsData(cs);
-      setAutomationsData(auto);
-      setApprovalsData(app);
-      setReportsData(rep);
-      setIntegrationsData(intg);
-      setAuditData(aud);
-      setContentFactoryItems(cfItems || []);
-      setOpDashboard(opDash);
-      setSystemAlerts(sAlerts || []);
-      setResourceCosts(rCosts);
-      setMbDashboard(mbDash);
-      setAiEnginesConfig(aiCfg);
+      ] = results.map((_, idx) => val(idx, undefined));
+
+      if (ag !== undefined) setAgentsData(ag);
+      if (ceo !== undefined) setCeoData(ceo);
+      if (mkt !== undefined) setMarketingData(mkt);
+      if (seo !== undefined) setSeoData(seo);
+      if (cal !== undefined) setCalendarData(cal);
+      if (cre !== undefined) setCreativeData(cre);
+      if (cp !== undefined) setCopyData(cp);
+      if (gr !== undefined) setGrowthData(gr);
+      if (crm !== undefined) setCrmData(crm);
+      if (comp !== undefined) setCompetitorsData(comp);
+      if (fin !== undefined) setFinanceData(fin);
+      if (cs !== undefined) setCsData(cs);
+      if (auto !== undefined) setAutomationsData(auto);
+      if (app !== undefined) setApprovalsData(app);
+      if (rep !== undefined) setReportsData(rep);
+      if (intg !== undefined) setIntegrationsData(intg);
+      if (aud !== undefined) setAuditData(aud);
+      if (cfItems !== undefined) setContentFactoryItems(cfItems || []);
+      if (opDash !== undefined) setOpDashboard(opDash);
+      if (sAlerts !== undefined) setSystemAlerts(sAlerts || []);
+      if (rCosts !== undefined) setResourceCosts(rCosts);
+      if (mbDash !== undefined) setMbDashboard(mbDash);
+      if (aiCfg !== undefined) setAiEnginesConfig(aiCfg);
       if (pilotRes) setPilotData(pilotRes);
       if (attrRes) setAnalyticsAttrData(attrRes);
       if (plRes) setPlansOverview(plRes);
       if (revRes) setRevenueIntel(revRes);
+
+      const coreFailures = results.slice(0, 17).filter((r) => r.status === "rejected").length;
+      if (coreFailures > 0) {
+        showNotice(`Sincronização parcial (${coreFailures} módulo(s) em retry no próximo refresh).`);
+      }
     } catch (err: any) {
       if (loadSeqRef.current === seq) {
         showNotice(err.message || "Falha ao carregar dados");
@@ -562,7 +571,7 @@ export default function UnionGrowthOSPortal() {
   const pendingWorkCount = useMemo(
     () =>
       (approvalsData || []).filter((a: any) => a.status === "PENDING").length +
-      (systemAlerts || []).filter((a: any) => a.status !== "RESOLVED").length,
+      (systemAlerts || []).filter((a: any) => !a.is_resolved && a.status !== "RESOLVED").length,
     [approvalsData, systemAlerts]
   );
 

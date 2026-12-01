@@ -3,6 +3,7 @@ import hmac
 import html
 import re
 import secrets
+import threading
 import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -21,8 +22,10 @@ from app.core.database import get_db
 bearer_scheme = HTTPBearer(auto_error=False)
 _fernet = Fernet(settings.fernet_key)
 
-# In-memory sliding window rate limiter
+# In-memory bounded sliding window rate limiter
+_RATE_LOCK = threading.Lock()
 _rate_buckets: dict[str, list[float]] = defaultdict(list)
+_MAX_RATE_TRACKED_KEYS = 5000
 
 INVALIDATED_WEAK_PASSWORDS = {
     "uniongrowth@2026",
@@ -152,38 +155,68 @@ def _login_key(request: Request, email: str) -> str:
     return f"{fwd or ip}|{email.lower()}"
 
 
+def _prune_stale_ip_buckets(now: float) -> None:
+    """Evicta chaves expiradas dos dicionários em memória para prevenir exaustão por flood de IPs."""
+    cutoff_rate = now - 60.0
+    for k in list(_rate_buckets.keys()):
+        fresh = [t for t in _rate_buckets[k] if t > cutoff_rate]
+        if fresh:
+            _rate_buckets[k] = fresh
+        else:
+            _rate_buckets.pop(k, None)
+    cutoff_login = now - LOGIN_WINDOW_SECONDS
+    for k in list(_login_failures.keys()):
+        fresh_l = [t for t in _login_failures[k] if t > cutoff_login]
+        if fresh_l:
+            _login_failures[k] = fresh_l
+        else:
+            _login_failures.pop(k, None)
+
+
 def check_login_allowed(request: Request, email: str) -> None:
     key = _login_key(request, email)
     now = time.time()
-    _login_failures[key] = [t for t in _login_failures[key] if t > now - LOGIN_WINDOW_SECONDS]
-    if len(_login_failures[key]) >= LOGIN_MAX_FAILURES:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Muitas tentativas de login falhas. Aguarde alguns minutos.",
-        )
+    with _RATE_LOCK:
+        if len(_login_failures) > _MAX_RATE_TRACKED_KEYS:
+            _prune_stale_ip_buckets(now)
+        _login_failures[key] = [t for t in _login_failures[key] if t > now - LOGIN_WINDOW_SECONDS]
+        if not _login_failures[key]:
+            _login_failures.pop(key, None)
+            return
+        if len(_login_failures[key]) >= LOGIN_MAX_FAILURES:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Muitas tentativas de login falhas. Aguarde alguns minutos.",
+            )
 
 
 def register_login_failure(request: Request, email: str) -> None:
-    _login_failures[_login_key(request, email)].append(time.time())
+    with _RATE_LOCK:
+        _login_failures[_login_key(request, email)].append(time.time())
 
 
 def clear_login_failures(request: Request, email: str) -> None:
-    _login_failures.pop(_login_key(request, email), None)
+    with _RATE_LOCK:
+        _login_failures.pop(_login_key(request, email), None)
 
 
 def enforce_rate_limit(request: Request) -> None:
     fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    client_ip = fwd or (request.client.host if request.client else "local")
+    client_ip = (fwd or (request.client.host if request.client else "local"))[:64]
     now = time.time()
     window_start = now - 60.0
-    bucket = _rate_buckets[client_ip]
-    _rate_buckets[client_ip] = [t for t in bucket if t > window_start]
-    if len(_rate_buckets[client_ip]) >= settings.RATE_LIMIT_PER_MINUTE:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Limite de requisições excedido (Rate Limit). Aguarde alguns segundos.",
-        )
-    _rate_buckets[client_ip].append(now)
+    with _RATE_LOCK:
+        if len(_rate_buckets) > _MAX_RATE_TRACKED_KEYS:
+            _prune_stale_ip_buckets(now)
+        bucket = [t for t in _rate_buckets.get(client_ip, []) if t > window_start]
+        if len(bucket) >= settings.RATE_LIMIT_PER_MINUTE:
+            _rate_buckets[client_ip] = bucket
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Limite de requisições excedido (Rate Limit). Aguarde alguns segundos.",
+            )
+        bucket.append(now)
+        _rate_buckets[client_ip] = bucket
 
 
 def user_must_change_password(user) -> bool:

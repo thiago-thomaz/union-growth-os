@@ -241,6 +241,14 @@ def create_database_backup(db: Session, tenant_id: int | None = None) -> dict:
         AIFallbackRecord,
         AICampaignPackageRecord,
         AIMediaGenerationRecord,
+        AuditLog,
+        BackupAuditRecord,
+        GrowthPlanRecord,
+        GrowthPlanStepRecord,
+        MonitoringIncidentRecord,
+        PendencyResolutionRecord,
+        ReleaseRecord,
+        SystemAuditSnapshot,
     )
 
     backup_dir = Path(settings.BACKUP_DIR)
@@ -306,6 +314,14 @@ def create_database_backup(db: Session, tenant_id: int | None = None) -> dict:
             "affiliate_conversions": _serialize_rows(AffiliateConversion),
             "payment_transactions": _serialize_rows(PaymentTransaction),
             "service_delivery_projects": _serialize_rows(ServiceDeliveryProject),
+            "system_audit_snapshots": _serialize_rows(SystemAuditSnapshot),
+            "growth_plans": _serialize_rows(GrowthPlanRecord),
+            "growth_plan_steps": _serialize_rows(GrowthPlanStepRecord),
+            "pendency_resolutions": _serialize_rows(PendencyResolutionRecord),
+            "ai_engine_configs": _serialize_rows(AIEngineConfigurationRecord),
+            "monitoring_incidents": _serialize_rows(MonitoringIncidentRecord) if tenant_id is None else [],
+            "release_records": _serialize_rows(ReleaseRecord) if tenant_id is None else [],
+            "audit_logs_count": len(_serialize_rows(AuditLog)),
             "integrations_count": len(_serialize_rows(IntegrationConnection)),
         },
     }
@@ -313,19 +329,109 @@ def create_database_backup(db: Session, tenant_id: int | None = None) -> dict:
     raw_json = json.dumps(payload, ensure_ascii=False, indent=2)
     backup_file.write_text(raw_json, encoding="utf-8")
     computed_sha256 = hashlib.sha256(raw_json.encode("utf-8")).hexdigest()
+    purged_files = enforce_backup_retention(retention_days=30, min_backups_kept=5)
 
     if ACTIVE_DB_URL.startswith("sqlite:///"):
         sqlite_path = Path(ACTIVE_DB_URL.replace("sqlite:///", ""))
         if sqlite_path.exists():
             shutil.copy2(sqlite_path, backup_dir / f"sqlite_snapshot_{ts}.db")
 
+    total_recs = sum(len(v) for v in payload["data"].values() if isinstance(v, list))
+    list_tables_cnt = sum(1 for v in payload["data"].values() if isinstance(v, list))
+    file_size = backup_file.stat().st_size
+
+    try:
+        db.add(
+            BackupAuditRecord(
+                tenant_id=tenant_id,
+                backup_file=backup_file.name,
+                size_bytes=file_size,
+                sha256=computed_sha256,
+                total_records=total_recs,
+                tables_count=list_tables_cnt,
+                engine_source=payload["metadata"]["engine"],
+                restore_verified=False,
+            )
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+
     return {
         "backup_file": backup_file.name,
         "path": str(backup_file),
-        "size_bytes": backup_file.stat().st_size,
+        "size_bytes": file_size,
         "sha256": computed_sha256,
+        "total_records": total_recs,
+        "tables_count": list_tables_cnt,
+        "purged_old_backups": purged_files,
         "created_at": payload["metadata"]["created_at"],
         "tenant_id": tenant_id,
+    }
+
+
+def mark_backup_restore_verified(
+    db: Session,
+    backup_file: str,
+    restore_report: dict[str, Any],
+) -> None:
+    """Registra evidência persistente no banco de que o backup foi restaurado e validado."""
+    from app.models.entities import BackupAuditRecord
+
+    rec = (
+        db.query(BackupAuditRecord)
+        .filter(BackupAuditRecord.backup_file == backup_file)
+        .order_by(BackupAuditRecord.id.desc())
+        .first()
+    )
+    if rec:
+        rec.restore_verified = restore_report.get("status") == "RESTORE_SUCCESS"
+        rec.restore_verified_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        rec.restore_target = str(restore_report.get("target_engine") or "sqlite:///:memory:")[:120]
+        rec.total_records = int(restore_report.get("total_restored_records") or rec.total_records or 0)
+        db.commit()
+
+
+def get_latest_backup_audit_summary(db: Session) -> dict[str, Any]:
+    """Retorna estado real de backups em disco + histórico persistido no banco."""
+    from app.models.entities import BackupAuditRecord
+
+    backup_dir = Path(settings.BACKUP_DIR)
+    local_files = (
+        sorted(list(backup_dir.glob("backup_*.json")), key=lambda p: p.stat().st_mtime, reverse=True)
+        if backup_dir.exists()
+        else []
+    )
+    latest_rec = db.query(BackupAuditRecord).order_by(BackupAuditRecord.id.desc()).first()
+    latest_verified = (
+        db.query(BackupAuditRecord)
+        .filter(BackupAuditRecord.restore_verified == True)  # noqa: E712
+        .order_by(BackupAuditRecord.id.desc())
+        .first()
+    )
+    return {
+        "has_record": latest_rec is not None,
+        "local_files_count": len(local_files),
+        "local_file_exists": len(local_files) > 0,
+        "local_latest_file": local_files[0].name if local_files else None,
+        "local_latest_path": str(local_files[0]) if local_files else None,
+        "local_total_size_bytes": sum(f.stat().st_size for f in local_files),
+        "ephemeral_container_warning": (not ACTIVE_DB_URL.startswith("sqlite")) and settings.ENVIRONMENT.lower() == "production",
+        "latest_audit": {
+            "backup_file": latest_rec.backup_file,
+            "sha256": latest_rec.sha256,
+            "size_bytes": latest_rec.size_bytes,
+            "total_records": latest_rec.total_records,
+            "restore_verified": latest_rec.restore_verified,
+            "created_at": latest_rec.created_at.isoformat() if latest_rec.created_at else None,
+        }
+        if latest_rec
+        else None,
+        "latest_verified_restore_at": (
+            latest_verified.restore_verified_at.isoformat()
+            if latest_verified and latest_verified.restore_verified_at
+            else None
+        ),
     }
 
 
@@ -423,6 +529,14 @@ def restore_database_from_backup(
         AIFallbackRecord,
         AICampaignPackageRecord,
         AIMediaGenerationRecord,
+        AuditLog,
+        BackupAuditRecord,
+        GrowthPlanRecord,
+        GrowthPlanStepRecord,
+        MonitoringIncidentRecord,
+        PendencyResolutionRecord,
+        ReleaseRecord,
+        SystemAuditSnapshot,
     )
 
     path = Path(backup_path)
@@ -486,6 +600,13 @@ def restore_database_from_backup(
             ("affiliate_conversions", AffiliateConversion),
             ("payment_transactions", PaymentTransaction),
             ("service_delivery_projects", ServiceDeliveryProject),
+            ("system_audit_snapshots", SystemAuditSnapshot),
+            ("growth_plans", GrowthPlanRecord),
+            ("growth_plan_steps", GrowthPlanStepRecord),
+            ("pendency_resolutions", PendencyResolutionRecord),
+            ("ai_engine_configs", AIEngineConfigurationRecord),
+            ("monitoring_incidents", MonitoringIncidentRecord),
+            ("release_records", ReleaseRecord),
         ]
 
         for key, model_cls in model_map:

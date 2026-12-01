@@ -19,6 +19,7 @@ logger = logging.getLogger("union_growth_os.scheduler")
 
 _scheduler_lock = threading.Lock()
 _running_rules_lock: set[int] = set()
+_running_rules_started_at: dict[int, float] = {}
 SCHEDULER_TZ = "America/Sao_Paulo"
 scheduler = BackgroundScheduler(timezone=SCHEDULER_TZ)
 
@@ -324,6 +325,7 @@ def execute_automation_rule(
             db.refresh(blocked)
             return blocked
         _running_rules_lock.add(rule.id)
+        _running_rules_started_at[rule.id] = time.time()
 
     try:
         tenant = db.query(Tenant).filter(Tenant.id == rule.tenant_id).first()
@@ -339,6 +341,12 @@ def execute_automation_rule(
             try:
                 if simulate_failure_once and attempt == 1:
                     raise RuntimeError("Falha transitória simulada para validação de retry com backoff.")
+
+                extra_backup_meta: dict[str, Any] | None = None
+                if rule.action_task == "weekly_database_backup":
+                    from app.core.database import create_database_backup
+
+                    extra_backup_meta = create_database_backup(db, tenant_id=tenant.id)
 
                 contract = AgentTaskContract(
                     workflow_run_id=f"auto-{rule.id}-{uuid.uuid4().hex[:8]}",
@@ -365,6 +373,7 @@ def execute_automation_rule(
                             "summary": agent_res.summary,
                             "agent_id": agent_res.agent_id,
                             "attempts_used": attempt,
+                            "backup_file": extra_backup_meta.get("backup_file") if extra_backup_meta else None,
                         },
                         ensure_ascii=False,
                     ),
@@ -419,6 +428,21 @@ def execute_automation_rule(
     finally:
         with _scheduler_lock:
             _running_rules_lock.discard(rule.id)
+            _running_rules_started_at.pop(rule.id, None)
+
+
+def release_stale_rule_locks(max_age_seconds: int = 300) -> list[int]:
+    """Libera travas em memória órfãs caso alguma execução tenha excedido max_age_seconds."""
+    now_ts = time.time()
+    released: list[int] = []
+    with _scheduler_lock:
+        for rid in list(_running_rules_lock):
+            started = _running_rules_started_at.get(rid, 0.0)
+            if started == 0.0 or (now_ts - started) > max_age_seconds:
+                _running_rules_lock.discard(rid)
+                _running_rules_started_at.pop(rid, None)
+                released.append(rid)
+    return released
 
 
 def trigger_event_automations(
@@ -573,13 +597,15 @@ def recover_missed_runs(db: Session, lookback_hours: int = 36) -> list[dict[str,
 
 
 def _periodic_scheduler_heartbeat() -> None:
-    """Persists liveness evidence and keeps cron jobs synchronized with the database."""
+    """Persists liveness evidence, keeps cron jobs synchronized and prunes stale heartbeats."""
     db = SessionLocal()
     try:
         tenants = db.query(Tenant).all()
         for t in tenants:
             ensure_tenant_automations_seeded(db, t.id)
         sync_cron_jobs(db)
+        cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=14)
+        db.query(SchedulerHeartbeat).filter(SchedulerHeartbeat.created_at < cutoff).delete(synchronize_session=False)
         _record_heartbeat(db, kind="HEARTBEAT", note="tick")
     except Exception as exc:
         logger.warning("Scheduler heartbeat warning: %s", exc)
@@ -587,7 +613,22 @@ def _periodic_scheduler_heartbeat() -> None:
         db.close()
 
 
+def _periodic_monitoring_job() -> None:
+    """Job contínuo nativo de monitoramento de disponibilidade, DB, APScheduler e backups."""
+    from app.services.monitoring_service import run_continuous_monitoring_cycle
+
+    db = SessionLocal()
+    try:
+        run_continuous_monitoring_cycle(db, source="SCHEDULER", check_public_urls=False)
+    except Exception as exc:
+        logger.warning("Periodic monitoring warning: %s", exc)
+    finally:
+        db.close()
+
+
 def _boot_recovery_task() -> None:
+    from app.services.monitoring_service import run_continuous_monitoring_cycle
+
     db = SessionLocal()
     try:
         for t in db.query(Tenant).all():
@@ -595,6 +636,7 @@ def _boot_recovery_task() -> None:
         jobs = sync_cron_jobs(db)
         _record_heartbeat(db, kind="BOOT", note=f"boot_id={BOOT_ID}; cron_jobs={jobs}")
         recover_missed_runs(db)
+        run_continuous_monitoring_cycle(db, source="BOOT", check_public_urls=False)
     except Exception as exc:
         logger.error("Boot recovery failed: %s", exc)
     finally:
@@ -612,6 +654,13 @@ def start_native_scheduler() -> dict[str, Any]:
             id="union_growth_os_heartbeat",
             replace_existing=True,
         )
+        scheduler.add_job(
+            _periodic_monitoring_job,
+            "interval",
+            minutes=10,
+            id="union_growth_os_monitoring",
+            replace_existing=True,
+        )
         scheduler.start()
         threading.Thread(target=_boot_recovery_task, name="ugos-boot-recovery", daemon=True).start()
     return {
@@ -619,6 +668,68 @@ def start_native_scheduler() -> dict[str, Any]:
         "jobs_count": len(scheduler.get_jobs()),
         "engine": "APScheduler Native Python (No n8n)",
         "boot_id": BOOT_ID,
+    }
+
+
+def get_scheduler_detailed_metrics(db: Session) -> dict[str, Any]:
+    """Audita saúde real dos jobs do APScheduler sem depender de contagem fixa."""
+    jobs = scheduler.get_jobs() if scheduler.running else []
+    job_ids = [j.id for j in jobs]
+    seen_ids: set[str] = set()
+    duplicate_job_ids: list[str] = []
+    for jid in job_ids:
+        if jid in seen_ids:
+            duplicate_job_ids.append(jid)
+        seen_ids.add(jid)
+
+    now_utc = datetime.now(timezone.utc)
+    delayed_jobs: list[dict[str, Any]] = []
+    jobs_sample: list[dict[str, Any]] = []
+    for j in jobs:
+        nxt = getattr(j, "next_run_time", None)
+        nxt_utc = nxt.astimezone(timezone.utc) if nxt else None
+        is_delayed = bool(nxt_utc and nxt_utc < (now_utc - timedelta(minutes=15)))
+        if is_delayed:
+            delayed_jobs.append({"id": j.id, "next_run_time": nxt_utc.isoformat()})
+        if len(jobs_sample) < 12:
+            jobs_sample.append({"id": j.id, "next_run_time": nxt_utc.isoformat() if nxt_utc else None})
+
+    qa_tenant_ids = {t.id for t in db.query(Tenant).all() if _is_qa_isolated_tenant(t)}
+    all_rules = db.query(AutomationRule).all()
+    active_non_qa_crons = [
+        r for r in all_rules
+        if r.tenant_id not in qa_tenant_ids and r.trigger_type == "CRON" and r.is_active and r.cron_expression
+    ]
+    paused_rules = [r for r in all_rules if not r.is_active]
+    expected_rule_job_ids = {f"rule-{r.id}" for r in active_non_qa_crons}
+    registered_rule_job_ids = {j.id for j in jobs if j.id.startswith("rule-")}
+    cron_sync_mismatch = bool(scheduler.running and expected_rule_job_ids != registered_rule_job_ids)
+
+    one_hour_ago = now_utc.replace(tzinfo=None) - timedelta(hours=1)
+    recent_failed = (
+        db.query(AutomationExecution)
+        .filter(AutomationExecution.status == "FAILED", AutomationExecution.finished_at >= one_hour_ago)
+        .count()
+    )
+    last_hb = db.query(SchedulerHeartbeat).order_by(SchedulerHeartbeat.id.desc()).first()
+    last_hb_iso = last_hb.created_at.isoformat() if last_hb and last_hb.created_at else None
+
+    return {
+        "running": scheduler.running,
+        "engine": "APScheduler Native Python (100% Internalized)",
+        "timezone": SCHEDULER_TZ,
+        "boot_id": BOOT_ID,
+        "jobs_count": len(jobs),
+        "active_cron_rules": len(active_non_qa_crons),
+        "paused_rules_count": len(paused_rules),
+        "duplicate_job_ids": duplicate_job_ids,
+        "delayed_jobs": delayed_jobs,
+        "delayed_jobs_count": len(delayed_jobs),
+        "failed_executions_last_hour": recent_failed,
+        "cron_sync_mismatch": cron_sync_mismatch,
+        "stale_locks_active": len(_running_rules_lock),
+        "last_heartbeat": last_hb_iso,
+        "jobs_preview": jobs_sample,
     }
 
 

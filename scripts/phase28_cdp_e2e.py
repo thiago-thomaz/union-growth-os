@@ -31,6 +31,7 @@ class CDPClient:
         self.console_errors = []
         self.exceptions = []
         self.network_4xx_5xx = []
+        self.network_failed = []
         self.url_token_leaks = []
         self._reader_task = asyncio.create_task(self._read_loop())
 
@@ -52,6 +53,10 @@ class CDPClient:
                         m = params.get("message", {})
                         if m.get("level") == "error":
                             self.console_errors.append(str(m.get("text", ""))[:260])
+                    elif method == "Network.loadingFailed":
+                        err = str(params.get("errorText") or "")
+                        if err and not params.get("canceled"):
+                            self.network_failed.append(err[:180])
                     elif method == "Network.requestWillBeSent":
                         url = params.get("request", {}).get("url", "")
                         if "access_token=" in url.lower() or "token=eyj" in url.lower():
@@ -194,13 +199,21 @@ async def run_phase28_e2e():
             await asyncio.sleep(4.2)
             await cdp.wait_idle()
 
+            ver_payload = httpx.get(f"{PROD_URL}/api/v1/system/version", timeout=15.0).json()
+            releases_payload = httpx.get(f"{PROD_URL}/api/v1/system/releases", timeout=15.0).json()
+            expected_ver = str(ver_payload.get("version") or "").strip()
+            expected_tag = str(ver_payload.get("git_tag") or f"v{expected_ver}").strip()
+            expected_env = str(ver_payload.get("environment_label") or "PRODUCTION").strip()
+            expected_rel_count = len(releases_payload.get("releases") or [])
+
             switched_qa = await cdp.evaluate("""
                 (() => {
                     const sel = document.querySelector('#ug-tenant-select');
                     if (!sel) return false;
                     const opt = Array.from(sel.options).find(o => o.text.includes('QA_AUTOMATED'));
                     if (!opt) return false;
-                    sel.value = opt.value;
+                    const setSel = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+                    setSel.call(sel, opt.value);
                     sel.dispatchEvent(new Event('change', { bubbles: true }));
                     return true;
                 })()
@@ -208,24 +221,19 @@ async def run_phase28_e2e():
             await asyncio.sleep(2.2)
             await cdp.wait_idle()
 
-            # 1. Dashboard Overview + Global Header SemVer Badge v2.5.0 + Drawer
+            # 1. Dashboard Overview + Global Header SemVer Badge + Drawer
             dashboard_ok = await cdp.evaluate("""
                 (() => {
                     const t = document.querySelector('main')?.innerText || '';
                     return t.includes('Growth Score') && t.includes('ASK UNION');
                 })()
             """)
-            header_v25_ok = await cdp.evaluate("""
-                (() => {
-                    const b = document.querySelector('#ug-version-badge-btn');
-                    if (!b) return false;
-                    const txt = b.innerText || '';
-                    return txt.includes('v2.5.0') && txt.includes('PRODUCTION');
-                })()
-            """)
+            badge_txt = await cdp.evaluate("(document.querySelector('#ug-version-badge-btn')?.innerText) || ''") or ""
+            header_v25_ok = bool(expected_ver and expected_tag in badge_txt and expected_env in badge_txt)
             await cdp.evaluate("document.querySelector('#ug-version-badge-btn')?.click()")
-            await cdp.wait_for_text("body", "2.5.0", timeout_s=8.0)
-            release_history_ok = await cdp.evaluate("(document.body.innerText || '').includes('Histórico de Releases')")
+            await cdp.wait_for_text("body", expected_ver, timeout_s=8.0)
+            body_rel = await cdp.evaluate("(document.body.innerText) || ''") or ""
+            release_history_ok = "Histórico de Releases" in body_rel and f"({expected_rel_count})" in body_rel and expected_ver in body_rel
             sh1 = await cdp.screenshot("01_phase28_header_v250_drawer.png")
             if sh1:
                 report["screenshots"].append(sh1)
@@ -364,8 +372,10 @@ async def run_phase28_e2e():
                 "console_errors_count": len(cdp.console_errors),
                 "exceptions_count": len(cdp.exceptions),
                 "http_api_errors_count": len(unexpected_http),
+                "network_failed_count": len(cdp.network_failed),
                 "url_token_leaks": len(cdp.url_token_leaks),
                 "unexpected_http": unexpected_http,
+                "network_failed": cdp.network_failed,
             }
 
             (OUT_DIR / "phase28_cdp_e2e_report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -374,6 +384,7 @@ async def run_phase28_e2e():
             failed_checks = [k for k, v in report["checks"].items() if not v]
             assert not failed_checks, f"Checks falharam: {failed_checks}"
             assert not unexpected_http, f"Erros HTTP API >=400: {unexpected_http}"
+            assert len(cdp.network_failed) == 0, f"Falhas de rede: {cdp.network_failed}"
             assert len(cdp.console_errors) == 0, f"Erros de console: {cdp.console_errors}"
             assert len(cdp.exceptions) == 0, f"Exceções JS: {cdp.exceptions}"
             assert len(cdp.url_token_leaks) == 0, "Token leak detectado em URL!"
