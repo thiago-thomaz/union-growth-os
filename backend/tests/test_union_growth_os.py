@@ -3062,6 +3062,11 @@ def test_54_phase28_maturity_31_pillars_pendency_resolution_ai_free_connectors_a
     fc = client.get("/api/v1/integrations/free-connectors", headers=h)
     assert fc.status_code == 200 and fc.json()["total_free_connectors"] == 5
 
+    # Valida que POST /integrations/free-connectors/test não colide com /{provider_key}/test (404)
+    fc_test = client.post("/api/v1/integrations/free-connectors/test", headers=h, json={})
+    assert fc_test.status_code == 200
+    assert fc_test.json()["total_tested"] == 5
+
     mx = client.get("/api/v1/integrations/matrix", headers=h)
     assert mx.status_code == 200
     assert mx.json()["total_catalog_connectors"] == 18

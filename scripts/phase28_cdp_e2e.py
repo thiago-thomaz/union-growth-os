@@ -272,9 +272,12 @@ async def run_phase28_e2e():
                 report["screenshots"].append(sh4)
 
             # 4. AI Engines Hub Telemetry & Pollinations Free Tier
-            await cdp.click_by_text("aside button", "IA & Operação")
-            await cdp.click_by_text('nav[aria-label*="Submenus"] button', "Motores de IA")
-            await cdp.wait_for_text("main", "Telemetria Multimotor", timeout_s=12.0)
+            await cdp.click_by_text("header button", "Modo Simples")
+            await asyncio.sleep(0.5)
+            await cdp.click_by_text("aside button", "Inteligência Artificial")
+            await asyncio.sleep(0.6)
+            await cdp.click_by_text('nav[aria-label*="Submenus"] button', "Modelos & Provedores")
+            await cdp.wait_for_text("main", "Telemetria Multimotor", timeout_s=15.0)
             ai_telemetry_ok = await cdp.evaluate("""
                 (() => {
                     const t = document.querySelector('main')?.innerText || '';
@@ -286,11 +289,12 @@ async def run_phase28_e2e():
                 report["screenshots"].append(sh5)
 
             # 5. Automations Pausar/Retomar + Ciclo Autônomo 10 Etapas
-            await cdp.click_by_text("aside button", "IA & Operação")
-            await cdp.click_by_text('nav[aria-label*="Submenus"] button', "Automações")
-            await cdp.wait_for_text("main", "Ciclo Autônomo Completo de Marketing", timeout_s=12.0)
+            await cdp.click_by_text("aside button", "Inteligência Artificial")
+            await asyncio.sleep(0.5)
+            await cdp.click_by_text('nav[aria-label*="Submenus"] button', "Automações 24/7")
+            await cdp.wait_for_text("main", "Ciclo Autônomo Completo de Marketing", timeout_s=15.0)
             await cdp.click_by_text("main button", "Executar Ciclo Autônomo (10 Etapas)")
-            await asyncio.sleep(4.0)
+            await asyncio.sleep(5.0)
             toggled_pause = await cdp.click_by_text("main button", "Pausar")
             await asyncio.sleep(1.5)
             toggled_resume = await cdp.click_by_text("main button", "Retomar")
@@ -325,7 +329,7 @@ async def run_phase28_e2e():
 
             await cdp.close()
             total_s = round(time.time() - t0, 2)
-            unexpected_http = [e for e in cdp.network_4xx_5xx if e.get("status", 0) >= 500]
+            unexpected_http = [e for e in cdp.network_4xx_5xx if e.get("status", 0) >= 400 and "/api/v1/" in e.get("url", "")]
             report["checks"] = {
                 "login_ok": login_ok,
                 "switched_qa": switched_qa,
@@ -340,7 +344,7 @@ async def run_phase28_e2e():
                 "elapsed_seconds": total_s,
                 "console_errors_count": len(cdp.console_errors),
                 "exceptions_count": len(cdp.exceptions),
-                "http_5xx_count": len(unexpected_http),
+                "http_api_errors_count": len(unexpected_http),
                 "url_token_leaks": len(cdp.url_token_leaks),
                 "unexpected_http": unexpected_http,
             }
@@ -350,7 +354,7 @@ async def run_phase28_e2e():
 
             failed_checks = [k for k, v in report["checks"].items() if not v]
             assert not failed_checks, f"Checks falharam: {failed_checks}"
-            assert not unexpected_http, f"Erros HTTP 5xx: {unexpected_http}"
+            assert not unexpected_http, f"Erros HTTP API >=400: {unexpected_http}"
             assert len(cdp.console_errors) == 0, f"Erros de console: {cdp.console_errors}"
             assert len(cdp.exceptions) == 0, f"Exceções JS: {cdp.exceptions}"
             assert len(cdp.url_token_leaks) == 0, "Token leak detectado em URL!"
