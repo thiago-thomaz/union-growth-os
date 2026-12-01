@@ -1,0 +1,882 @@
+{
+  "version": {
+    "service": "UNION GROWTH OS",
+    "version": "2.5.0",
+    "semver": {
+      "major": 2,
+      "minor": 5,
+      "patch": 0
+    },
+    "git_tag": "v2.5.0",
+    "phase": "FASE 28",
+    "release_channel": "STABLE",
+    "environment": "production",
+    "environment_label": "PRODUCTION",
+    "platform_state": "STABLE",
+    "git_commit": "feae67232ede6318429810c8a62c6c2092b08443",
+    "short_commit": "feae6723",
+    "health": {
+      "healthy": true,
+      "database": {
+        "status": "healthy",
+        "engine": "postgresql",
+        "is_fallback": false
+      },
+      "scheduler_jobs": 127
+    },
+    "latest_audit_score": 86.9,
+    "latest_readiness_status": "PRODUCTION_READY",
+    "releases_count": 7,
+    "source": "release_manifest.json + Git Tag + SOURCE_COMMIT + PostgreSQL"
+  },
+  "releases_total": 7,
+  "t1_maturity": {
+    "overall": 89.6,
+    "dims": {
+      "maturidade_tecnica": {
+        "dimension": "TECNICA",
+        "score": 91.6,
+        "pillars_count": 10,
+        "pillars": [
+          "A",
+          "D",
+          "E",
+          "F",
+          "G",
+          "H",
+          "W",
+          "X",
+          "AB",
+          "AC"
+        ],
+        "status": "STRONG"
+      },
+      "maturidade_operacional": {
+        "dimension": "OPERACIONAL",
+        "score": 90.5,
+        "pillars_count": 6,
+        "pillars": [
+          "B",
+          "L",
+          "Y",
+          "Z",
+          "AA",
+          "AE"
+        ],
+        "status": "STRONG"
+      },
+      "maturidade_funcional": {
+        "dimension": "FUNCIONAL",
+        "score": 91.5,
+        "pillars_count": 6,
+        "pillars": [
+          "C",
+          "P",
+          "Q",
+          "R",
+          "S",
+          "T"
+        ],
+        "status": "STRONG"
+      },
+      "maturidade_ia": {
+        "dimension": "IA",
+        "score": 91.0,
+        "pillars_count": 2,
+        "pillars": [
+          "J",
+          "K"
+        ],
+        "status": "STRONG"
+      },
+      "maturidade_integracoes": {
+        "dimension": "INTEGRACOES",
+        "score": 52.5,
+        "pillars_count": 1,
+        "pillars": [
+          "I"
+        ],
+        "status": "PARTIAL_OR_EXTERNAL_BLOCKED"
+      },
+      "maturidade_comercial": {
+        "dimension": "COMERCIAL",
+        "score": 83.5,
+        "pillars_count": 2,
+        "pillars": [
+          "U",
+          "V"
+        ],
+        "status": "OPERATIONAL"
+      },
+      "maturidade_produto": {
+        "dimension": "PRODUTO",
+        "score": 91.8,
+        "pillars_count": 4,
+        "pillars": [
+          "M",
+          "N",
+          "O",
+          "AD"
+        ],
+        "status": "STRONG"
+      }
+    },
+    "pillars_sample": [
+      {
+        "code": "A",
+        "pillar": "A. Maturidade técnica",
+        "dimension": "TECNICA",
+        "score": 94.0,
+        "status": "REAL",
+        "evidence": "FastAPI + Next.js 15 + PostgreSQL 16 + routers phase26/27/28",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "B",
+        "pillar": "B. Maturidade operacional",
+        "dimension": "OPERACIONAL",
+        "score": 92.0,
+        "status": "REAL",
+        "evidence": "127 jobs APScheduler (32/32 ativas), heartbeat DB",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "C",
+        "pillar": "C. Maturidade funcional",
+        "dimension": "FUNCIONAL",
+        "score": 93.0,
+        "status": "REAL",
+        "evidence": "61 campanhas, 60 peças, 5 leads, 0 ciclos autônomos",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "D",
+        "pillar": "D. Maturidade de arquitetura",
+        "dimension": "TECNICA",
+        "score": 88.0,
+        "status": "REAL",
+        "evidence": "Routers modulares + Services; routes.py legado=4152L",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "E",
+        "pillar": "E. Maturidade de código",
+        "dimension": "TECNICA",
+        "score": 93.0,
+        "status": "REAL",
+        "evidence": "TypeScript estrito, SemVer release_manifest, Pydantic contracts",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "F",
+        "pillar": "F. Maturidade de banco de dados",
+        "dimension": "TECNICA",
+        "score": 95.0,
+        "status": "REAL",
+        "evidence": "Engine postgresql fallback=False pool 10+20",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "G",
+        "pillar": "G. Maturidade de segurança",
+        "dimension": "TECNICA",
+        "score": 91.0,
+        "status": "REAL",
+        "evidence": "bcrypt, HS256, Fernet AES-128, RBAC 403, anti-SSRF, anti-XXE, rate-limit",
+        "gap": "Sem MFA/HttpOnly cookie nativo",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "H",
+        "pillar": "H. Maturidade de LGPD e compliance",
+        "dimension": "TECNICA",
+        "score": 94.0,
+        "status": "REAL",
+        "evidence": "Opt-in estrito, opt-out lock, export/delete + audit log imutável",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "I",
+        "pillar": "I. Maturidade de integrações",
+        "dimension": "INTEGRACOES",
+        "score": 52.5,
+        "status": "REAL_PARTIAL",
+        "evidence": "1/18 catálogo + 3/4 conectores gratuitos (0 eventos auditados)",
+        "gap": "17 conectores OAuth aguardam credenciais",
+        "external_blocker": "Credenciais OAuth do proprietário"
+      },
+      {
+        "code": "J",
+        "pillar": "J. Maturidade de IA e modelos",
+        "dimension": "IA",
+        "score": 90.0,
+        "status": "REAL_PARTIAL",
+        "evidence": "AI Hub 7 provedores + fallback gratuito Pollinations + guardrails + cache 180s",
+        "gap": "Chaves BYO (Gemini/Groq) sem cota ativa neste tenant",
+        "external_blocker": "Chave gratuita AI Studio / Groq"
+      },
+      {
+        "code": "K",
+        "pillar": "K. Maturidade de agentes autônomos",
+        "dimension": "IA",
+        "score": 92.0,
+        "status": "REAL",
+        "evidence": "12 agentes especializados integrados ao router persistido e telemetria",
+        "gap": "8 agentes determinísticos por transparência",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "L",
+        "pillar": "L. Maturidade de automações",
+        "dimension": "OPERACIONAL",
+        "score": 94.0,
+        "status": "REAL",
+        "evidence": "APScheduler nativo (0% n8n) + Pausar/Retomar + 0 dead-letters",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "M",
+        "pillar": "M. Maturidade de UX/UI",
+        "dimension": "PRODUTO",
+        "score": 95.0,
+        "status": "REAL",
+        "evidence": "Design modular Obsidian/Alabaster, PDF cacheado <10ms (S08 corrigido)",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "N",
+        "pillar": "N. Maturidade de usabilidade para usuário leigo",
+        "dimension": "PRODUTO",
+        "score": 92.0,
+        "status": "REAL",
+        "evidence": "Presets 1-clique, Central de Pendências e glossário claro",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "O",
+        "pillar": "O. Maturidade de onboarding",
+        "dimension": "PRODUTO",
+        "score": 90.0,
+        "status": "REAL",
+        "evidence": "6 etapas progressivas + TTFV sem dados falsos",
+        "gap": "Preenchimento OAuth automático pendente",
+        "external_blocker": "OAuth contas"
+      },
+      {
+        "code": "P",
+        "pillar": "P. Maturidade de CRM e vendas",
+        "dimension": "FUNCIONAL",
+        "score": 93.0,
+        "status": "REAL",
+        "evidence": "5 leads, 2 negócios, scoring 0-100, follow-up LGPD",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "Q",
+        "pillar": "Q. Maturidade de marketing",
+        "dimension": "FUNCIONAL",
+        "score": 91.0,
+        "status": "REAL_PARTIAL",
+        "evidence": "Ciclo autônomo 10 etapas (0 execuções) + modo assistido sem OAuth",
+        "gap": "Disparo social direto requer OAuth",
+        "external_blocker": "Meta/LinkedIn/TikTok OAuth"
+      },
+      {
+        "code": "R",
+        "pillar": "R. Maturidade de SEO",
+        "dimension": "FUNCIONAL",
+        "score": 92.0,
+        "status": "REAL_PARTIAL",
+        "evidence": "52 auditorias + Crawler SSL/OG/Schema + PageSpeed 429 resiliente",
+        "gap": "Rankings SERP privados requerem Search Console OAuth",
+        "external_blocker": "Google Search Console OAuth"
+      },
+      {
+        "code": "S",
+        "pillar": "S. Maturidade de produção de conteúdo",
+        "dimension": "FUNCIONAL",
+        "score": 92.0,
+        "status": "REAL",
+        "evidence": "60 peças Content Factory + 84 calendário + Pillow PNG + Copy A/B",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "T",
+        "pillar": "T. Maturidade de analytics e KPIs",
+        "dimension": "FUNCIONAL",
+        "score": 88.0,
+        "status": "REAL_PARTIAL",
+        "evidence": "Growth Score transparente + atribuição First-Touch CRM/Financeiro",
+        "gap": "Sessões web GA4 requerem OAuth",
+        "external_blocker": "Google Analytics 4 OAuth"
+      },
+      {
+        "code": "U",
+        "pillar": "U. Maturidade de monetização e billing",
+        "dimension": "COMERCIAL",
+        "score": 79.0,
+        "status": "SANDBOX",
+        "evidence": "5 tiers PLG + usage limits HTTP 402 + charge_enabled=false",
+        "gap": "Checkout live desativado intencionalmente em Sandbox",
+        "external_blocker": "Aprovação do proprietário + gateway"
+      },
+      {
+        "code": "V",
+        "pillar": "V. Maturidade comercial e enterprise",
+        "dimension": "COMERCIAL",
+        "score": 88.0,
+        "status": "REAL",
+        "evidence": "Propostas comerciais com aprovação e PDF síncrono instantâneo",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "W",
+        "pillar": "W. Maturidade de testes automatizados",
+        "dimension": "TECNICA",
+        "score": 96.0,
+        "status": "REAL",
+        "evidence": "55 testes pytest cobrindo API, segurança, IA, planos, SSRF e ciclo marketing",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "X",
+        "pillar": "X. Maturidade de E2E em navegador",
+        "dimension": "TECNICA",
+        "score": 95.0,
+        "status": "REAL",
+        "evidence": "7 suítes Chrome DevTools ao vivo contra produção (phase22..phase28)",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "Y",
+        "pillar": "Y. Maturidade de CI/CD",
+        "dimension": "OPERACIONAL",
+        "score": 86.0,
+        "status": "REAL_PARTIAL",
+        "evidence": "GitHub Actions CI + Scan Secrets + Paridade SemVer + Scripts verificação",
+        "gap": "Secrets Coolify fora do GitHub UI",
+        "external_blocker": "COOLIFY_API_TOKEN e WEBHOOK no GitHub"
+      },
+      {
+        "code": "Z",
+        "pillar": "Z. Maturidade de deploy e rollback",
+        "dimension": "OPERACIONAL",
+        "score": 91.0,
+        "status": "REAL",
+        "evidence": "Coolify deploy API + Docker SOURCE_COMMIT + script rollback_verify + workflow dispatch",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "AA",
+        "pillar": "AA. Maturidade de observabilidade e logs",
+        "dimension": "OPERACIONAL",
+        "score": 91.0,
+        "status": "REAL",
+        "evidence": "Health/Ready, IntegrationAuditEvent, AI Telemetry, AuditLog PostgreSQL",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "AB",
+        "pillar": "AB. Maturidade de backup e restore",
+        "dimension": "TECNICA",
+        "score": 94.0,
+        "status": "REAL",
+        "evidence": "1 snapshots SHA-256 + 11 validações in-memory",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "AC",
+        "pillar": "AC. Maturidade de escalabilidade",
+        "dimension": "TECNICA",
+        "score": 76.0,
+        "status": "REAL_PARTIAL",
+        "evidence": "Stateless JWT + SQLAlchemy pool; sem cluster Redis/workers multi-nó",
+        "gap": "Requer investimento de infra horizontal",
+        "external_blocker": "Redis/Workers dedicados pagos"
+      },
+      {
+        "code": "AD",
+        "pillar": "AD. Competitividade internacional",
+        "dimension": "PRODUTO",
+        "score": 90.0,
+        "status": "REAL",
+        "evidence": "Plataforma coesa AI + CRM + SEO + Automação 0% n8n pronta para multi-tenant SaaS",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      },
+      {
+        "code": "AE",
+        "pillar": "AE. Experiência de execução e eliminação de pendências",
+        "dimension": "OPERACIONAL",
+        "score": 89.0,
+        "status": "REAL",
+        "evidence": "0/12 pendências validadas; 7 autoexecutáveis abertas",
+        "gap": "Nenhum gap crítico aberto",
+        "external_blocker": "Nenhuma"
+      }
+    ]
+  },
+  "t1_pend": {
+    "AUTOEXECUTAVEL": 7,
+    "DEPENDENTE_DE_CREDENCIAL": 2,
+    "DEPENDENTE_DE_SERVICO_EXTERNO": 1,
+    "DEPENDENTE_DE_DECISAO_DO_PROPRIETARIO": 1,
+    "DEPENDENTE_DE_CUSTO": 1
+  },
+  "t1_matrix": {
+    "CONECTADA": 0,
+    "OPERACIONAL": 4,
+    "PARCIAL": 1,
+    "PENDENTE_OAUTH": 15,
+    "PENDENTE_API_KEY": 2,
+    "BLOQUEADA": 0
+  },
+  "t1_ai_tel": [
+    {
+      "provider_key": "gemini",
+      "name": "Google Gemini (Motor Prioritário)",
+      "status": "CONNECTED",
+      "cost_tier": "VERIFIED_FREE",
+      "tier_label": "VERIFIED_FREE",
+      "is_enabled": true,
+      "total_runs": 29,
+      "success_runs": 2,
+      "failed_runs": 27,
+      "avg_latency_ms": 24907.3,
+      "tokens_total": 86,
+      "confirmed_cost_brl": 0.0,
+      "circuit_breaker_open": false,
+      "circuit_breaker_fails": 1,
+      "last_error": ""
+    },
+    {
+      "provider_key": "openai",
+      "name": "OpenAI GPT & DALL-E",
+      "status": "PENDING_API_KEY",
+      "cost_tier": "PAID",
+      "tier_label": "PAID",
+      "is_enabled": true,
+      "total_runs": 2,
+      "success_runs": 0,
+      "failed_runs": 2,
+      "avg_latency_ms": 0.0,
+      "tokens_total": 0,
+      "confirmed_cost_brl": 0,
+      "circuit_breaker_open": false,
+      "circuit_breaker_fails": 0,
+      "last_error": ""
+    },
+    {
+      "provider_key": "anthropic",
+      "name": "Anthropic Claude",
+      "status": "PENDING_API_KEY",
+      "cost_tier": "PAID",
+      "tier_label": "PAID",
+      "is_enabled": true,
+      "total_runs": 1,
+      "success_runs": 0,
+      "failed_runs": 1,
+      "avg_latency_ms": 0.0,
+      "tokens_total": 0,
+      "confirmed_cost_brl": 0,
+      "circuit_breaker_open": false,
+      "circuit_breaker_fails": 0,
+      "last_error": ""
+    },
+    {
+      "provider_key": "groq",
+      "name": "Groq Cloud LPU",
+      "status": "PENDING_API_KEY",
+      "cost_tier": "VERIFIED_FREE",
+      "tier_label": "VERIFIED_FREE",
+      "is_enabled": true,
+      "total_runs": 0,
+      "success_runs": 0,
+      "failed_runs": 0,
+      "avg_latency_ms": 0.0,
+      "tokens_total": 0,
+      "confirmed_cost_brl": 0,
+      "circuit_breaker_open": false,
+      "circuit_breaker_fails": 0,
+      "last_error": ""
+    },
+    {
+      "provider_key": "openrouter",
+      "name": "OpenRouter Multi-Model Gateway",
+      "status": "PENDING_API_KEY",
+      "cost_tier": "VERIFIED_FREE",
+      "tier_label": "VERIFIED_FREE",
+      "is_enabled": true,
+      "total_runs": 0,
+      "success_runs": 0,
+      "failed_runs": 0,
+      "avg_latency_ms": 0.0,
+      "tokens_total": 0,
+      "confirmed_cost_brl": 0,
+      "circuit_breaker_open": false,
+      "circuit_breaker_fails": 0,
+      "last_error": ""
+    },
+    {
+      "provider_key": "openai_compatible",
+      "name": "Provedor Genérico Compatível com OpenAI / Local",
+      "status": "PENDING_API_KEY",
+      "cost_tier": "UNKNOWN_COST",
+      "tier_label": "UNKNOWN_COST",
+      "is_enabled": false,
+      "total_runs": 1,
+      "success_runs": 0,
+      "failed_runs": 1,
+      "avg_latency_ms": 0.0,
+      "tokens_total": 0,
+      "confirmed_cost_brl": 0,
+      "circuit_breaker_open": false,
+      "circuit_breaker_fails": 0,
+      "last_error": ""
+    },
+    {
+      "provider_key": "pollinations_free",
+      "name": "Pollinations Public Free (Community Best-Effort R$ 0)",
+      "status": "CONNECTED",
+      "cost_tier": "VERIFIED_FREE",
+      "tier_label": "COMMUNITY_FREE_BEST_EFFORT",
+      "is_enabled": true,
+      "total_runs": 3,
+      "success_runs": 3,
+      "failed_runs": 0,
+      "avg_latency_ms": 498.8,
+      "tokens_total": 693,
+      "confirmed_cost_brl": 0.0,
+      "circuit_breaker_open": false,
+      "circuit_breaker_fails": 0,
+      "last_error": ""
+    }
+  ],
+  "t1_bm": {
+    "total": 12,
+    "origin_counts": {
+      "benchmark_origin": "REAL",
+      "elapsed_ms": 20.83,
+      "provider_status": {
+        "active_provider": "pollinations-free-openai-adapter",
+        "llm_active": true,
+        "origin_code": "REAL_LLM_EXTERNAL:pollinations:openai",
+        "adapters": {
+          "deterministic_python_engine": {
+            "status": "ACTIVE",
+            "cost": "R$ 0,00 (Nativo)"
+          },
+          "local_ollama_adapter": {
+            "status": "STANDBY_OFFLINE",
+            "base_url": "http://localhost:11434",
+            "model": "llama3.2"
+          },
+          "external_gemini_adapter": {
+            "status": "PENDING_API_KEY",
+            "model": "gemini-2.5-flash"
+          },
+          "external_openai_compatible_adapter": {
+            "status": "PENDING_API_KEY",
+            "base_url": "https://api.groq.com/openai/v1"
+          },
+          "free_public_llm_adapter": {
+            "status": "ENABLED",
+            "endpoint": "https://text.pollinations.ai/openai"
+          }
+        }
+      },
+      "cost_policy": "FREE_ONLY",
+      "cost_incurred_brl": 0.0,
+      "agents_total": 12,
+      "hybrid_agents_count": 4,
+      "deterministic_agents_count": 8,
+      "simulated_agents_count": 0,
+      "agents": [
+        {
+          "agent_id": "AGENT_01_CEO",
+          "name": "AI CEO — Chief Executive Officer",
+          "agent_name": "AI CEO — Chief Executive Officer",
+          "mode": "HYBRID",
+          "execution_mode": "HYBRID",
+          "fallback_ready": true,
+          "executions_observed": 63,
+          "success_rate_pct": 100.0,
+          "avg_latency_ms": 1075.0,
+          "cost_policy": "FREE_ONLY",
+          "paid_calls_blocked": true,
+          "notes": "Execuções observadas: 63 • Latência média: 1075.0ms • Fallback determinístico ativo • Custo: R$ 0,00"
+        },
+        {
+          "agent_id": "AGENT_02_CMO",
+          "name": "AI CMO — Chief Marketing Officer",
+          "agent_name": "AI CMO — Chief Marketing Officer",
+          "mode": "HYBRID",
+          "execution_mode": "HYBRID",
+          "fallback_ready": true,
+          "executions_observed": 53,
+          "success_rate_pct": 100.0,
+          "avg_latency_ms": 179.7,
+          "cost_policy": "FREE_ONLY",
+          "paid_calls_blocked": true,
+          "notes": "Execuções observadas: 53 • Latência média: 179.7ms • Fallback determinístico ativo • Custo: R$ 0,00"
+        },
+        {
+          "agent_id": "AGENT_03_SEO",
+          "name": "AI SEO Director",
+          "agent_name": "AI SEO Director",
+          "mode": "DETERMINISTIC",
+          "execution_mode": "DETERMINISTIC",
+          "fallback_ready": true,
+          "executions_observed": 46,
+          "success_rate_pct": 100.0,
+          "avg_latency_ms": 3869.4,
+          "cost_policy": "FREE_ONLY",
+          "paid_calls_blocked": true,
+          "notes": "Execuções observadas: 46 • Latência média: 3869.4ms • Fallback determinístico ativo • Custo: R$ 0,00"
+        },
+        {
+          "agent_id": "AGENT_04_SOCIAL",
+          "name": "AI Social Media Director",
+          "agent_name": "AI Social Media Director",
+          "mode": "HYBRID",
+          "execution_mode": "HYBRID",
+          "fallback_ready": true,
+          "executions_observed": 70,
+          "success_rate_pct": 100.0,
+          "avg_latency_ms": 201.5,
+          "cost_policy": "FREE_ONLY",
+          "paid_calls_blocked": true,
+          "notes": "Execuções observadas: 70 • Latência média: 201.5ms • Fallback determinístico ativo • Custo: R$ 0,00"
+        },
+        {
+          "agent_id": "AGENT_05_CREATIVE",
+          "name": "AI Creative Studio",
+          "agent_name": "AI Creative Studio",
+          "mode": "DETERMINISTIC",
+          "execution_mode": "DETERMINISTIC",
+          "fallback_ready": true,
+          "executions_observed": 25,
+          "success_rate_pct": 100.0,
+          "avg_latency_ms": 747.4,
+          "cost_policy": "FREE_ONLY",
+          "paid_calls_blocked": true,
+          "notes": "Execuções observadas: 25 • Latência média: 747.4ms • Fallback determinístico ativo • Custo: R$ 0,00"
+        },
+        {
+          "agent_id": "AGENT_06_COPYWRITER",
+          "name": "AI Copywriter",
+          "agent_name": "AI Copywriter",
+          "mode": "HYBRID",
+          "execution_mode": "HYBRID",
+          "fallback_ready": true,
+          "executions_observed": 10,
+          "success_rate_pct": 100.0,
+          "avg_latency_ms": 1076.4,
+          "cost_policy": "FREE_ONLY",
+          "paid_calls_blocked": true,
+          "notes": "Execuções observadas: 10 • Latência média: 1076.4ms • Fallback determinístico ativo • Custo: R$ 0,00"
+        },
+        {
+          "agent_id": "AGENT_07_GROWTH",
+          "name": "AI Growth Hacker",
+          "agent_name": "AI Growth Hacker",
+          "mode": "DETERMINISTIC",
+          "execution_mode": "DETERMINISTIC",
+          "fallback_ready": true,
+          "executions_observed": 16,
+          "success_rate_pct": 100.0,
+          "avg_latency_ms": 198.9,
+          "cost_policy": "FREE_ONLY",
+          "paid_calls_blocked": true,
+          "notes": "Execuções observadas: 16 • Latência média: 198.9ms • Fallback determinístico ativo • Custo: R$ 0,00"
+        },
+        {
+          "agent_id": "AGENT_08_SALES",
+          "name": "AI Sales Director",
+          "agent_name": "AI Sales Director",
+          "mode": "DETERMINISTIC",
+          "execution_mode": "DETERMINISTIC",
+          "fallback_ready": true,
+          "executions_observed": 61,
+          "success_rate_pct": 100.0,
+          "avg_latency_ms": 188.9,
+          "cost_policy": "FREE_ONLY",
+          "paid_calls_blocked": true,
+          "notes": "Execuções observadas: 61 • Latência média: 188.9ms • Fallback determinístico ativo • Custo: R$ 0,00"
+        },
+        {
+          "agent_id": "AGENT_09_COMPETITIVE",
+          "name": "AI Competitive Intelligence",
+          "agent_name": "AI Competitive Intelligence",
+          "mode": "DETERMINISTIC",
+          "execution_mode": "DETERMINISTIC",
+          "fallback_ready": true,
+          "executions_observed": 59,
+          "success_rate_pct": 100.0,
+          "avg_latency_ms": 815.7,
+          "cost_policy": "FREE_ONLY",
+          "paid_calls_blocked": true,
+          "notes": "Execuções observadas: 59 • Latência média: 815.7ms • Fallback determinístico ativo • Custo: R$ 0,00"
+        },
+        {
+          "agent_id": "AGENT_10_FINANCE",
+          "name": "AI Finance & Performance",
+          "agent_name": "AI Finance & Performance",
+          "mode": "DETERMINISTIC",
+          "execution_mode": "DETERMINISTIC",
+          "fallback_ready": true,
+          "executions_observed": 42,
+          "success_rate_pct": 100.0,
+          "avg_latency_ms": 183.8,
+          "cost_policy": "FREE_ONLY",
+          "paid_calls_blocked": true,
+          "notes": "Execuções observadas: 42 • Latência média: 183.8ms • Fallback determinístico ativo • Custo: R$ 0,00"
+        },
+        {
+          "agent_id": "AGENT_11_CS",
+          "name": "AI Customer Success",
+          "agent_name": "AI Customer Success",
+          "mode": "DETERMINISTIC",
+          "execution_mode": "DETERMINISTIC",
+          "fallback_ready": true,
+          "executions_observed": 2,
+          "success_rate_pct": 100.0,
+          "avg_latency_ms": 5.7,
+          "cost_policy": "FREE_ONLY",
+          "paid_calls_blocked": true,
+          "notes": "Execuções observadas: 2 • Latência média: 5.7ms • Fallback determinístico ativo • Custo: R$ 0,00"
+        },
+        {
+          "agent_id": "AGENT_12_DATA_ANALYST",
+          "name": "AI Data Analyst",
+          "agent_name": "AI Data Analyst",
+          "mode": "DETERMINISTIC",
+          "execution_mode": "DETERMINISTIC",
+          "fallback_ready": true,
+          "executions_observed": 0,
+          "success_rate_pct": null,
+          "avg_latency_ms": 0.0,
+          "cost_policy": "FREE_ONLY",
+          "paid_calls_blocked": true,
+          "notes": "Execuções observadas: 0 • Latência média: 0.0ms • Fallback determinístico ativo • Custo: R$ 0,00"
+        }
+      ]
+    }
+  },
+  "t1_audit_latest_score": null,
+  "qa_maturity": 89.6,
+  "qa_dims": {
+    "maturidade_tecnica": {
+      "dimension": "TECNICA",
+      "score": 91.6,
+      "pillars_count": 10,
+      "pillars": [
+        "A",
+        "D",
+        "E",
+        "F",
+        "G",
+        "H",
+        "W",
+        "X",
+        "AB",
+        "AC"
+      ],
+      "status": "STRONG"
+    },
+    "maturidade_operacional": {
+      "dimension": "OPERACIONAL",
+      "score": 91.5,
+      "pillars_count": 6,
+      "pillars": [
+        "B",
+        "L",
+        "Y",
+        "Z",
+        "AA",
+        "AE"
+      ],
+      "status": "STRONG"
+    },
+    "maturidade_funcional": {
+      "dimension": "FUNCIONAL",
+      "score": 91.5,
+      "pillars_count": 6,
+      "pillars": [
+        "C",
+        "P",
+        "Q",
+        "R",
+        "S",
+        "T"
+      ],
+      "status": "STRONG"
+    },
+    "maturidade_ia": {
+      "dimension": "IA",
+      "score": 88.0,
+      "pillars_count": 2,
+      "pillars": [
+        "J",
+        "K"
+      ],
+      "status": "OPERATIONAL"
+    },
+    "maturidade_integracoes": {
+      "dimension": "INTEGRACOES",
+      "score": 52.5,
+      "pillars_count": 1,
+      "pillars": [
+        "I"
+      ],
+      "status": "PARTIAL_OR_EXTERNAL_BLOCKED"
+    },
+    "maturidade_comercial": {
+      "dimension": "COMERCIAL",
+      "score": 83.5,
+      "pillars_count": 2,
+      "pillars": [
+        "U",
+        "V"
+      ],
+      "status": "OPERATIONAL"
+    },
+    "maturidade_produto": {
+      "dimension": "PRODUTO",
+      "score": 91.8,
+      "pillars_count": 4,
+      "pillars": [
+        "M",
+        "N",
+        "O",
+        "AD"
+      ],
+      "status": "STRONG"
+    }
+  },
+  "qa_pend": {
+    "VALIDADO": 7,
+    "DEPENDENTE_DE_CREDENCIAL": 2,
+    "DEPENDENTE_DE_SERVICO_EXTERNO": 1,
+    "DEPENDENTE_DE_DECISAO_DO_PROPRIETARIO": 1,
+    "DEPENDENTE_DE_CUSTO": 1
+  }
+}

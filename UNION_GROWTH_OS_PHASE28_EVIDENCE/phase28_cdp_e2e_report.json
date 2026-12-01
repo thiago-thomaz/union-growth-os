@@ -1,0 +1,66 @@
+{
+  "prod_url": "https://automacao.projetosunion.cloud",
+  "checks": {
+    "login_ok": true,
+    "switched_qa": true,
+    "header_v25_ok": true,
+    "pillars_31_ok": true,
+    "pendencies_ok": true,
+    "free_connectors_ok": true,
+    "ai_telemetry_ok": true,
+    "cycle_and_toggle_ok": true
+  },
+  "accessibility": {
+    "lang": "pt-BR",
+    "missing_alt": 0,
+    "unlabeled_buttons": 0
+  },
+  "viewports": {
+    "mobile_390": {
+      "overflow_px": 0,
+      "ok": true
+    },
+    "tablet_768": {
+      "overflow_px": 0,
+      "ok": true
+    },
+    "desktop_1440": {
+      "overflow_px": -6,
+      "ok": true
+    }
+  },
+  "screenshots": [
+    {
+      "file": "01_phase28_header_v250_drawer.png",
+      "size_bytes": 354216
+    },
+    {
+      "file": "02_phase28_maturity_31_pillars.png",
+      "size_bytes": 172660
+    },
+    {
+      "file": "03_phase28_pendency_resolution_center.png",
+      "size_bytes": 203899
+    },
+    {
+      "file": "04_phase28_free_connectors_matrix.png",
+      "size_bytes": 195504
+    },
+    {
+      "file": "05_phase28_ai_telemetry_pollinations.png",
+      "size_bytes": 140559
+    },
+    {
+      "file": "06_phase28_automations_toggle_autonomous_cycle.png",
+      "size_bytes": 253023
+    }
+  ],
+  "telemetry": {
+    "elapsed_seconds": 70.09,
+    "console_errors_count": 0,
+    "exceptions_count": 0,
+    "http_api_errors_count": 0,
+    "url_token_leaks": 0,
+    "unexpected_http": []
+  }
+}
