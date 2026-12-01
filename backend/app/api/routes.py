@@ -4131,12 +4131,14 @@ def growth_os_activation_retention(
     return get_activation_and_retention_service(db, tenant_id=tid)
 
 
-# Monta sub-roteadores modulares (Fases 26 & 27) sobre o prefixo /api/v1 preservando contratos legados
+# Monta sub-roteadores modulares (Fases 26, 27 & 28) sobre o prefixo /api/v1 preservando contratos legados
 from app.api.routers.phase26_routes import phase26_router as _phase26_router
 from app.api.routers.phase27_routes import phase27_router as _phase27_router
+from app.api.routers.phase28_routes import phase28_router as _phase28_router
 
 router.include_router(_phase26_router)
 router.include_router(_phase27_router)
+router.include_router(_phase28_router)
 
 
 

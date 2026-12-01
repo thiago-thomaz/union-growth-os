@@ -1407,5 +1407,66 @@ class GrowthPlanStepRecord(Base):
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 
 
+# FASE 28: Central de Pendências Acionável, Auditoria de Integrações e Ciclo Autônomo de Marketing
+class PendencyResolutionRecord(Base):
+    __tablename__ = "pendency_resolution_records"
+
+    id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
+    pendency_key = Column(String(120), nullable=False, index=True)
+    title = Column(String(255), nullable=False)
+    category = Column(String(100), default="SYSTEM")
+    dimension = Column(String(60), default="OPERACIONAL")
+    classification = Column(String(60), default="AUTOEXECUTAVEL", index=True)
+    action_type = Column(String(80), default="INTERNAL_CHECK")
+    severity = Column(String(20), default="MEDIUM")
+    description = Column(Text, default="")
+    blocker_reason = Column(Text, default="")
+    required_for_owner = Column(Text, default="")
+    execution_result_json = Column(Text, default="{}")
+    resolved_by = Column(String(120), default="")
+    resolved_at = Column(DateTime, nullable=True)
+    validated_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=utcnow)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class IntegrationAuditEvent(Base):
+    __tablename__ = "integration_audit_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
+    connector_key = Column(String(100), nullable=False, index=True)
+    event_type = Column(String(60), default="HEALTH_CHECK")
+    classification = Column(String(60), default="GRATUITA_OPERACIONAL")
+    status_code = Column(Integer, default=200)
+    latency_ms = Column(Integer, default=0)
+    scopes_summary = Column(String(255), default="")
+    token_expires_at = Column(DateTime, nullable=True)
+    message = Column(Text, default="")
+    evidence_json = Column(Text, default="{}")
+    created_at = Column(DateTime, default=utcnow)
+
+
+class MarketingAutonomousCycleRecord(Base):
+    __tablename__ = "marketing_autonomous_cycles"
+
+    id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
+    cycle_key = Column(String(120), nullable=False, unique=True, index=True)
+    idempotency_hash = Column(String(64), nullable=False, index=True)
+    target_url = Column(String(500), default="")
+    niche = Column(String(120), default="SaaS & Growth B2B")
+    status = Column(String(40), default="COMPLETED")
+    distribution_mode = Column(String(60), default="DISTRIBUICAO_ASSISTIDA_SEM_OAUTH")
+    stages_completed_json = Column(Text, default="[]")
+    artifacts_summary_json = Column(Text, default="{}")
+    metrics_collected_json = Column(Text, default="{}")
+    ai_provider_used = Column(String(80), default="hybrid")
+    total_duration_ms = Column(Integer, default=0)
+    created_at = Column(DateTime, default=utcnow)
+
+
+
 
 

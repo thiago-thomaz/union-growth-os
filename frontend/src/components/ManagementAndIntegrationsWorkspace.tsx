@@ -1,12 +1,128 @@
 "use client";
 
-import React from "react";
-import { ExternalLink, Link2Off, ShieldCheck } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Activity, CheckCircle2, ExternalLink, Link2Off, ShieldCheck } from "lucide-react";
 import { MetricStrip, OriginBadge, PlainOrientationBar, StatusPill } from "@/components/DesignSystem";
 import { AnalyticsAttributionPanel } from "@/components/ConversationalAutomationAndAnalytics";
 import { BrandIntelligenceCenter } from "@/components/BrandAndOnboardingHub";
 import { PlansAndUsagePanel } from "@/components/AIEnginesHubWorkspace";
 import { AuditCenterWorkspace } from "@/components/AuditCenterWorkspace";
+
+function FreeConnectorsAndMatrixSection({
+  apiFetch,
+  showNotice,
+}: {
+  apiFetch: (path: string, options?: RequestInit) => Promise<any>;
+  showNotice: (msg: string) => void;
+}) {
+  const [freeData, setFreeData] = useState<any>(null);
+  const [matrixData, setMatrixData] = useState<any>(null);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [testingFree, setTestingFree] = useState(false);
+
+  const loadAll = async () => {
+    try {
+      const [fc, mx, ev] = await Promise.all([
+        apiFetch("/api/v1/integrations/free-connectors"),
+        apiFetch("/api/v1/integrations/matrix"),
+        apiFetch("/api/v1/integrations/audit-logs?limit=8"),
+      ]);
+      setFreeData(fc);
+      setMatrixData(mx);
+      setAuditLogs(ev?.events || []);
+    } catch {
+      // ignore if offline
+    }
+  };
+
+  useEffect(() => {
+    loadAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const summaryCounts = matrixData?.summary_counts || {};
+
+  return (
+    <div className="space-y-4">
+      <div className="ug-card rounded-xl p-4 space-y-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h4 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+              <span>5 Conectores Públicos Gratuitos Operacionais (Zero API Key)</span>
+            </h4>
+            <p className="text-[11px] text-[var(--ug-text-muted)]">
+              SEO+SSL, Feeds RSS/Atom, WordPress REST Público, Webhooks HMAC-SHA256 e Google PageSpeed v5 (c/ contingência 429).
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={testingFree}
+            onClick={async () => {
+              setTestingFree(true);
+              try {
+                const res = await apiFetch("/api/v1/integrations/free-connectors/test", { method: "POST", body: JSON.stringify({}) });
+                await loadAll();
+                showNotice(`Conectores gratuitos testados ao vivo: ${res.operational_count}/${res.total_tested} operacionais!`);
+              } catch (err: any) {
+                showNotice(err?.message || "Erro ao testar conectores públicos.");
+              } finally {
+                setTestingFree(false);
+              }
+            }}
+            className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+          >
+            {testingFree ? "Testando ao vivo..." : "Testar 5 Conectores Gratuitos Agora"}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+          {(freeData?.connectors || []).map((c: any) => (
+            <div key={c.connector_key} className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[var(--ug-text-primary)] truncate">{c.name}</span>
+                <StatusPill status={c.classification === "PARCIAL" ? "PENDING" : "EXECUTED"} label={c.classification} />
+              </div>
+              <div className="text-[11px] text-[var(--ug-text-muted)]">{c.last_message}</div>
+            </div>
+          ))}
+        </div>
+
+        {matrixData && (
+          <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+            <span className="text-[var(--ug-text-secondary)] font-medium flex items-center gap-1">
+              <Activity className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
+              Matriz Real ({matrixData.total_unique_connectors} conectores únicos):
+            </span>
+            {Object.entries(summaryCounts).map(([k, v]: [string, any]) => (
+              <span key={k} className="px-2 py-0.5 rounded bg-white/[0.05] text-[var(--ug-text-secondary)] tabular-nums">
+                {k}: <strong>{v}</strong>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {auditLogs.length > 0 && (
+        <div className="ug-card rounded-xl p-4 space-y-2 text-xs">
+          <div className="font-semibold text-[var(--ug-text-primary)]">Últimos Eventos de Saúde de Integrações (IntegrationAuditEvent)</div>
+          <div className="divide-y divide-white/[0.05]">
+            {auditLogs.slice(0, 4).map((ev: any) => (
+              <div key={ev.id} className="py-1.5 flex flex-wrap justify-between gap-2 text-[11px]">
+                <span className="text-[var(--ug-text-secondary)]">
+                  <strong>{ev.connector_key}</strong> ({ev.classification}) — {ev.message}
+                </span>
+                <span className="text-[var(--ug-text-muted)] tabular-nums">
+                  HTTP {ev.status_code} • {ev.latency_ms}ms
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function FinanceAndReportsWorkspace({
   mode,
@@ -247,10 +363,12 @@ export function IntegrationsAndSettingsWorkspace({
     return (
       <div className="space-y-5 max-w-6xl mx-auto ug-fade-in">
         <PlainOrientationBar
-          whatIsIt="Central de Conexões Oficiais & OAuth 2.0 (18 Plataformas)"
-          whyUseIt="Habilita leitura real de métricas e publicação externa quando você autorizar com chaves oficiais"
-          nextStep="Sem OAuth conectado, todas as áreas continuam seguras no Modo Assistido 1-Clique"
+          whatIsIt="Central de Conexões Oficiais & 5 Conectores Públicos Gratuitos (Sem Credenciais)"
+          whyUseIt="Habilita SEO+SSL, RSS/Atom, WordPress público, Webhooks HMAC e PageSpeed imediatamente, além de OAuth 2.0 quando autorizado"
+          nextStep="Teste os 5 conectores gratuitos abaixo em 1 clique ou insira tokens oficiais no catálogo"
         />
+
+        <FreeConnectorsAndMatrixSection apiFetch={apiFetch} showNotice={showNotice} />
 
         <div className="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-[var(--ug-border)]">
           <div>

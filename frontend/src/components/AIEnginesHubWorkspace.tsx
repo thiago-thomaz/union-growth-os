@@ -70,12 +70,22 @@ export function AIEnginesHubWorkspace({
   const hasRealKey = Boolean(defaultProviderObj?.has_credential);
   const [benchmarkData, setBenchmarkData] = useState<any>(null);
   const [benchmarkBusy, setBenchmarkBusy] = useState(false);
+  const [telemetryData, setTelemetryData] = useState<any>(null);
+
+  useEffect(() => {
+    apiFetch("/api/v1/ai/engines-telemetry")
+      .then((res) => setTelemetryData(res))
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aiHubSubmenu]);
 
   const runAgentsBenchmark = async () => {
     setBenchmarkBusy(true);
     try {
       const bm = await apiFetch("/api/v1/ai/benchmark");
       setBenchmarkData(bm);
+      const tl = await apiFetch("/api/v1/ai/engines-telemetry").catch(() => null);
+      if (tl) setTelemetryData(tl);
       showNotice(`Benchmark concluído em ${bm.elapsed_ms}ms (${bm.agents_total} agentes, R$ 0,00)!`);
     } catch (err: any) {
       showNotice(err?.message || "Erro ao rodar benchmark.");
@@ -204,6 +214,32 @@ export function AIEnginesHubWorkspace({
               TESTAR MOTOR
             </button>
           </div>
+
+          {telemetryData?.providers_telemetry && (
+            <div className="ug-card rounded-xl p-4 space-y-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-[var(--ug-text-primary)]">
+                  Telemetria Multimotor &amp; Circuit Breakers (Cache: {telemetryData.active_cache_entries} entradas • Fallbacks: {telemetryData.fallback_success_count})
+                </span>
+                <OriginBadge origin="REAL" />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                {telemetryData.providers_telemetry.map((tp: any) => (
+                  <div key={tp.provider_key} className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] space-y-0.5">
+                    <div className="flex items-center justify-between font-semibold text-[var(--ug-text-primary)]">
+                      <span className="truncate">{tp.provider_key}</span>
+                      <span className={tp.circuit_breaker_open ? "text-red-400 text-[10px]" : "text-emerald-400 text-[10px]"}>
+                        {tp.circuit_breaker_open ? "CIRCUIT OPEN" : tp.status}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[var(--ug-text-muted)] tabular-nums">
+                      {tp.success_runs}/{tp.total_runs} ok • {tp.avg_latency_ms}ms • R$ {tp.confirmed_cost_brl}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -216,8 +252,14 @@ export function AIEnginesHubWorkspace({
                   <div className="font-semibold text-sm text-[var(--ug-text-primary)] flex items-center gap-2">
                     <span>{p.name}</span>
                     <StatusPill
-                      status={p.has_credential ? "EXECUTED" : "PENDING"}
-                      label={p.has_credential ? `Configurada (${p.masked_credential})` : "Aguardando API Key"}
+                      status={p.has_credential || p.provider_key === "pollinations_free" ? "EXECUTED" : "PENDING"}
+                      label={
+                        p.provider_key === "pollinations_free"
+                          ? "Pronto sem chave (Gratuito Comunitário)"
+                          : p.has_credential
+                          ? `Configurada (${p.masked_credential})`
+                          : "Aguardando API Key"
+                      }
                     />
                   </div>
                   <div className="text-[11px] text-[var(--ug-text-muted)] mt-0.5">

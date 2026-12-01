@@ -259,6 +259,32 @@ INITIAL_PROVIDERS_SEED: list[dict[str, Any]] = [
         "monthly_request_limit": 15000,
         "daily_token_limit": 300000,
     },
+    {
+        "provider_key": "pollinations_free",
+        "name": "Pollinations Public Free (Community Best-Effort R$ 0)",
+        "provider_class": "PollinationsPublicProvider",
+        "base_url": "https://text.pollinations.ai/openai",
+        "is_enabled": True,
+        "is_priority_default": False,
+        "cost_tier": "VERIFIED_FREE",
+        "owner_permitted_free": True,
+        "owner_approved_paid": False,
+        "capabilities": {
+            "text_generation": True,
+            "structured_generation": True,
+            "image_generation": False,
+            "image_analysis": False,
+            "video_generation": False,
+            "audio_generation": False,
+            "audio_transcription": False,
+        },
+        "known_quotas": {"rpm": 15, "rpd": "Best-effort comunitário", "cost_tier": "COMMUNITY_FREE_BEST_EFFORT"},
+        "limitations_text": "Provedor público comunitário sem SLA garantido (best-effort gratuito, R$ 0,00). Sujeito a fila externa e guardrails locais de sanitização.",
+        "cost_notes": "Gratuito comunitário (R$ 0,00, sem chave obrigatória).",
+        "daily_request_limit": 200,
+        "monthly_request_limit": 4000,
+        "daily_token_limit": 250000,
+    },
 ]
 
 
@@ -632,6 +658,30 @@ INITIAL_MODELS_SEED: list[dict[str, Any]] = [
         "output_cost_per_1k_usd": None,
         "known_quota_note": "Cota desconhecida; depende do endpoint configurado.",
         "limitations_note": "Bloqueado em FREE_ONLY até que o proprietário confirme a gratuidade do endpoint.",
+        "is_default_for_modality": False,
+    },
+    # Pollinations Community Free Fallback (R$ 0,00 sem chave obrigatória)
+    {
+        "provider_key": "pollinations_free",
+        "model_id": "openai",
+        "display_name": "Pollinations OpenAI-Compatible Free (Best-Effort)",
+        "modality": "TEXT",
+        "capabilities": {
+            "text_generation": True,
+            "structured_generation": True,
+            "image_generation": False,
+            "image_analysis": False,
+            "video_generation": False,
+            "audio_generation": False,
+            "audio_transcription": False,
+        },
+        "cost_tier": "VERIFIED_FREE",
+        "owner_permitted_free": True,
+        "owner_approved_paid": False,
+        "input_cost_per_1k_usd": 0.0,
+        "output_cost_per_1k_usd": 0.0,
+        "known_quota_note": "Endpoint comunitário público best-effort sem SLA ou cobrança.",
+        "limitations_note": "Apenas fallback gratuito ou opt-in explícito com guardrails anti-XSS e timeout.",
         "is_default_for_modality": False,
     },
 ]
@@ -1170,6 +1220,157 @@ class GenericOpenAICompatibleProvider(OpenAIProvider):
         return super().generate_text(model_id=model_id, prompt=prompt, system_instruction=system_instruction, temperature=temperature)
 
 
+def sanitize_llm_output(text: str, max_chars: int = 6000) -> tuple[str, bool]:
+    """Guardrail determinístico anti-XSS, anti-injeção e validação de utilidade de saída LLM."""
+    raw = str(text or "").strip()
+    if len(raw) < 12:
+        return "", False
+    cleaned = re.sub(r"<\s*script[^>]*>.*?<\s*/\s*script>", "", raw, flags=re.IGNORECASE | re.DOTALL)
+    cleaned = re.sub(r"javascript\s*:", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\bon\w+\s*=", "", cleaned, flags=re.IGNORECASE)
+    cleaned = cleaned.replace("\x00", "").strip()[:max_chars]
+    if len(cleaned) < 12:
+        return "", False
+    return cleaned, True
+
+
+class PollinationsPublicProvider(BaseAIProvider):
+    """
+    Gateway público comunitário gratuito (R$ 0,00) — best-effort sem SLA ou API Key obrigatória.
+    Possui timeout estrito, 1 retry controlado e guardrails locais de sanitização.
+    """
+
+    provider_key = "pollinations_free"
+    provider_name = "Pollinations Public Free (Community Best-Effort)"
+    supported_capabilities = {
+        "text_generation": True,
+        "structured_generation": True,
+        "image_generation": False,
+        "image_analysis": False,
+        "video_generation": False,
+        "audio_generation": False,
+        "audio_transcription": False,
+    }
+
+    def __init__(self, api_key: str = "", base_url: str = "https://text.pollinations.ai/openai"):
+        super().__init__(api_key=api_key, base_url=base_url or "https://text.pollinations.ai/openai")
+
+    def test_connection(self, model_id: str = "openai") -> dict[str, Any]:
+        target_model = model_id or "openai"
+        t0 = time.perf_counter()
+        last_status = 0
+        last_err = ""
+        for attempt in range(2):
+            try:
+                with httpx.Client(timeout=8.0) as client:
+                    resp = client.post(
+                        self.base_url,
+                        json={
+                            "model": target_model,
+                            "messages": [{"role": "user", "content": "Responda apenas: OK"}],
+                            "temperature": 0.1,
+                            "max_tokens": 12,
+                        },
+                    )
+                last_status = resp.status_code
+                if resp.status_code == 200:
+                    latency_ms = round((time.perf_counter() - t0) * 1000, 2)
+                    return {
+                        "ok": True,
+                        "status": "CONNECTED",
+                        "http_status": 200,
+                        "latency_ms": latency_ms,
+                        "models_discovered": ["openai", "mistral"],
+                        "tier_notice": "COMMUNITY_FREE_BEST_EFFORT",
+                    }
+                last_err = f"HTTP {resp.status_code}"
+                if resp.status_code not in (429, 500, 502, 503, 504):
+                    break
+            except Exception as exc:
+                last_err = str(exc)
+            if attempt == 0:
+                time.sleep(0.35)
+        latency_ms = round((time.perf_counter() - t0) * 1000, 2)
+        return {
+            "ok": False,
+            "status": "QUOTA_EXHAUSTED" if last_status == 429 else "ERROR",
+            "http_status": last_status,
+            "latency_ms": latency_ms,
+            "error": f"Falha no gateway público gratuito Pollinations: {last_err}",
+        }
+
+    def generate_text(self, model_id: str, prompt: str, system_instruction: str = "", temperature: float = 0.4) -> dict[str, Any]:
+        self.require_capability("text_generation")
+        target_model = model_id or "openai"
+        t0 = time.perf_counter()
+        messages = []
+        if system_instruction:
+            messages.append({"role": "system", "content": system_instruction})
+        messages.append({"role": "user", "content": prompt})
+
+        resp = None
+        last_exc: Exception | None = None
+        for attempt in range(2):
+            try:
+                with httpx.Client(timeout=6.0) as client:
+                    resp = client.post(
+                        self.base_url,
+                        json={
+                            "model": target_model,
+                            "messages": messages,
+                            "temperature": temperature,
+                            "max_tokens": 900,
+                        },
+                    )
+                if resp.status_code == 200 or resp.status_code not in (429, 500, 502, 503, 504):
+                    break
+            except Exception as exc:
+                last_exc = exc
+            if attempt == 0:
+                time.sleep(0.35)
+
+        duration_ms = round((time.perf_counter() - t0) * 1000, 2)
+        if resp is None:
+            raise RuntimeError(f"Timeout ou erro de rede no Pollinations gratuito: {last_exc}")
+        if resp.status_code == 429:
+            raise RuntimeError("Rate-limit temporário no provedor comunitário Pollinations (HTTP 429).")
+        if resp.status_code != 200:
+            raise RuntimeError(f"Erro no provedor gratuito Pollinations HTTP {resp.status_code}")
+
+        body = resp.json()
+        raw_text = str(body.get("choices", [{}])[0].get("message", {}).get("content", "")).strip()
+        clean_text, safe_ok = sanitize_llm_output(raw_text)
+        if not safe_ok:
+            raise RuntimeError("Resposta do provedor público gratuito rejeitada pelos guardrails locais de integridade.")
+
+        usage = body.get("usage", {})
+        in_tok = int(usage.get("prompt_tokens") or max(1, len(prompt.split())))
+        out_tok = int(usage.get("completion_tokens") or max(1, len(clean_text.split())))
+        return {
+            "text": clean_text,
+            "provider_key": "pollinations_free",
+            "model_id": target_model,
+            "input_tokens": in_tok,
+            "output_tokens": out_tok,
+            "total_tokens": in_tok + out_tok,
+            "duration_ms": duration_ms,
+            "tier_notice": "COMMUNITY_FREE_BEST_EFFORT",
+            "guardrails_applied": True,
+        }
+
+    def generate_structured(self, model_id: str, prompt: str, schema_hint: str = "", temperature: float = 0.2) -> dict[str, Any]:
+        self.require_capability("structured_generation")
+        res = self.generate_text(
+            model_id,
+            f"{prompt}\n\nRetorne APENAS JSON válido: {schema_hint}",
+            system_instruction="Retorne apenas JSON válido sem markdown extra.",
+            temperature=temperature,
+        )
+        cleaned = re.sub(r"^```json\s*|\s*```$", "", res["text"], flags=re.M).strip()
+        res["data"] = json.loads(cleaned)
+        return res
+
+
 PROVIDER_CLASSES: dict[str, type[BaseAIProvider]] = {
     "gemini": GeminiProvider,
     "openai": OpenAIProvider,
@@ -1177,6 +1378,7 @@ PROVIDER_CLASSES: dict[str, type[BaseAIProvider]] = {
     "groq": GroqProvider,
     "openrouter": OpenRouterProvider,
     "openai_compatible": GenericOpenAICompatibleProvider,
+    "pollinations_free": PollinationsPublicProvider,
 }
 
 
@@ -1203,7 +1405,7 @@ def ensure_phase19_ai_hub_seeded(db: Session, tenant_id: int) -> AIEngineConfigu
                 cost_tier=p_seed["cost_tier"],
                 owner_permitted_free=p_seed["owner_permitted_free"],
                 owner_approved_paid=p_seed["owner_approved_paid"],
-                status="PENDING_API_KEY",
+                status="READY" if pkey == "pollinations_free" else "PENDING_API_KEY",
                 capabilities_json=json.dumps(p_seed["capabilities"], ensure_ascii=False),
                 known_quotas_json=json.dumps(p_seed["known_quotas"], ensure_ascii=False),
                 limitations_text=p_seed["limitations_text"],
@@ -1430,7 +1632,12 @@ def test_ai_provider_connection_service(
         prov_rec.last_tested_at = now
         prov_rec.last_test_status = res.get("status", "ERROR")
         prov_rec.last_error = res.get("error", "") if not res.get("ok") else ""
-        prov_rec.status = "CONNECTED" if res.get("ok") else ("PENDING_API_KEY" if not api_key else "ERROR")
+        if res.get("ok"):
+            prov_rec.status = "CONNECTED"
+        elif pkey == "pollinations_free" or api_key:
+            prov_rec.status = "ERROR"
+        else:
+            prov_rec.status = "PENDING_API_KEY"
     if cred_rec:
         cred_rec.last_tested_at = now
         cred_rec.last_test_status = res.get("status", "ERROR")
@@ -1571,6 +1778,7 @@ class AIRouter:
         system_instruction: str = "",
         schema_hint: str = "",
         aspect_ratio: str = "1:1",
+        allow_public_fallback: bool = False,
     ) -> dict[str, Any]:
         cfg = ensure_phase19_ai_hub_seeded(db, tenant_id)
         exec_uuid = f"ai-exec-{uuid.uuid4().hex[:14]}"
@@ -1609,6 +1817,12 @@ class AIRouter:
                 ag_fb = agent_map[agent_id]["fallback_provider"]
                 if ag_fb not in fb_order:
                     fb_order.insert(0, ag_fb)
+            if (
+                allow_public_fallback
+                and required_capability in ("text_generation", "structured_generation")
+                and "pollinations_free" not in fb_order
+            ):
+                fb_order.append("pollinations_free")
             for fb_p in fb_order:
                 if fb_p != req_prov:
                     fb_m = (
@@ -2619,3 +2833,73 @@ def update_ai_engine_hub_configuration_service(
     cfg.updated_at = datetime.now(timezone.utc)
     db.commit()
     return get_ai_engine_hub_overview(db, tenant)
+
+
+def get_ai_engines_telemetry_service(db: Session, tenant_id: int) -> dict[str, Any]:
+    """Telemetria detalhada por motor de IA: latência média, fallback, circuit breakers, cache e custos R$ 0."""
+    ensure_phase19_ai_hub_seeded(db, tenant_id)
+    providers = (
+        db.query(AIProviderRecord)
+        .filter(AIProviderRecord.tenant_id == tenant_id)
+        .order_by(AIProviderRecord.id.asc())
+        .all()
+    )
+    execs = (
+        db.query(AIEngineExecutionRecord)
+        .filter(AIEngineExecutionRecord.tenant_id == tenant_id)
+        .order_by(AIEngineExecutionRecord.id.desc())
+        .limit(400)
+        .all()
+    )
+    fallbacks = (
+        db.query(AIFallbackRecord)
+        .filter(AIFallbackRecord.tenant_id == tenant_id)
+        .order_by(AIFallbackRecord.id.desc())
+        .limit(100)
+        .all()
+    )
+    breaker_store = getattr(AIRouter, "_CIRCUIT_BREAKERS", {}) or {}
+    cache_store = getattr(AIRouter, "_RESPONSE_CACHE", {}) or {}
+    now_ts = time.time()
+
+    by_provider: list[dict[str, Any]] = []
+    for p in providers:
+        pkey = p.provider_key
+        matched = [e for e in execs if e.executed_provider == pkey or (e.requested_provider == pkey and e.status != "SUCCESS")]
+        ok_runs = [e for e in matched if e.status == "SUCCESS"]
+        fail_runs = [e for e in matched if e.status != "SUCCESS"]
+        latencies = [float(e.duration_ms or 0.0) for e in ok_runs if e.duration_ms is not None]
+        avg_ms = round(sum(latencies) / len(latencies), 1) if latencies else 0.0
+        cb = breaker_store.get(f"{tenant_id}:{pkey}", {})
+        cb_open = bool(cb and cb.get("open_until", 0) > now_ts)
+        by_provider.append(
+            {
+                "provider_key": pkey,
+                "name": p.name,
+                "status": p.status,
+                "cost_tier": p.cost_tier,
+                "tier_label": "COMMUNITY_FREE_BEST_EFFORT" if pkey == "pollinations_free" else p.cost_tier,
+                "is_enabled": bool(p.is_enabled),
+                "total_runs": len(matched),
+                "success_runs": len(ok_runs),
+                "failed_runs": len(fail_runs),
+                "avg_latency_ms": avg_ms,
+                "tokens_total": sum(int(e.total_tokens or 0) for e in ok_runs),
+                "confirmed_cost_brl": round(sum(float(e.confirmed_cost_brl or 0.0) for e in ok_runs), 4),
+                "circuit_breaker_open": cb_open,
+                "circuit_breaker_fails": int(cb.get("fails", 0)) if cb else 0,
+                "last_error": p.last_error or "",
+            }
+        )
+
+    tenant_cache_entries = sum(1 for k in cache_store if str(k).startswith(f"{tenant_id}:"))
+    return {
+        "tenant_id": tenant_id,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "providers_count": len(by_provider),
+        "active_cache_entries": tenant_cache_entries,
+        "total_fallbacks_recorded": len(fallbacks),
+        "fallback_success_count": sum(1 for f in fallbacks if f.final_status == "FALLBACK_SUCCEEDED"),
+        "providers_telemetry": by_provider,
+    }
+

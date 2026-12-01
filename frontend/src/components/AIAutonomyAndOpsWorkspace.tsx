@@ -448,6 +448,37 @@ export function AIAutonomyAndOpsWorkspace({
         )}
       </div>
 
+      <div className="ug-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs border border-indigo-500/25">
+        <div>
+          <div className="font-semibold text-[var(--ug-text-primary)]">
+            Ciclo Autônomo Completo de Marketing (10 Etapas Reais • R$ 0,00)
+          </div>
+          <div className="text-[11px] text-[var(--ug-text-muted)]">
+            Orquestra SEO real, Pesquisa, Estratégia CMO, Copy A/B, Arte PNG, Calendário, Portão OAuth (Modo Assistido) e Requalificação CRM em 1 clique.
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={async () => {
+            try {
+              const cyc = await apiFetch("/api/v1/marketing/autonomous-cycle", {
+                method: "POST",
+                body: JSON.stringify({ force_new: true }),
+              });
+              await onReload();
+              showNotice(
+                `Ciclo Autônomo (${cyc.cycle_key}): ${cyc.stages_completed?.length || 10} etapas concluídas • ${cyc.distribution_mode}`
+              );
+            } catch (err: any) {
+              showNotice(err?.message || "Erro ao executar ciclo autônomo de marketing.");
+            }
+          }}
+          className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shrink-0"
+        >
+          Executar Ciclo Autônomo (10 Etapas)
+        </button>
+      </div>
+
       <div className="ug-card rounded-2xl divide-y divide-white/[0.05]">
         {(uiMode === "SIMPLE" ? automationsData.rules.slice(0, 6) : automationsData.rules).map((r: any) => (
           <div key={r.id} className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
@@ -457,13 +488,32 @@ export function AIAutonomyAndOpsWorkspace({
                 <span className="px-2 py-0.5 rounded bg-indigo-500/12 text-indigo-300 text-[10px]">
                   {uiMode === "SIMPLE" ? r.frequency_label : `${r.trigger_type} • ${r.frequency_label}`}
                 </span>
+                <span className={`px-2 py-0.5 rounded text-[10px] font-medium ${r.is_active ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"}`}>
+                  {r.is_active ? "Ativa" : "Pausada"}
+                </span>
               </div>
               <div className="text-[11px] text-[var(--ug-text-muted)] tabular-nums">
                 {uiMode === "ADVANCED" ? `Agente: ${r.action_agent} • ` : ""}Execuções: <strong>{r.run_count}</strong> • Estado:{" "}
-                <strong className="text-emerald-400">{r.last_status === "READY" ? "Pronta" : r.last_status}</strong>
+                <strong className={r.is_active ? "text-emerald-400" : "text-amber-300"}>
+                  {!r.is_active ? "Pausada" : r.last_status === "READY" ? "Pronta" : r.last_status}
+                </strong>
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await apiFetch(`/api/v1/automations/${r.id}/toggle`, {
+                    method: "PATCH",
+                    body: JSON.stringify({ is_active: !r.is_active }),
+                  });
+                  await onReload();
+                  showNotice(`Automação '${r.name}' ${res.is_active ? "retomada" : "pausada"} (APScheduler sincronizado).`);
+                }}
+                className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.05] text-[var(--ug-text-secondary)] text-[11px] font-medium"
+              >
+                {r.is_active ? "Pausar" : "Retomar"}
+              </button>
               <button
                 type="button"
                 onClick={async () => {

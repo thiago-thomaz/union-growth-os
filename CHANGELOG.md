@@ -1,5 +1,24 @@
 # Changelog — UNION GROWTH OS
 
+## [2.5.0 — FASE 28] — 2026-12-01
+
+### Autonomia Operacional, Scorecard 31 Pilares (A..AE), Central de Pendências, IA Multi-Motor com Fallback Público e Conectores Gratuitos Reais
+- **Scorecard 31 Pilares (`A..AE`), 7 Dimensões & Central Acionável de Pendências (`phase28_maturity_and_ops_engine.py`, `phase28_routes.py`, `AuditCenterWorkspace.tsx`, `PendencyResolutionRecord`)**:
+  - `GET /api/v1/system/maturity` e `POST /api/v1/system/maturity/run` avaliando 31 pilares (`A. Maturidade técnica` .. `AE. Experiência de execução`) e 7 sub-scores separados sem inflar bloqueios externos para `100/100`; retrocompatibilidade integral das 25 categorias históricas preservada em `POST /api/v1/system/audit/run`.
+  - `GET /api/v1/system/pendencies`, `POST /api/v1/system/pendencies/{key}/execute` e `POST /api/v1/system/pendencies/auto-resolve` com classificação estrita (`AUTOEXECUTAVEL`, `VALIDADO`, `DEPENDENTE_DE_CREDENCIAL`, `DEPENDENTE_DE_SERVICO_EXTERNO`, `DEPENDENTE_DE_DECISAO_DO_PROPRIETARIO`, `DEPENDENTE_DE_CUSTO`) e execução em 1 clique no painel.
+- **Evolução Multi-Motor de IA & 12 Agentes (`ai_engines_hub.py`, `orchestrator.py`, `AIEnginesHubWorkspace.tsx`)**:
+  - Adicionado `PollinationsPublicProvider` (`pollinations_free`, faixa `COMMUNITY_FREE_BEST_EFFORT`, `R$ 0,00`, timeout estrito, retry único, circuit breaker e guardrails anti-XSS `sanitize_llm_output`).
+  - Ponte direta de `MultiProviderAIAdapter` no orquestrador para o `AIRouter` persistido com credenciais Fernet + telemetria em `GET /api/v1/ai/engines-telemetry`.
+- **5 Conectores Gratuitos Reais, PageSpeed 429 Resiliente & Matriz Granular (`integrations_and_social_engine.py`, `IntegrationAuditEvent`, `ManagementAndIntegrationsWorkspace.tsx`)**:
+  - Implementados `public_seo_crawler` (HTTP+SSL+robots+sitemap+OG+JSON-LD anti-SSRF), `rss_atom_feeds` (parser XML anti-XXE), `wordpress_rest` (`/wp-json/wp/v2/posts`), `custom_webhooks` (HMAC-SHA256) e `google_pagespeed_insights` (contingência automática transparente em `HTTP 429`).
+  - Preservado contrato de 18 conectores em `GET /api/v1/integrations` e expostos `/integrations/free-connectors`, `/integrations/free-connectors/test`, `/integrations/matrix` (22 conectores únicos) e `/integrations/audit-logs`.
+- **Automações Python Pausar/Retomar & Ciclo Autônomo 10 Etapas (`AIAutonomyAndOpsWorkspace.tsx`, `MarketingAutonomousCycleRecord`)**:
+  - `PATCH /api/v1/automations/{rule_id}/toggle` sincronizado com `APScheduler` e `POST /api/v1/marketing/autonomous-cycle` orquestrando 10 etapas idempotentes com trilha auditável e modo `DISTRIBUICAO_ASSISTIDA_SEM_OAUTH`.
+- **Correção S08 (PDF Latência Zero) & Hardening CI/CD (`CommercialRevenueWorkspace.tsx`, `scripts/ci_deploy_and_verify.py`, `scripts/ci_rollback_verify.py`, `.github/workflows/ci-cd.yml`)**:
+  - Cache em memória / prefetch assíncrono do HTML de propostas permitindo abertura síncrona `<5ms` via `Blob` no clique de `PDF`.
+  - CI/CD endurecido com paridade SemVer automática, dual-URL check e suporte a rollback manual (`workflow_dispatch`).
+- **Qualidade Local Pré-Deploy**: `npx tsc --noEmit` + `npm run build` (`86.5 kB` `/` | First Load `192 kB`) e `55/55` pytest aprovados (`75.73s`).
+
 ## [2.4.0 — FASE 27] — 2026-11-27
 
 ### Versionamento SemVer Oficial, Auditoria 25 Categorias, Centro de Crescimento Persistente & Entitlement Enforcement Real

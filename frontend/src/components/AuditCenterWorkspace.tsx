@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, DatabaseBackup, Play, ShieldCheck } from "lucide-react";
+import { AlertTriangle, CheckCircle2, DatabaseBackup, Play, ShieldCheck, Wrench } from "lucide-react";
 import { FilterTabBar, MetricStrip, OriginBadge, PlainOrientationBar, StatusPill } from "@/components/DesignSystem";
 
 export function AuditCenterWorkspace({
@@ -16,15 +16,24 @@ export function AuditCenterWorkspace({
   showNotice: (msg: string) => void;
 }) {
   const [historyData, setHistoryData] = useState<any>(null);
-  const [activeTab, setActiveTab] = useState("categories");
+  const [maturityData, setMaturityData] = useState<any>(null);
+  const [pendenciesData, setPendenciesData] = useState<any>(null);
+  const [activeTab, setActiveTab] = useState("maturity31");
   const [runningAudit, setRunningAudit] = useState(false);
+  const [resolvingPend, setResolvingPend] = useState<string | null>(null);
   const [restoreResult, setRestoreResult] = useState<any>(null);
   const [testingRestore, setTestingRestore] = useState(false);
 
   const loadHistory = async () => {
     try {
-      const h = await apiFetch("/api/v1/system/audit/history");
+      const [h, mat, pend] = await Promise.all([
+        apiFetch("/api/v1/system/audit/history"),
+        apiFetch("/api/v1/system/maturity").catch(() => null),
+        apiFetch("/api/v1/system/pendencies").catch(() => null),
+      ]);
       setHistoryData(h);
+      if (mat) setMaturityData(mat);
+      if (pend) setPendenciesData(pend);
     } catch {
       // ignore initial error
     }
@@ -40,6 +49,9 @@ export function AuditCenterWorkspace({
   const matrix = latest?.traceability_matrix || [];
   const blockers = latest?.external_blockers || [];
   const runs = historyData?.history || [];
+  const pillars31: any[] = maturityData?.pillars_31 || [];
+  const dimensions7 = maturityData?.dimensions_7 || {};
+  const pendencies: any[] = pendenciesData?.pendencies || [];
 
   const runCompleteAudit = async () => {
     setRunningAudit(true);
@@ -47,7 +59,7 @@ export function AuditCenterWorkspace({
       const res = await apiFetch("/api/v1/system/audit/run", { method: "POST" });
       await loadHistory();
       await onReload();
-      showNotice(`Auditoria 25 categorias concluída: ${res.global_score}/100 (${res.readiness_status})`);
+      showNotice(`Auditoria concluída: ${res.global_score}/100 (31 Pilares: ${res.overall_maturity_score ?? "-"}/100)`);
     } catch (err: any) {
       showNotice(err?.message || "Erro ao executar auditoria completa.");
     } finally {
@@ -68,62 +80,87 @@ export function AuditCenterWorkspace({
     }
   };
 
+  const resolveAutoPendencies = async () => {
+    setResolvingPend("__ALL__");
+    try {
+      const res = await apiFetch("/api/v1/system/pendencies/auto-resolve", { method: "POST" });
+      await loadHistory();
+      await onReload();
+      showNotice(
+        `${res.executed_count} pendência(s) autoexecutável(is) validada(s) no PostgreSQL! ${res.external_remaining_count} dependência(s) externa(s) preservada(s).`
+      );
+    } catch (err: any) {
+      showNotice(err?.message || "Erro ao resolver pendências.");
+    } finally {
+      setResolvingPend(null);
+    }
+  };
+
+  const executeSinglePendency = async (key: string) => {
+    setResolvingPend(key);
+    try {
+      const res = await apiFetch(`/api/v1/system/pendencies/${key}/execute`, { method: "POST" });
+      await loadHistory();
+      await onReload();
+      if (res.executed) {
+        showNotice(`Pendência '${key}' executada e validada!`);
+      } else {
+        showNotice(res.message || "Bloqueio externo real mantido.");
+      }
+    } catch (err: any) {
+      showNotice(err?.message || "Erro ao executar pendência.");
+    } finally {
+      setResolvingPend(null);
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
       <PlainOrientationBar
-        whatIsIt="Central de Auditoria Executiva & Governança (25 Categorias Baseadas em Evidência)"
-        whyUseIt="Mede maturidade real sem mascarar limitações ou dependências externas e valida restauração SHA-256 sem afetar dados"
-        nextStep="Clique em EXECUTAR AUDITORIA COMPLETA para gerar um novo snapshot histórico persistido"
-        actionLabel={runningAudit ? "Auditando 25 pilares..." : "EXECUTAR AUDITORIA COMPLETA"}
+        whatIsIt="Central Executiva de Maturidade (31 Pilares A..AE) & Eliminação Acionável de Pendências"
+        whyUseIt="Separa maturidade técnica real de bloqueios externos sem inflar notas e executa auto-checagens reais com 1 clique"
+        nextStep="Use 'Resolver Autoexecutáveis (1-Clique)' para validar backup, conectores gratuitos, IA e automações"
+        actionLabel={runningAudit ? "Auditando..." : "EXECUTAR AUDITORIA COMPLETA"}
         onAction={runCompleteAudit}
       />
 
       <MetricStrip
         items={[
           {
-            key: "score",
-            label: "Score Global Real",
-            value: latest ? `${latest.global_score}/100` : "Aguardando",
-            subtext: latest?.readiness_status || "Sem auditoria ainda",
+            key: "mat31",
+            label: "Score Maturidade (31 Pilares)",
+            value: maturityData ? `${maturityData.overall_maturity_score}/100` : "Carregando...",
+            subtext: `${pillars31.length || 31} pilares em 7 dimensões`,
             origin: "REAL",
-            source: "25 Categorias Ponderadas",
-            period: latest ? `v${latest.version}` : "On-demand",
+            source: "Fase 28 Engine",
+            period: maturityData ? `v${maturityData.version}` : "Tempo real",
           },
           {
-            key: "runs",
-            label: "Auditorias Persistidas",
-            value: runs.length,
-            subtext: "Histórico PostgreSQL",
+            key: "score25",
+            label: "Score Histórico (25 Cat.)",
+            value: latest ? `${latest.global_score}/100` : "Aguardando",
+            subtext: latest?.readiness_status || "Sem snapshot salvo",
             origin: "REAL",
             source: "SystemAuditSnapshot",
-            period: "Acumulado",
+            period: runs.length ? `${runs.length} runs` : "On-demand",
           },
           {
-            key: "blockers",
-            label: "Pendências Externas",
-            value: blockers.length,
-            subtext: "Credenciais / Gateway / LLM",
+            key: "pend_auto",
+            label: "Autoexecutáveis Abertas",
+            value: pendenciesData ? pendenciesData.autoexecutable_pending : "-",
+            subtext: pendenciesData ? `${pendenciesData.validated_count} já validadas` : "PostgreSQL",
             origin: "REAL",
-            source: "Gatekeeper 100/100",
+            source: "PendencyCenter",
             period: "Tempo real",
           },
           {
-            key: "agent_logs",
-            label: "Execuções de Agentes",
-            value: (auditData?.agent_execution_logs || []).length,
-            subtext: "Últimos registros auditáveis",
+            key: "blockers",
+            label: "Bloqueios Externos Reais",
+            value: pendenciesData ? pendenciesData.external_blocked_count : blockers.length,
+            subtext: "OAuth / Chaves / Billing / Escala",
             origin: "REAL",
-            source: "AgentExecutionLog",
-            period: "Recente",
-          },
-          {
-            key: "sec_logs",
-            label: "Trilha de Segurança",
-            value: (auditData?.audit_logs || []).length,
-            subtext: "Audit trail imutável",
-            origin: "REAL",
-            source: "AuditLog",
-            period: "Recente",
+            source: "Gatekeeper Honesto",
+            period: "Tempo real",
           },
         ]}
       />
@@ -134,13 +171,24 @@ export function AuditCenterWorkspace({
           activeId={activeTab}
           onChange={setActiveTab}
           tabs={[
-            { id: "categories", label: "25 Categorias & Notas", count: categories.length },
+            { id: "maturity31", label: "31 Pilares & 7 Dimensões", count: pillars31.length },
+            { id: "pendencies", label: "Central de Pendências", count: pendencies.length },
+            { id: "categories", label: "25 Categorias Históricas", count: categories.length },
             { id: "matrix", label: "Matriz de Rastreabilidade", count: matrix.length },
-            { id: "backup", label: "Backup, Histórico & Recuperação", count: runs.length },
-            { id: "logs", label: "Logs Brutos (IA & Segurança)" },
+            { id: "backup", label: "Backup & Recuperação", count: runs.length },
+            { id: "logs", label: "Logs Brutos" },
           ]}
         />
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={resolvingPend !== null}
+            onClick={resolveAutoPendencies}
+            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold inline-flex items-center gap-1.5"
+          >
+            <Wrench className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{resolvingPend === "__ALL__" ? "Validando..." : "Resolver Autoexecutáveis (1-Clique)"}</span>
+          </button>
           <button
             type="button"
             disabled={testingRestore}
@@ -179,12 +227,123 @@ export function AuditCenterWorkspace({
         </div>
       )}
 
-      {!latest && activeTab !== "logs" && (
+      {activeTab === "maturity31" && maturityData && (
+        <div className="space-y-5 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {Object.entries(dimensions7).map(([k, d]: [string, any]) => (
+              <div key={k} className="ug-card rounded-xl p-4 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-[var(--ug-text-primary)]">{d.dimension}</span>
+                  <span className="font-bold text-indigo-400 tabular-nums">{d.score}/100</span>
+                </div>
+                <div className="text-[11px] text-[var(--ug-text-muted)]">
+                  {d.pillars_count} pilares ({(d.pillars || []).join(", ")})
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="ug-card rounded-xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex flex-wrap justify-between items-center gap-2">
+              <div>
+                <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+                  Scorecard Oficial de 31 Pilares (A..AE) — Média {maturityData.overall_maturity_score}/100
+                </h4>
+                <p className="text-[11px] text-[var(--ug-text-muted)]">{maturityData.honesty_disclaimer}</p>
+              </div>
+              <OriginBadge origin="REAL" />
+            </div>
+            <div className="divide-y divide-white/[0.05]">
+              {pillars31.map((p: any) => (
+                <div key={p.code} className="px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-semibold text-[var(--ug-text-primary)]">{p.pillar}</span>
+                      <span className="px-2 py-0.5 rounded bg-white/[0.06] text-[10px] text-[var(--ug-text-secondary)]">
+                        {p.dimension}
+                      </span>
+                      <StatusPill
+                        status={p.status === "SANDBOX" ? "PENDING" : p.status === "REAL_PARTIAL" ? "NEEDS_CREDENTIALS" : "EXECUTED"}
+                        label={p.status}
+                      />
+                    </div>
+                    <div className="text-[11px] text-[var(--ug-text-muted)]">
+                      {p.evidence} {p.external_blocker !== "Nenhuma" ? `• Bloqueio: ${p.external_blocker}` : ""}
+                    </div>
+                  </div>
+                  <span className="font-semibold text-indigo-400 tabular-nums">{p.score}/100</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "pendencies" && (
+        <div className="ug-card rounded-xl overflow-hidden text-xs">
+          <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+                Central Acionável de Pendências ({pendencies.length})
+              </h4>
+              <p className="text-[11px] text-[var(--ug-text-muted)]">
+                Executa itens técnicos reais no servidor e separa com honestidade bloqueios de OAuth, chaves externas e decisões do proprietário.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={resolvingPend !== null}
+              onClick={resolveAutoPendencies}
+              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+            >
+              {resolvingPend === "__ALL__" ? "Resolvendo..." : "Resolver Todas Autoexecutáveis"}
+            </button>
+          </div>
+          <div className="divide-y divide-white/[0.05]">
+            {pendencies.map((pd: any) => (
+              <div key={pd.pendency_key} className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-semibold text-[var(--ug-text-primary)]">{pd.title}</span>
+                    <StatusPill
+                      status={pd.classification === "VALIDADO" ? "EXECUTED" : pd.classification === "AUTOEXECUTAVEL" ? "PENDING" : "NEEDS_CREDENTIALS"}
+                      label={pd.classification}
+                    />
+                  </div>
+                  <div className="text-[11px] text-[var(--ug-text-secondary)]">{pd.description}</div>
+                  {pd.blocker_reason && (
+                    <div className="text-[11px] text-amber-400">
+                      <strong>Bloqueio real:</strong> {pd.blocker_reason} • <strong>Requerido:</strong> {pd.required_for_owner}
+                    </div>
+                  )}
+                  {pd.validated_at && (
+                    <div className="text-[10px] text-emerald-400">
+                      Validado em {String(pd.validated_at).slice(0, 19).replace("T", " ")} por {pd.resolved_by}
+                    </div>
+                  )}
+                </div>
+                {pd.can_auto_execute && (
+                  <button
+                    type="button"
+                    disabled={resolvingPend !== null}
+                    onClick={() => executeSinglePendency(pd.pendency_key)}
+                    className="px-3 py-1.5 rounded-lg border border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/15 font-medium shrink-0"
+                  >
+                    {resolvingPend === pd.pendency_key ? "Executando..." : pd.classification === "VALIDADO" ? "Revalidar Agora" : "Executar Agora"}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {!latest && activeTab === "categories" && (
         <div className="ug-card rounded-xl p-6 text-center space-y-3 text-xs">
           <ShieldCheck className="w-6 h-6 text-indigo-400 mx-auto" aria-hidden="true" />
-          <div className="font-semibold text-[var(--ug-text-primary)]">Nenhuma auditoria de 25 categorias executada neste workspace ainda</div>
+          <div className="font-semibold text-[var(--ug-text-primary)]">Nenhuma auditoria histórica salva neste workspace ainda</div>
           <p className="text-[var(--ug-text-muted)]">
-            Clique em <strong>EXECUTAR AUDITORIA COMPLETA</strong> para inspecionar os dados reais, sem alterar registros de clientes.
+            Clique em <strong>EXECUTAR AUDITORIA COMPLETA</strong> para persistir um snapshot histórico no PostgreSQL.
           </p>
         </div>
       )}
@@ -194,7 +353,7 @@ export function AuditCenterWorkspace({
           <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">
-                Scorecard Objetivo das 25 Categorias — {latest.global_score}/100 ({latest.readiness_status})
+                Scorecard Histórico das 25 Categorias — {latest.global_score}/100 ({latest.readiness_status})
               </h4>
               <p className="text-[11px] text-[var(--ug-text-muted)]">{latest.honesty_disclaimer}</p>
             </div>

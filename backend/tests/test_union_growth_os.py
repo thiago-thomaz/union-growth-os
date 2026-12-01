@@ -2902,20 +2902,25 @@ def test_53_phase27_versioning_25cat_audit_persistent_growth_and_entitlement_lim
     h = _auth_headers(r_reg.json()["access_token"])
 
     # 1. Versionamento SemVer real + histórico persistido em banco
+    import json as _json
+    from pathlib import Path as _Path
+
+    manifest_data = _json.loads((_Path(__file__).resolve().parents[2] / "release_manifest.json").read_text(encoding="utf-8"))
     r_ver = client.get("/api/v1/system/version")
     assert r_ver.status_code == 200
     ver = r_ver.json()
-    assert ver["version"] == "2.4.0"
-    assert ver["semver"] == {"major": 2, "minor": 4, "patch": 0}
-    assert ver["git_tag"] == "v2.4.0"
+    assert ver["version"] == manifest_data["current_version"]
+    assert ver["semver"] == manifest_data["semver"]
+    assert ver["git_tag"] == manifest_data["git_tag"]
     assert "health" in ver
 
     r_rel = client.get("/api/v1/system/releases")
     assert r_rel.status_code == 200
     rel = r_rel.json()
-    assert rel["current_version"] == "2.4.0"
+    assert rel["current_version"] == manifest_data["current_version"]
     assert rel["total_releases"] >= 6
-    assert rel["releases"][0]["version"] == "2.4.0"
+    assert rel["releases"][0]["version"] == manifest_data["current_version"]
+    assert any(r["version"] == "2.4.0" for r in rel["releases"])
 
     # 2. Central de Auditoria 25 Categorias + Matriz de Rastreabilidade (sem inflar para 100/100)
     r_aud = client.post("/api/v1/system/audit/run", headers=h)
@@ -3012,6 +3017,115 @@ def test_53_phase27_versioning_25cat_audit_persistent_growth_and_entitlement_lim
         json={"name": "Empresa Enterprise Liberada", "brand_name": "Liberada", "niche": "B2B"},
     )
     assert r_ok.status_code == 201
+
+
+def test_54_phase28_maturity_31_pillars_pendency_resolution_ai_free_connectors_and_cycle(client: TestClient, monkeypatch):
+    from app.services.ai_engines_hub import PollinationsPublicProvider, sanitize_llm_output
+    from app.services.integrations_and_social_engine import sign_and_verify_webhook_payload
+
+    token = admin_token(client)
+    h = _auth_headers(token)
+
+    # 1. SemVer oficial v2.5.0 e Matriz de 31 Pilares + 7 Dimensões
+    v_res = client.get("/api/v1/system/version", headers=h)
+    assert v_res.status_code == 200
+    assert v_res.json()["version"] == "2.5.0"
+
+    m_res = client.get("/api/v1/system/maturity", headers=h)
+    assert m_res.status_code == 200
+    mat = m_res.json()
+    assert len(mat["pillars_31"]) == 31
+    assert len(mat["dimensions_7"]) == 7
+    assert 60.0 < mat["overall_maturity_score"] < 100.0
+
+    # 2. Retrocompatibilidade 25 categorias + 31 pilares acoplados no snapshot
+    aud_res = client.post("/api/v1/system/audit/run", headers=h)
+    assert aud_res.status_code == 200
+    aud = aud_res.json()
+    assert len(aud["categories"]) == 25
+    assert len(aud["maturity_pillars_31"]) == 31
+
+    # 3. Guardrails de saída LLM (anti-XSS) + Telemetria com Pollinations comunitário
+    clean_txt, safe_ok = sanitize_llm_output("<script>alert(1)</script> Análise executiva B2B validada com segurança.")
+    assert safe_ok is True
+    assert "<script" not in clean_txt.lower()
+    bad_txt, bad_ok = sanitize_llm_output("<script>alert(1)</script>")
+    assert bad_ok is False and bad_txt == ""
+
+    telem = client.get("/api/v1/ai/engines-telemetry", headers=h)
+    assert telem.status_code == 200
+    provs = {p["provider_key"]: p for p in telem.json()["providers_telemetry"]}
+    assert "pollinations_free" in provs
+    assert provs["pollinations_free"]["tier_label"] == "COMMUNITY_FREE_BEST_EFFORT"
+
+    # 4. Conectores gratuitos públicos (5 slots) + Matriz granular (18 catálogo preserved + 4 novos = 22) + HMAC Webhook
+    fc = client.get("/api/v1/integrations/free-connectors", headers=h)
+    assert fc.status_code == 200 and fc.json()["total_free_connectors"] == 5
+
+    mx = client.get("/api/v1/integrations/matrix", headers=h)
+    assert mx.status_code == 200
+    assert mx.json()["total_catalog_connectors"] == 18
+    assert mx.json()["total_unique_connectors"] >= 22
+
+    wh = sign_and_verify_webhook_payload("secret-key-test", {"event": "lead.created", "id": 1}, "https://automacao.projetosunion.cloud")
+    assert wh["ok"] is True and wh["signature_verified"] is True and wh["algorithm"] == "HMAC-SHA256"
+
+    # 5. Central de Pendências: execução real de AUTOEXECUTAVEL vs bloqueio honesto de item externo
+    p_list = client.get("/api/v1/system/pendencies", headers=h)
+    assert p_list.status_code == 200 and p_list.json()["total"] >= 12
+
+    p_exec = client.post("/api/v1/system/pendencies/recalc_crm_scores_and_funnel/execute", headers=h)
+    assert p_exec.status_code == 200
+    assert p_exec.json()["executed"] is True
+    assert p_exec.json()["pendency"]["classification"] == "VALIDADO"
+
+    p_ext = client.post("/api/v1/system/pendencies/connect_official_social_analytics_oauth/execute", headers=h)
+    assert p_ext.status_code == 200
+    assert p_ext.json()["executed"] is False
+    assert p_ext.json()["pendency"]["classification"] == "DEPENDENTE_DE_CREDENCIAL"
+
+    # 6. Pausar e Retomar regra de automação sincronizada com APScheduler
+    rules = client.get("/api/v1/automations", headers=h).json()["rules"]
+    r_id = rules[0]["id"]
+    p_pause = client.patch(f"/api/v1/automations/{r_id}/toggle", headers=h, json={"is_active": False})
+    assert p_pause.status_code == 200 and p_pause.json()["is_active"] is False
+    p_resume = client.patch(f"/api/v1/automations/{r_id}/toggle", headers=h, json={"is_active": True})
+    assert p_resume.status_code == 200 and p_resume.json()["is_active"] is True
+
+    # 7. Ciclo Autônomo Completo de Marketing (10 Etapas + Idempotência + Modo Assistido OAuth)
+    monkeypatch.setattr(
+        PollinationsPublicProvider,
+        "generate_text",
+        lambda self, model_id, prompt, system_instruction="", temperature=0.4: {
+            "text": "Insight executivo B2B sintetizado com sucesso via gateway gratuito.",
+            "provider_key": "pollinations_free",
+            "model_id": model_id,
+            "input_tokens": 12,
+            "output_tokens": 18,
+            "total_tokens": 30,
+            "duration_ms": 15.0,
+        },
+    )
+    cyc1 = client.post(
+        "/api/v1/marketing/autonomous-cycle",
+        headers=h,
+        json={"niche": "Automação B2B", "target_url": "https://automacao.projetosunion.cloud", "platforms": ["instagram"]},
+    )
+    assert cyc1.status_code == 200
+    c1_data = cyc1.json()
+    assert c1_data["ok"] is True
+    assert len(c1_data["stages_completed"]) == 10
+    assert c1_data["distribution_mode"] == "DISTRIBUICAO_ASSISTIDA_SEM_OAUTH"
+
+    cyc2 = client.post(
+        "/api/v1/marketing/autonomous-cycle",
+        headers=h,
+        json={"niche": "Automação B2B", "target_url": "https://automacao.projetosunion.cloud", "platforms": ["instagram"]},
+    )
+    assert cyc2.status_code == 200
+    assert cyc2.json()["deduplicated"] is True
+    assert cyc2.json()["cycle_key"] == c1_data["cycle_key"]
+
 
 
 

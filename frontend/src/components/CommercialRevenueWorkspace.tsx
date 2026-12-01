@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -727,6 +727,28 @@ export function MultiBusinessAndProposalsWorkspace({
 }) {
   const [subSection, setSubSection] = useState<string>("propostas");
   const [showAllFunnelStages, setShowAllFunnelStages] = useState(false);
+  const proposalHtmlCacheRef = useRef<Record<string, string>>({});
+
+  useEffect(() => {
+    const proposals: any[] = mbDashboard?.proposals || [];
+    if (!proposals.length) return;
+    let cancelled = false;
+    const hdrs: Record<string, string> = {};
+    if (token) hdrs["Authorization"] = `Bearer ${token}`;
+    if (activeTenantId) hdrs["X-Tenant-Id"] = String(activeTenantId);
+    for (const p of proposals.slice(0, 6)) {
+      if (!p?.pdf_url || proposalHtmlCacheRef.current[p.pdf_url]) continue;
+      fetch(p.pdf_url, { headers: hdrs })
+        .then((r) => (r.ok ? r.text() : ""))
+        .then((txt) => {
+          if (!cancelled && txt) proposalHtmlCacheRef.current[p.pdf_url] = txt;
+        })
+        .catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [mbDashboard?.proposals, token, activeTenantId]);
 
   const fin = mbDashboard?.financial_summary?.consolidated;
   const panel18 = mbDashboard?.phase18_1_executive_panel;
@@ -1047,8 +1069,29 @@ export function MultiBusinessAndProposalsWorkspace({
                     <div className="flex gap-1.5 shrink-0">
                       <button
                         type="button"
+                        onMouseEnter={() => {
+                          if (!proposalHtmlCacheRef.current[p.pdf_url]) {
+                            const hdrs: Record<string, string> = {};
+                            if (token) hdrs["Authorization"] = `Bearer ${token}`;
+                            if (activeTenantId) hdrs["X-Tenant-Id"] = String(activeTenantId);
+                            fetch(p.pdf_url, { headers: hdrs })
+                              .then((r) => (r.ok ? r.text() : ""))
+                              .then((txt) => {
+                                if (txt) proposalHtmlCacheRef.current[p.pdf_url] = txt;
+                              })
+                              .catch(() => {});
+                          }
+                        }}
                         onClick={async () => {
                           try {
+                            const cachedHtml = proposalHtmlCacheRef.current[p.pdf_url];
+                            if (cachedHtml) {
+                              const blob = new Blob([cachedHtml], { type: "text/html;charset=utf-8" });
+                              const blobUrl = URL.createObjectURL(blob);
+                              window.open(blobUrl, "_blank", "noopener,noreferrer");
+                              setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+                              return;
+                            }
                             const hdrs: Record<string, string> = {};
                             if (token) hdrs["Authorization"] = `Bearer ${token}`;
                             if (activeTenantId) hdrs["X-Tenant-Id"] = String(activeTenantId);
@@ -1058,6 +1101,7 @@ export function MultiBusinessAndProposalsWorkspace({
                               return;
                             }
                             const htmlText = await resp.text();
+                            proposalHtmlCacheRef.current[p.pdf_url] = htmlText;
                             const blob = new Blob([htmlText], { type: "text/html;charset=utf-8" });
                             const blobUrl = URL.createObjectURL(blob);
                             window.open(blobUrl, "_blank", "noopener,noreferrer");

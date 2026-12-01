@@ -5,6 +5,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      rollback_sha:
+        description: "Opcional: SHA ou tag para rollback controlado no Coolify"
+        required: false
+        default: ""
 
 concurrency:
   group: production-deploy
@@ -66,11 +71,15 @@ jobs:
           export PYTHONPATH="backend"
           pytest backend/tests/test_union_growth_os.py -v
 
-      - name: Security Audit & Secret Leak Check
+      - name: Security Audit, Secret Leak & SemVer Parity Check
         run: |
           python -c "
-          import re, sys
+          import json, re, sys
           from pathlib import Path
+          manifest = json.loads(Path('release_manifest.json').read_text(encoding='utf-8'))
+          cfg_txt = Path('backend/app/core/config.py').read_text(encoding='utf-8')
+          assert manifest['current_version'] in cfg_txt, f\"SemVer parity failed: {manifest['current_version']} missing in config.py fallback\"
+          assert Path('scripts/ci_rollback_verify.py').exists(), 'ci_rollback_verify.py missing'
           literal_patterns = [
               'BEGIN RSA PRIVATE KEY',
               'BEGIN OPENSSH PRIVATE KEY',
@@ -79,6 +88,8 @@ jobs:
           regex_patterns = [
               re.compile(r'ghp_[A-Za-z0-9]{20,}'),
               re.compile(r'AIzaSy[A-Za-z0-9_-]{24,}'),
+              re.compile(r'gsk_[A-Za-z0-9]{20,}'),
+              re.compile(r'sk-[A-Za-z0-9_-]{24,}'),
               re.compile(r'Bearer\s+[0-9]+\|[A-Za-z0-9]{24,}'),
           ]
           violations = []
@@ -95,7 +106,7 @@ jobs:
           if violations:
               print('SECURITY VIOLATION DETECTED:', violations)
               sys.exit(1)
-          print('SECURITY AUDIT PASSED: Nenhum segredo ou chave privada exposta no repositório.')
+          print(f\"SECURITY & SEMVER AUDIT PASSED (v{manifest['current_version']}).\")
           "
 
   deploy-and-verify:
@@ -119,7 +130,17 @@ jobs:
           python -m pip install --upgrade pip
           pip install httpx
 
-      - name: Trigger Coolify Deployment & Verify HTTPS Production
+      - name: Optional Manual Rollback Guard (workflow_dispatch)
+        if: ${{ inputs.rollback_sha != '' }}
+        env:
+          COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
+          COOLIFY_BASE_URL: ${{ secrets.COOLIFY_BASE_URL || 'http://72.62.13.62:8000' }}
+          COOLIFY_APP_UUID: ${{ secrets.COOLIFY_APP_UUID || 'swpy83sa5wshb558fadlrzwc' }}
+        run: |
+          python scripts/ci_rollback_verify.py --target-sha "${{ inputs.rollback_sha }}"
+
+      - name: Trigger Coolify Deployment & Verify Dual HTTPS Production
+        if: ${{ inputs.rollback_sha == '' }}
         env:
           COOLIFY_DEPLOY_WEBHOOK: ${{ secrets.COOLIFY_DEPLOY_WEBHOOK }}
           COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
@@ -130,4 +151,5 @@ jobs:
         run: |
           python scripts/ci_deploy_and_verify.py \
             --target-url "$PRODUCTION_BASE_URL" \
-            --expected-commit "$GITHUB_SHA"
+            --expected-commit "$GITHUB_SHA" \
+            --check-fallback-url

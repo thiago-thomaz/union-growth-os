@@ -1,16 +1,42 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.4.0",
+  "current_version": "2.5.0",
   "semver": {
     "major": 2,
-    "minor": 4,
+    "minor": 5,
     "patch": 0
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.4.0",
-  "phase": "FASE 27",
+  "git_tag": "v2.5.0",
+  "phase": "FASE 28",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.5.0",
+      "git_tag": "v2.5.0",
+      "release_date": "2026-12-01",
+      "phase": "FASE 28",
+      "title": "Autonomia Operacional, Scorecard 31 Pilares, Central de Pendências, IA Multi-Motor com Fallback Público e Conectores Gratuitos Reais",
+      "environment_default": "production",
+      "deploy_status": "PUBLISHED",
+      "features": [
+        "Scorecard de Maturidade em 31 Pilares (A..AE) com 7 Dimensões Separadas e Central Acionável de Pendências no PostgreSQL",
+        "Evolução do Hub de IA Multi-Motor com fallback comunitário gratuito Pollinations (timeout/retry/circuit-breaker/guardrails) conectado ao orquestrador e telemetria por motor",
+        "5 Conectores Públicos Gratuitos Reais (SEO Crawler + SSL/robots/sitemap, RSS/Atom Feeds, WordPress REST, Webhooks HMAC-SHA256 e Google PageSpeed Insights) + Matriz Granular de 23 Conectores e Audit Events",
+        "Controle real Pausar/Retomar de automações sincronizado com APScheduler e Ciclo Autônomo de Marketing em 10 etapas idempotentes com trilha no banco",
+        "Hardening de CI/CD em 20 verificações, paridade SemVer automática, dual-URL check e suporte a rollback manual"
+      ],
+      "fixes": [
+        "Latência zero no clique do PDF de proposta comercial com cache assíncrono em memória (correção definitiva do cenário S08)",
+        "Tratamento resiliente de HTTP 429 no Google PageSpeed Insights sem falso negativo operacional",
+        "Eliminação de discrepância entre adapter do orquestrador e credenciais/roteador persistidos do Hub de IA"
+      ],
+      "security_improvements": [
+        "Guardrails de sanitização anti-XSS e filtro de integridade sobre saídas de LLMs públicos",
+        "Anti-SSRF em crawler público e feeds RSS/Atom + assinatura HMAC-SHA256 verificável em Webhooks"
+      ],
+      "tests_summary": "55+ testes pytest, tsc/Next build e 7 suítes Chrome CDP ao vivo"
+    },
     {
       "version": "2.4.0",
       "git_tag": "v2.4.0",

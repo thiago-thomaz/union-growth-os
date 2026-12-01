@@ -326,7 +326,18 @@ def run_complete_system_audit_service(
         details={"global_score": weighted_global, "readiness": readiness, "version": settings.APP_VERSION},
     )
 
-    return _format_audit_snapshot(snap_row)
+    payload = _format_audit_snapshot(snap_row)
+    try:
+        from app.services.phase28_maturity_and_ops_engine import run_phase28_maturity_audit_service
+
+        mat = run_phase28_maturity_audit_service(db, tenant=tenant, actor=actor)
+        payload["maturity_pillars_31"] = mat["pillars_31"]
+        payload["maturity_dimensions_7"] = mat["dimensions_7"]
+        payload["overall_maturity_score"] = mat["overall_maturity_score"]
+        payload["pendencies_summary"] = mat["pendencies_summary"]
+    except Exception:
+        pass
+    return payload
 
 
 def _format_audit_snapshot(row: SystemAuditSnapshot) -> dict[str, Any]:
