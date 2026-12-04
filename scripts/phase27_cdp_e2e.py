@@ -380,17 +380,17 @@ async def run_phase27_e2e():
             await cdp.wait_for_text("main", "Gerar Plano 0–90d", timeout_s=15.0)
             await cdp.wait_for_text("main", "Plano de Execução Priorizado", timeout_s=15.0)
             await cdp.click_by_text("main button", "Concluir")
-            done_ok = await cdp.wait_for_text("main", "Concluído", timeout_s=12.0)
+            done_ok = await cdp.wait_for_text("main", "Concluíd", timeout_s=12.0)
             await cdp.wait_idle()
             await asyncio.sleep(0.6)
             await cdp.click_by_text("main button", "Replanejar")
-            replan_ok = await cdp.wait_for_text("main", "Replanejado", timeout_s=12.0)
+            replan_ok = await cdp.wait_for_text("main", "Replanejad", timeout_s=12.0)
             await cdp.wait_idle()
             await asyncio.sleep(0.5)
             growth_persist_ok = bool(done_ok and replan_ok) and await cdp.evaluate("""
                 (() => {
                     const t = document.querySelector('main')?.innerText || '';
-                    return t.includes('Prioridade:') && t.includes('Responsável:') && t.includes('Meta de sucesso:') && t.includes('Replanejado');
+                    return t.includes('Prioridade:') && t.includes('Responsável:') && t.includes('Meta de sucesso:') && (t.includes('Replanejada') || t.includes('Replanejado'));
                 })()
             """)
             sh6 = await cdp.screenshot("06_phase27_persistent_growth_center.png")

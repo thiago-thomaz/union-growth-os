@@ -231,7 +231,7 @@ async def run_phase28_e2e():
             badge_txt = await cdp.evaluate("(document.querySelector('#ug-version-badge-btn')?.innerText) || ''") or ""
             header_v25_ok = bool(expected_ver and expected_tag in badge_txt and expected_env in badge_txt)
             await cdp.evaluate("document.querySelector('#ug-version-badge-btn')?.click()")
-            await cdp.wait_for_text("body", expected_ver, timeout_s=8.0)
+            await cdp.wait_for_text("body", f"Histórico de Releases ({expected_rel_count})", timeout_s=10.0)
             body_rel = await cdp.evaluate("(document.body.innerText) || ''") or ""
             release_history_ok = "Histórico de Releases" in body_rel and f"({expected_rel_count})" in body_rel and expected_ver in body_rel
             sh1 = await cdp.screenshot("01_phase28_header_v250_drawer.png")
@@ -279,7 +279,10 @@ async def run_phase28_e2e():
             free_connectors_ok = await cdp.evaluate("""
                 (() => {
                     const t = document.querySelector('main')?.innerText || '';
-                    return t.includes('5 Conectores Públicos Gratuitos Operacionais') && t.includes('Matriz Real') && t.includes('IntegrationAuditEvent');
+                    return t.includes('5 Conectores Públicos Gratuitos Operacionais')
+                        && t.includes('Matriz Real')
+                        && (t.includes('Últimos Eventos de Saúde de Integrações') || t.includes('IntegrationAuditEvent'))
+                        && t.includes('HTTP ');
                 })()
             """)
             sh4 = await cdp.screenshot("04_phase28_free_connectors_matrix.png")

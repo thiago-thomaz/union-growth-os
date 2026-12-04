@@ -293,7 +293,12 @@ async def run_phase25_e2e():
             await asyncio.sleep(0.45)
             await cdp.click_by_text("main button", "Avançado: ver todos os serviços de IA")
             await asyncio.sleep(0.5)
-            ai_hub_ok = await cdp.evaluate("(document.querySelector('main')?.innerText || '').includes('UNION AI ENGINE HUB')")
+            ai_hub_ok = await cdp.evaluate("""
+                (() => {
+                    const t = document.querySelector('main')?.innerText || '';
+                    return (t.includes('UNION AI Engine Hub') || t.includes('UNION AI ENGINE HUB')) && t.includes('Governança de Custos') && t.includes('Provedores & Chaves');
+                })()
+            """)
             sh6 = await cdp.screenshot("06_phase25_ai_hub_honest.png")
             if sh6:
                 report["screenshots"].append(sh6)

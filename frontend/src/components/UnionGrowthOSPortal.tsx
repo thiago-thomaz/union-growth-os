@@ -1226,7 +1226,7 @@ export default function UnionGrowthOSPortal() {
                   }}
                   className="font-mono text-[var(--ug-success-fg)] hover:underline"
                 >
-                  v{versionInfo?.version || "2.5.2"}
+                  v{versionInfo?.version || "2.5.3"}
                 </button>
               </div>
             </div>
@@ -1288,11 +1288,11 @@ export default function UnionGrowthOSPortal() {
                   closeAllOverlays("release");
                   setReleaseDrawerOpen(true);
                 }}
-                aria-label={`Versão ${versionInfo?.version || "2.5.2"} — Abrir histórico de releases e ambiente`}
+                aria-label={`Versão ${versionInfo?.version || "2.5.3"} — Abrir histórico de releases e ambiente`}
                 className="hidden sm:inline-flex px-2.5 py-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 hover:bg-emerald-500/20 text-[var(--ug-success-fg)] text-xs font-medium items-center gap-1.5 transition"
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
-                <span className="font-mono font-semibold">v{versionInfo?.version || "2.5.2"}</span>
+                <span className="font-mono font-semibold">v{versionInfo?.version || "2.5.3"}</span>
                 <span className="hidden xl:inline">
                   • {versionInfo?.environment_label || "PRODUCTION | STABLE"}
                 </span>
@@ -1484,7 +1484,7 @@ export default function UnionGrowthOSPortal() {
                     Ação de Segurança P0 recomendada: atualize sua senha administrativa
                   </div>
                   <p className="text-[var(--ug-text-secondary)]">
-                    Defina uma nova senha exclusiva para revogar sessões antigas e concluir o hardening v2.5.2.
+                    Defina uma nova senha exclusiva para revogar sessões antigas e concluir o hardening v2.5.3.
                   </p>
                 </div>
               </div>

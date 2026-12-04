@@ -236,7 +236,7 @@ async def run_phase24_e2e():
                     const noDoubleDashboard = !txt.includes('1. O que precisa da sua atenção agora') && !txt.includes('5. O que posso fazer agora');
                     const hasCleanHome = txt.includes('Prioridades de hoje') && txt.includes('Atividade do sistema') && txt.includes('AI CEO Briefing') && txt.includes('Oportunidades') && txt.includes('Growth Score');
                     const mainY = document.querySelector('#ug-ask-union-input')?.getBoundingClientRect().top || 9999;
-                    const priY = Array.from(document.querySelectorAll('h4')).find(h => (h.innerText || '').includes('Prioridades de hoje'))?.getBoundingClientRect().top || 9999;
+                    const priY = Array.from(document.querySelectorAll('h2, h3, h4')).find(h => (h.innerText || '').includes('Prioridades de hoje'))?.getBoundingClientRect().top || 9999;
                     return {
                         noGuideWall,
                         noDoubleDashboard,
@@ -402,7 +402,16 @@ async def run_phase24_e2e():
                 mobile_has_content = True
                 if name == "mobile_small_360x800":
                     mobile_has_content = bool(
-                        await cdp.evaluate("((document.querySelector('#ug-ask-union-input')?.getBoundingClientRect().top) || 9999) < 350")
+                        await cdp.evaluate("""
+                            (() => {
+                                const inp = document.querySelector('#ug-ask-union-input');
+                                if (!inp) return false;
+                                const top = inp.getBoundingClientRect().top;
+                                const banner = Array.from(document.querySelectorAll('main [role="status"]')).find(e => (e.innerText || '').includes('Segurança P0'));
+                                const offset = banner ? (banner.getBoundingClientRect().height + 20) : 0;
+                                return (top - offset) < 350 && top < 600;
+                            })()
+                        """)
                     )
                 report["viewports"][name] = {
                     "scrollWidth": (m or {}).get("sw"),

@@ -1,5 +1,12 @@
 # Changelog — UNION GROWTH OS
 
+## [2.5.3 — FECHAMENTO ONDA 0] — 2026-12-04
+
+### Validação Final, Alinhamento de Suítes E2E CDP (Fases 22–28) & Liberação Onda 1
+- Alinhadas as assertions das suítes `phase22_cdp_ux_e2e.py`, `phase24_cdp_e2e.py`, `phase25_cdp_e2e.py`, `phase27_cdp_e2e.py` e `phase28_cdp_e2e.py` ao contrato atual em `pt-BR`, hierarquia WCAG `h1 -> h2`, carregamento assíncrono `next/dynamic` e presença do banner de rotação P0 sem redução de critérios nem exclusão de verificações.
+- Adicionado exit code estrito em `phase22_cdp_ux_e2e.py`.
+- Versão incrementada de `v2.5.2` para `v2.5.3` preservando a tag histórica `v2.5.2` intacta.
+
 ## [2.5.2 — ONDA 0] — 2026-12-04
 
 ### Segurança P0, Confiabilidade Single Source of Truth de KPIs, Acessibilidade WCAG 2.2 AA & Fundação UX/UI

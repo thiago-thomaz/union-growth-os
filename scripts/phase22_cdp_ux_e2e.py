@@ -559,10 +559,16 @@ async def run_phase22_e2e():
             await asyncio.sleep(0.5)
             await cdp.click_by_text('nav[aria-label*="Submenus"] button', "Relatórios")
             await asyncio.sleep(0.6)
+            await cdp.click_by_text("main summary", "Ver Detalhes Executivos")
+            await asyncio.sleep(0.3)
             rep_ok = await cdp.evaluate("""
                 (() => {
                     const txt = (document.querySelector('main')?.innerText || '').toLowerCase();
-                    return txt.includes('relatório executivo consolidado') && txt.includes('receita real confirmada') && txt.includes('detalhes técnicos completos');
+                    return txt.includes('relatório executivo consolidado')
+                        && txt.includes('receita real confirmada')
+                        && txt.includes('ver detalhes executivos consolidados')
+                        && txt.includes('baixar json completo')
+                        && txt.includes('dimensão');
                 })()
             """)
             sh_rep = await cdp.screenshot("10b_gestao_relatorios.png")
@@ -760,6 +766,8 @@ async def run_phase22_e2e():
             ensure_ascii=False,
         )
     )
+    if not report["all_phase22_e2e_passed"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

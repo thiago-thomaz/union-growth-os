@@ -1,16 +1,38 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.5.2",
+  "current_version": "2.5.3",
   "semver": {
     "major": 2,
     "minor": 5,
-    "patch": 2
+    "patch": 3
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.5.2",
-  "phase": "ONDA 0 — SEGURANÇA, CONFIABILIDADE DOS DADOS & FUNDAÇÃO WCAG 2.2 AA",
+  "git_tag": "v2.5.3",
+  "phase": "ONDA 0 — VALIDAÇÃO FINAL, REGRESSÃO INTEGRAL & LIBERAÇÃO PARA REDESIGN",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.5.3",
+      "git_tag": "v2.5.3",
+      "release_date": "2026-12-04",
+      "phase": "ONDA 0 (FECHAMENTO)",
+      "title": "Fechamento Definitivo da Onda 0: Alinhamento Integral das Suítes CDP (Fases 22–28) & Validação SemVer",
+      "environment_default": "production",
+      "deploy_status": "PUBLISHED",
+      "features": [
+        "Alinhamento das suítes E2E CDP Fases 22, 24, 25, 27 e 28 ao contrato pt-BR, hierarquia WCAG 2.2 AA (h1/h2) e chunks assíncronos sem remoção de critérios",
+        "Validação final ponta a ponta de segurança, KPIs cross-module (REAL_ONLY), contraste Dark/Light e responsividade em 7 viewports"
+      ],
+      "fixes": [
+        "Sincronização de ReleaseHistoryDrawer em phase28_cdp_e2e.py com carregamento dinâmico (next/dynamic)",
+        "Verificação da tabela estruturada e download JSON em phase22_cdp_ux_e2e.py (S11) com exit code estrito",
+        "Ajuste de seletores WCAG h2, mobile fold com banner P0 não-bloqueante (phase24), Sentence Case AI Hub (phase25), estado Replanejada (phase27) e auditoria de conectores (phase28)"
+      ],
+      "security_improvements": [
+        "Preservação de banner P0 não-bloqueante para rotação humana enquanto SMTP_HOST permanecer não configurado"
+      ],
+      "tests_summary": "58/58 pytest + tsc + next build + API Parity (EXIT 0) + 7/7 suítes CDP Fases 22–28 (EXIT 0) + Auditoria Wave 0 13 views Dark/Light"
+    },
     {
       "version": "2.5.2",
       "git_tag": "v2.5.2",

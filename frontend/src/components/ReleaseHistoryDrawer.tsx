@@ -49,7 +49,7 @@ export function ReleaseHistoryDrawer({
     <Drawer
       open={open}
       onClose={onClose}
-      title={`UNION GROWTH OS • v${versionInfo?.version || "2.5.2"}`}
+      title={`UNION GROWTH OS • v${versionInfo?.version || "2.5.3"}`}
       subtitle={`${versionInfo?.environment_label || "PRODUCTION"} | ${versionInfo?.platform_state || "STABLE"} • Build ${versionInfo?.short_commit || "local"}`}
       widthClass="max-w-2xl"
     >
@@ -73,7 +73,7 @@ export function ReleaseHistoryDrawer({
             <div className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)]">
               <div className="text-[var(--ug-text-muted)]">Versão</div>
               <div className="font-semibold text-[var(--ug-text-primary)] tabular-nums">
-                v{versionInfo?.version || "2.5.2"}
+                v{versionInfo?.version || "2.5.3"}
               </div>
             </div>
             <div className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)]">
