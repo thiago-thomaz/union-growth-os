@@ -51,7 +51,7 @@ def ensure_initial_workspace_seeded(db: Session) -> Tenant:
                 prefs = json.loads(admin_user.preferences_json or "{}")
             except Exception:
                 prefs = {}
-            already_rotated = bool(prefs.get("password_rotated_after_v251") or prefs.get("password_changed_at"))
+            already_rotated = bool(prefs.get("password_rotated_after_v251"))
             env_pwd = (settings.ADMIN_INITIAL_PASSWORD or "").strip()
             smtp_configured = bool((settings.SMTP_HOST or "").strip())
             # Evita lockout irreversível sem SMTP em bases existentes quando v2.5.2 sobrescreveu admin não rotacionado
@@ -70,6 +70,10 @@ def ensure_initial_workspace_seeded(db: Session) -> Tenant:
                 prefs["password_rotation_recommended_at"] = datetime.now(timezone.utc).isoformat()
                 admin_user.preferences_json = json.dumps(prefs, ensure_ascii=False)
                 db.commit()
+                import logging as _logging
+                _logging.getLogger("union_growth_os.seed").warning(
+                    "Non-lockout recovery applied for legacy admin without SMTP; in-app rotation banner active."
+                )
             elif (
                 not already_rotated
                 and not smtp_configured

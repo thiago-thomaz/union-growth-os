@@ -3395,9 +3395,13 @@ def test_57_existing_workspace_non_lockout_recovery_and_non_blocking_prompt(clie
         orig_hash = admin_user.hashed_password
         orig_prefs = admin_user.preferences_json
 
-        # Simula cenário da v2.5.2 inicial sem SMTP em usuário não rotacionado
+        # Simula cenário da v2.5.2 inicial sem SMTP em usuário não rotacionado pós-v2.5.1 (mesmo com password_changed_at legado)
         admin_user.hashed_password = hash_password("EphemeralLostToken#999!")
-        admin_user.preferences_json = json.dumps({"initial_default_password_invalidated": True, "must_change_password": True})
+        admin_user.preferences_json = json.dumps({
+            "initial_default_password_invalidated": True,
+            "must_change_password": True,
+            "password_changed_at": "2026-07-01T00:00:00+00:00",
+        })
         db.commit()
 
         prev_smtp = settings.SMTP_HOST

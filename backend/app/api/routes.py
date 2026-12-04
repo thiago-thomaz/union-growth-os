@@ -2665,7 +2665,7 @@ def security_self_audit(user: User = Depends(require_roles("owner", "admin")), d
             prefs = json.loads(u.preferences_json or "{}")
         except Exception:
             prefs = {}
-        if not prefs.get("password_rotated_after_v251") and not prefs.get("password_changed_at"):
+        if not prefs.get("password_rotated_after_v251"):
             unrotated_users.append(u.email)
     invalidated_env = bool(_s.ADMIN_INITIAL_PASSWORD and is_invalidated_password_candidate(_s.ADMIN_INITIAL_PASSWORD))
     return {
