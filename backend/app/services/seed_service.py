@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.agents.orchestrator import compute_lead_score, generate_ceo_daily_briefing_service
 from app.core.config import settings
-from app.core.security import hash_password, verify_password
+from app.core.security import hash_password, is_invalidated_password_candidate, verify_password
 from app.models.entities import (
     Competitor,
     CRMDeal,
@@ -31,7 +31,7 @@ def get_configured_admin_password() -> str:
     import secrets
 
     pwd = (settings.ADMIN_INITIAL_PASSWORD or "").strip()
-    if pwd and pwd.lower() != "uniongrowth@2026" and len(pwd) >= 10:
+    if pwd and not is_invalidated_password_candidate(pwd) and len(pwd) >= 10:
         return pwd
     return secrets.token_urlsafe(32)
 
@@ -46,7 +46,7 @@ def ensure_initial_workspace_seeded(db: Session) -> Tenant:
     tenant = db.query(Tenant).filter(Tenant.slug == "union-growth-hq").first()
     if tenant:
         admin_user = db.query(User).filter(User.email == "admin@projetosunion.cloud").first()
-        if admin_user and verify_password("UnionGrowth@2026", admin_user.hashed_password):
+        if admin_user and settings.ADMIN_INITIAL_PASSWORD and is_invalidated_password_candidate(settings.ADMIN_INITIAL_PASSWORD):
             admin_user.hashed_password = hash_password(effective_pwd)
             prefs = {}
             try:

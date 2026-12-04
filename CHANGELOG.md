@@ -1,5 +1,21 @@
 # Changelog — UNION GROWTH OS
 
+## [2.5.2 — ONDA 0] — 2026-12-04
+
+### Segurança P0, Confiabilidade Single Source of Truth de KPIs, Acessibilidade WCAG 2.2 AA & Fundação UX/UI
+- **Segurança P0 de Autenticação & Revogação de Sessões (`UnionGrowthOSPortal.tsx`, `config.py`, `security.py`, `routes.py`, `seed_service.py`)**:
+  - Removidos integralmente e-mail/senha padrão hardcoded, bloco `"Credenciais Executivas Padrão"` e botão `"Preencher automaticamente"` do frontend público e o default `ADMIN_INITIAL_PASSWORD` em `config.py`.
+  - Substituída verificação plaintext por digests SHA-256 em `security.py` (`_INVALIDATED_PASSWORD_SHA256`), adicionada revogação imediata de sessões via `token_version` (`tv` claim no JWT) em `POST /api/v1/auth/change-password` e novo endpoint `POST /api/v1/auth/logout-all`, além de painel **Segurança da Conta** em Configurações e modal de atualização de senha.
+  - Hardening de sanitização XSS (`sanitize_text` sem double-encoding `&amp;amp;`) e função `decode_legacy_html_entities` / `decodeLegacyHtml`.
+- **Fonte Única da Verdade para KPIs & Integrações (`orchestrator.py`, `phase14_automation_factory.py`, `phase17_commercial_engine.py`, `phase23_growth_platform.py`, `phase25_product_engine.py`, `integrations_and_social_engine.py`, `plans_and_audit.py`)**:
+  - Alinhados receita, custos reais (`real_total_costs`), ROI, win rate, leads reais, negociações abertas, `seo_audits_total`, `users_count` ativo por workspace (`plans/overview`), progresso unificado Onboarding/Ativação e plano diário dinâmico do AI CEO excluindo `TEST`/`SIMULATION`/`DEMO`.
+  - Estado canônico único de integrações (`resolve_canonical_connector_state`: `CONNECTED`, `AUTHENTICATED`, `PARTIAL`, `ERROR`, `RATE_LIMITED`, `UNCONFIGURED`) separando conectores públicos sem chave (ex.: PageSpeed) das integrações autenticadas via OAuth/Token.
+  - Eliminado vazamento de estado de formulários/dados ao trocar entre empresas (`T1 -> T5` via `clearTenantScopedState` + guarda `activeTenantId`).
+- **Acessibilidade WCAG 2.2 AA, Responsividade & Performance Segura (`globals.css`, `DesignSystem.tsx`, `formatters.ts`, 19 componentes `.tsx`)**:
+  - Tokens Light & Dark calibrados (`--ug-text-muted` >= `5.4:1` Dark / `7.7:1` Light, `--ug-skeleton`, `--ug-success-fg`, botões `emerald-700`, `:focus-visible`), hierarquia semântica `h1 -> h2 -> h3` sem saltos, `label/for` completos, formatação `pt-BR` (`formatters.ts`) e tradução de enums técnicos (`translateEnumLabel`).
+  - Correção de sobreposição em `Fábrica de Conteúdo`, `MetricStrip` adaptativo máx. 4 colunas, Kanban responsivo sem quebra de valor, remoção de `<pre>{JSON.stringify}</pre>` brutos em telas executivas, paginação em `Meu Trabalho` (`25` itens iniciais), coordenação de overlays (`Ctrl+K` / `ug:close-overlays`) e `next/dynamic` code-splitting reduzindo bundle inicial de `/` de `~378 kB` (`page-*.js`) para `127.8 kB` (`142 kB` First Load JS).
+- **Qualidade Verificada (`v2.5.2`)**: `npx tsc --noEmit` (`EXIT=0`), `npm run build` (`EXIT=0`), **`57/57` pytest** (`EXIT=0`), zero leaks de credenciais nem source maps em `frontend/out/`.
+
 ## [2.5.0 — FASE 28] — 2026-12-01
 
 ### Autonomia Operacional, Scorecard 31 Pilares (A..AE), Central de Pendências, IA Multi-Motor com Fallback Público e Conectores Gratuitos Reais

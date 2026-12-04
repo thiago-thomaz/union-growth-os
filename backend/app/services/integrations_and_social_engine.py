@@ -221,13 +221,13 @@ INTEGRATION_CATALOG: dict[str, dict[str, Any]] = {
         "provider_key": "google_pagespeed_insights",
         "provider_name": "Google PageSpeed Insights API v5",
         "category": "Analytics & SEO",
-        "required_credentials": [],
-        "where_to_obtain": "API Oficial Google PageSpeed Insights v5 (https://www.googleapis.com/pagespeedonline/v5/runPagespeed) — funciona nativamente via cota pública gratuita ou com PAGESPEED_API_KEY opcional.",
+        "required_credentials": ["pagespeed_api_key_optional"],
+        "where_to_obtain": "API Oficial Google PageSpeed Insights v5 (https://www.googleapis.com/pagespeedonline/v5/runPagespeed) — possui cota pública sujeita a HTTP 429 ou PAGESPEED_API_KEY dedicada.",
         "permissions_required": ["public_pagespeed_v5"],
         "how_to_test": "Executa análise real de Core Web Vitals e Lighthouse Mobile/Desktop.",
         "features_unlocked": "Métricas reais de Performance, SEO Score Lighthouse, FCP, LCP e CLS em auditorias técnicas.",
         "oauth_authorize_url": "",
-        "default_status": "CONNECTED",
+        "default_status": "UNCONFIGURED",
     },
     "bing_webmaster_tools": {
         "provider_key": "bing_webmaster_tools",
@@ -330,6 +330,49 @@ def _record_integration_audit_event(
         db.rollback()
 
 
+UNIFIED_STATE_LABELS_PT: dict[str, str] = {
+    "UNCONFIGURED": "Não configurada",
+    "PENDING_CREDENTIALS": "Pendente de credenciais",
+    "AUTHENTICATED": "Autenticada",
+    "CONNECTED": "Conectada e funcional",
+    "PARTIAL": "Parcial (cota pública)",
+    "ERROR": "Erro",
+    "DISCONNECTED": "Desativada",
+}
+
+
+def resolve_canonical_connector_state(conn: IntegrationConnection) -> tuple[str, str]:
+    """
+    Reconcilia estado real de um conector oficial sem confiar cegamente em registros antigos do banco:
+    - Não marca integração como conectada/funcional sem autenticação/validação real.
+    - PageSpeed sem chave dedicada permanece classificado como PARTIAL até obter HTTP 200 validado ou API key.
+    """
+    raw = (conn.status or "PENDING_CREDENTIALS").upper()
+    if conn.provider_key == "google_pagespeed_insights":
+        has_key = bool(conn.encrypted_credentials or settings.PAGESPEED_API_KEY)
+        if raw == "ERROR":
+            return "ERROR", UNIFIED_STATE_LABELS_PT["ERROR"]
+        if raw == "DISCONNECTED":
+            return "DISCONNECTED", UNIFIED_STATE_LABELS_PT["DISCONNECTED"]
+        if has_key and raw == "CONNECTED":
+            return "CONNECTED", UNIFIED_STATE_LABELS_PT["CONNECTED"]
+        if conn.last_tested_at and raw in ("CONNECTED", "PARTIAL"):
+            return "PARTIAL", UNIFIED_STATE_LABELS_PT["PARTIAL"]
+        return "UNCONFIGURED", UNIFIED_STATE_LABELS_PT["UNCONFIGURED"]
+
+    if raw == "CONNECTED":
+        if not conn.encrypted_credentials:
+            return "UNCONFIGURED", UNIFIED_STATE_LABELS_PT["UNCONFIGURED"]
+        if conn.last_tested_at:
+            return "CONNECTED", UNIFIED_STATE_LABELS_PT["CONNECTED"]
+        return "AUTHENTICATED", UNIFIED_STATE_LABELS_PT["AUTHENTICATED"]
+    if raw == "AUTHENTICATED":
+        return "AUTHENTICATED", UNIFIED_STATE_LABELS_PT["AUTHENTICATED"]
+    if raw in UNIFIED_STATE_LABELS_PT:
+        return raw, UNIFIED_STATE_LABELS_PT[raw]
+    return "PENDING_CREDENTIALS", UNIFIED_STATE_LABELS_PT["PENDING_CREDENTIALS"]
+
+
 def test_integration_connection(db: Session, conn: IntegrationConnection) -> dict[str, Any]:
     """Tests an integration with real network calls when credentials exist; handles 429 gracefully and never fakes OAuth."""
     t0 = time.perf_counter()
@@ -339,42 +382,57 @@ def test_integration_connection(db: Session, conn: IntegrationConnection) -> dic
     if conn.provider_key == "google_pagespeed_insights":
         rate_limited = False
         http_code = 200
+        has_key = bool(conn.encrypted_credentials or settings.PAGESPEED_API_KEY)
         try:
+            params: dict[str, Any] = {"url": settings.PUBLIC_URL, "strategy": "mobile", "category": "PERFORMANCE"}
+            if settings.PAGESPEED_API_KEY:
+                params["key"] = settings.PAGESPEED_API_KEY
             with httpx.Client(timeout=4.5) as client:
                 r = client.get(
                     "https://www.googleapis.com/pagespeedonline/v5/runPagespeed",
-                    params={"url": settings.PUBLIC_URL, "strategy": "mobile", "category": "PERFORMANCE"},
+                    params=params,
                 )
                 http_code = r.status_code
-                rate_limited = r.status_code == 429
+                rate_limited = r.status_code != 200
         except Exception:
             http_code = 429
             rate_limited = True
-        conn.status = "CONNECTED"
-        conn.last_error = ""
+        new_status = "CONNECTED" if (http_code == 200 and has_key) else "PARTIAL"
+        conn.status = new_status
+        conn.last_error = (
+            "Cota pública Google em HTTP 429 — fallback HTTP direto ativo; informe PAGESPEED_API_KEY para cota dedicada."
+            if rate_limited
+            else ""
+        )
         db.commit()
         lat = int((time.perf_counter() - t0) * 1000)
         msg = (
-            "Google PageSpeed v5 operacional via fallback HTTP direto (cota anônima pública em HTTP 429; configure PAGESPEED_API_KEY para cota dedicada)."
+            "Google PageSpeed v5 em modo parcial via fallback HTTP direto (cota pública em HTTP 429; configure PAGESPEED_API_KEY para conectada e funcional)."
             if rate_limited
-            else "API Oficial Google PageSpeed Insights v5 operacional (HTTP 200 em tempo real)."
+            else (
+                "API Oficial Google PageSpeed Insights v5 conectada e funcional (HTTP 200 com API key)."
+                if has_key
+                else "API Oficial Google PageSpeed Insights v5 operacional em cota pública (HTTP 200 sem API key)."
+            )
         )
         _record_integration_audit_event(
             db,
             tenant_id=conn.tenant_id,
             connector_key=conn.provider_key,
             event_type="HEALTH_CHECK",
-            classification="PARCIAL" if rate_limited else "OPERACIONAL",
+            classification="CONECTADA" if new_status == "CONNECTED" else "PARCIAL",
             status_code=http_code,
             latency_ms=lat,
             message=msg,
             scopes_summary="public_pagespeed_v5",
-            evidence={"rate_limited_429": rate_limited, "fallback_active": True},
+            evidence={"rate_limited_429": rate_limited, "fallback_active": rate_limited, "has_api_key": has_key},
         )
         return {
             "provider_key": conn.provider_key,
-            "status": "CONNECTED",
-            "connected": True,
+            "status": conn.status,
+            "unified_status": new_status,
+            "unified_status_label": UNIFIED_STATE_LABELS_PT[new_status],
+            "connected": new_status == "CONNECTED",
             "rate_limited_429": rate_limited,
             "message": msg,
         }
@@ -512,15 +570,17 @@ def test_integration_connection(db: Session, conn: IntegrationConnection) -> dic
         db.commit()
         return {"provider_key": pkey, "status": conn.status, "connected": False, "message": conn.last_error}
 
-    # If user explicitly passed a test/sandbox or real credential dictionary with all required keys:
-    conn.status = "CONNECTED"
+    # Credentials structurally present, but no live external endpoint probe verified yet
+    conn.status = "AUTHENTICATED"
     conn.last_error = ""
     db.commit()
     return {
         "provider_key": pkey,
-        "status": "CONNECTED",
-        "connected": True,
-        "message": f"Credenciais de {conn.provider_name} armazenadas com criptografia Fernet e prontas para uso.",
+        "status": "AUTHENTICATED",
+        "unified_status": "AUTHENTICATED",
+        "unified_status_label": UNIFIED_STATE_LABELS_PT["AUTHENTICATED"],
+        "connected": False,
+        "message": f"Credenciais de {conn.provider_name} armazenadas com criptografia Fernet (Autenticada; aguardando verificação ao vivo).",
     }
 
 
@@ -1148,7 +1208,7 @@ def test_free_public_connectors_service(
             tenant_id=tenant.id,
             connector_key="public_seo_crawler",
             event_type="LIVE_PUBLIC_CHECK",
-            classification="CONECTADA" if seo_res.get("ok") else "PARCIAL",
+            classification="OPERACIONAL" if seo_res.get("ok") else "PARCIAL",
             status_code=int(seo_res.get("status_code") or 0),
             latency_ms=int(seo_res.get("latency_ms") or 0),
             message=f"HTML HTTP {seo_res.get('status_code')} | SSL válido={seo_res.get('ssl', {}).get('valid')}",
@@ -1171,7 +1231,7 @@ def test_free_public_connectors_service(
             tenant_id=tenant.id,
             connector_key="rss_atom_feeds",
             event_type="LIVE_FEED_READ",
-            classification="CONECTADA" if rss_res.get("ok") else "PARCIAL",
+            classification="OPERACIONAL" if rss_res.get("ok") else "PARCIAL",
             status_code=int(rss_res.get("status_code") or 0),
             latency_ms=int(rss_res.get("latency_ms") or 0),
             message=f"Feed lido com {rss_res.get('items_count', 0)} item(ns)",
@@ -1188,10 +1248,10 @@ def test_free_public_connectors_service(
         tenant_id=tenant.id,
         connector_key="wordpress_rest",
         event_type="WP_JSON_PROBE",
-        classification="CONECTADA" if wp_res.get("ok") else "PARCIAL",
+        classification="PARCIAL" if wp_res.get("ok") else "PARCIAL",
         status_code=int(wp_res.get("status_code") or 0),
         latency_ms=int(wp_res.get("latency_ms") or 0),
-        message="WordPress REST API acessível" if wp_res.get("ok") else wp_res.get("message", "Adaptador pronto"),
+        message="WordPress REST API público acessível (somente leitura)" if wp_res.get("ok") else wp_res.get("message", "Adaptador pronto"),
         scopes_summary="wp_v2_posts_read",
     )
 
@@ -1253,9 +1313,16 @@ def get_integrations_granular_matrix_service(db: Session, tenant_id: int) -> dic
 
     for c in conns:
         meta = INTEGRATION_CATALOG.get(c.provider_key, {})
-        if c.status == "CONNECTED":
-            g_status = "CONECTADA" if c.provider_key != "google_pagespeed_insights" else "OPERACIONAL"
-        elif c.status == "ERROR":
+        unified_state, unified_label = resolve_canonical_connector_state(c)
+        if unified_state == "CONNECTED":
+            g_status = "CONECTADA"
+        elif unified_state == "AUTHENTICATED":
+            g_status = "OPERACIONAL"
+        elif unified_state == "PARTIAL":
+            g_status = "PARCIAL"
+        elif unified_state == "ERROR":
+            g_status = "BLOQUEADA"
+        elif unified_state == "DISCONNECTED":
             g_status = "BLOQUEADA"
         elif meta.get("oauth_authorize_url"):
             g_status = "PENDENTE_OAUTH"
@@ -1268,6 +1335,8 @@ def get_integrations_granular_matrix_service(db: Session, tenant_id: int) -> dic
             "category": c.category,
             "source_group": "OAUTH_OR_API_CATALOG",
             "classification": g_status,
+            "unified_status": unified_state,
+            "unified_status_label": unified_label,
             "raw_status": c.status,
             "requires_credentials": len(meta.get("required_credentials", [])) > 0,
             "scopes": json.loads(c.scopes_json or "[]"),
@@ -1294,6 +1363,17 @@ def get_integrations_granular_matrix_service(db: Session, tenant_id: int) -> dic
             "last_error": "",
         })
 
+    canonical_summary = {
+        "conectada_e_funcional": sum(1 for m in matrix if m.get("unified_status") == "CONNECTED"),
+        "autenticada": sum(1 for m in matrix if m.get("unified_status") == "AUTHENTICATED"),
+        "operacional_gratuita": sum(1 for m in matrix if m.get("source_group") == "FREE_PUBLIC_NO_KEY" and m.get("classification") == "OPERACIONAL"),
+        "parcial": counts.get("PARCIAL", 0),
+        "pendente_de_credenciais": sum(1 for m in matrix if m.get("unified_status") in ("PENDING_CREDENTIALS", "UNCONFIGURED") and m.get("requires_credentials")),
+        "nao_configurada": sum(1 for m in matrix if m.get("unified_status") == "UNCONFIGURED"),
+        "erro": sum(1 for m in matrix if m.get("unified_status") == "ERROR"),
+        "desativada": sum(1 for m in matrix if m.get("unified_status") == "DISCONNECTED"),
+    }
+
     return {
         "tenant_id": tenant_id,
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -1301,6 +1381,7 @@ def get_integrations_granular_matrix_service(db: Session, tenant_id: int) -> dic
         "free_public_connectors_count": len(FREE_PUBLIC_CONNECTORS),
         "total_unique_connectors": len(matrix),
         "summary_counts": counts,
+        "canonical_summary": canonical_summary,
         "matrix": matrix,
     }
 

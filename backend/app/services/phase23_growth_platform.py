@@ -167,7 +167,11 @@ def compute_growth_score_and_health(db: Session, tenant: Tenant, snap: dict[str,
     ai_execs = s["ai_execs"]
     ceo_tasks = s["ceo_tasks"]
 
-    connected_intgs = [i for i in integrations if i.status == "CONNECTED"]
+    connected_intgs = [
+        i
+        for i in integrations
+        if i.status == "CONNECTED" and i.provider_key != "google_pagespeed_insights"
+    ]
     won_deals = [d for d in real_deals if getattr(d, "stage", "") == "CLOSED_WON" or getattr(d, "status", "") == "WON"]
     active_deals = [d for d in real_deals if getattr(d, "stage", "") not in ("CLOSED_LOST",) and getattr(d, "status", "") != "LOST"]
     qualified_leads = [l for l in real_leads if (l.lead_score or 0) >= 60 or l.qualification_status in ("MQL", "SQL", "QUALIFIED")]
@@ -181,8 +185,8 @@ def compute_growth_score_and_health(db: Session, tenant: Tenant, snap: dict[str,
 
     has_domain = bool((tenant.domain or "").strip())
     latest_seo = seo_audits[0] if seo_audits else None
-    real_rev = float(kpis.get("total_revenue", 0.0) or 0.0)
-    real_spend = float(kpis.get("total_expenses", 0.0) or 0.0)
+    real_rev = float(kpis.get("real_revenue", 0.0) or 0.0)
+    real_spend = float(kpis.get("real_total_costs", 0.0) or 0.0)
     ai_confirmed_cost = round(sum(float(e.confirmed_cost_brl or 0.0) for e in ai_execs), 2)
 
     # 12 Dimensões de Saúde
@@ -239,7 +243,7 @@ def compute_growth_score_and_health(db: Session, tenant: Tenant, snap: dict[str,
             f"R$ {real_rev:,.2f}" if real_rev > 0 else "R$ 0,00 lançado",
             "SAUDAVEL" if real_rev > 0 else "NAO_DISPONIVEL",
             "REAL" if real_rev > 0 else "NAO_DISPONIVEL",
-            f"Apenas lançamentos reais auditáveis (margem líquida: {kpis.get('profit_margin_pct', 0)}%)." if real_rev > 0 else "Nenhuma receita real lançada; o sistema não inventa faturamento.",
+            f"Apenas lançamentos reais auditáveis (margem líquida: {kpis.get('margin_pct', 0)}%)." if real_rev > 0 else "Nenhuma receita real lançada; o sistema não inventa faturamento.",
         ),
         _health_item(
             "retencao",
@@ -1135,15 +1139,24 @@ ONBOARDING_STAGES_META = [
 
 
 def get_progressive_onboarding_service(db: Session, tenant_id: int) -> dict[str, Any]:
+    from app.services.phase25_product_engine import get_activation_and_retention_service
+
     tenant = db.query(Tenant).filter(Tenant.id == tenant_id).first()
     if not tenant:
         raise ValueError("Tenant não encontrado.")
     state = json.loads(getattr(tenant, "onboarding_state_json", "{}") or "{}")
     goals = json.loads(getattr(tenant, "growth_goals_json", "[]") or "[]")
     integrations = db.query(IntegrationConnection).filter(IntegrationConnection.tenant_id == tenant_id).all()
+    activation = get_activation_and_retention_service(db, tenant_id)
+    saved_step = int(getattr(tenant, "onboarding_step", 1) or 1)
+    effective_step = min(6, max(saved_step, int(activation.get("completed_milestones", 1) or 1)))
     return {
-        "current_step": int(getattr(tenant, "onboarding_step", 1) or 1),
-        "completed": bool(state.get("completed", False)),
+        "current_step": saved_step,
+        "effective_step": effective_step,
+        "activation_pct": activation.get("activation_pct", round((effective_step / 6) * 100)),
+        "completed_milestones": activation.get("completed_milestones", effective_step),
+        "total_milestones": activation.get("total_milestones", 6),
+        "completed": bool(state.get("completed", False)) or saved_step >= 6,
         "stages": ONBOARDING_STAGES_META,
         "data": {
             "name": tenant.name,
@@ -1163,7 +1176,10 @@ def get_progressive_onboarding_service(db: Session, tenant_id: int) -> dict[str,
             "growth_goals": goals,
             "generated_plan": state.get("generated_plan"),
             "starter_actions_done": state.get("starter_actions_done", []),
-            "connected_integrations_count": len([i for i in integrations if i.status == "CONNECTED"]),
+            "connected_integrations_count": len([
+                i for i in integrations
+                if i.status == "CONNECTED" and i.provider_key != "google_pagespeed_insights"
+            ]),
         },
     }
 

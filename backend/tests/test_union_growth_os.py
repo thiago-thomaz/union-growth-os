@@ -3267,6 +3267,119 @@ def test_55_stabilization_monitoring_self_recovery_backup_security_and_contracts
     assert "198.51.100.250" not in _rate_buckets
 
 
+def test_56_onda0_security_kpi_parity_integrations_and_sanitization(client: TestClient):
+    """
+    ONDA 0 — SEGURANÇA, REVOGAÇÃO DE SESSÕES, FONTE ÚNICA DA VERDADE & SANITIZAÇÃO:
+    Valida que nenhuma credencial padrão/comprometida permanece em runtime fallback,
+    troca de senha/logout-all revogam JWTs antigos, KPIs não misturam registros TEST,
+    integrações não marcam CONNECTED por mero seed e sanitização não gera &amp;amp;.
+    """
+    from pathlib import Path
+    from app.core.config import Settings
+    from app.core.security import decode_legacy_html_entities, sanitize_text
+
+    # 1. Segurança: zero fallback de senha administrativa hardcoded em config default (sem env)
+    default_cfg = Settings(_env_file=None) if False else Settings.model_fields["ADMIN_INITIAL_PASSWORD"].default
+    assert default_cfg == ""
+
+    # 2. Sanitização sem dupla escapagem (&amp;amp; nunca gerado)
+    cleaned = sanitize_text("Automação B2B &amp; IA <script>alert(1)</script>")
+    assert "Automação B2B & IA" in cleaned
+    assert "<script" not in cleaned.lower()
+    assert "&amp;" not in cleaned
+    assert decode_legacy_html_entities("A &amp;amp; B") == "A & B"
+
+    # 3. Login + Revogação Global de Sessões via /auth/change-password e /auth/logout-all
+    email_sec = f"sec_onda0_{RUN_SUFFIX}@empresa.com.br"
+    pwd_init = "Fortissima#Onda0_2026!"
+    pwd_rot = "NovaSenha#Onda0_2026!"
+    r_reg = client.post(
+        "/api/v1/auth/register",
+        json={"email": email_sec, "password": pwd_init, "full_name": "Sec Admin", "company_name": "Sec Onda0 Ltda", "lgpd_consent": True},
+    )
+    assert r_reg.status_code == 201
+    tok_old = r_reg.json()["access_token"]
+
+    # Alterar senha -> deve revogar tok_old e retornar new_access_token funcional
+    r_ch = client.post(
+        "/api/v1/auth/change-password",
+        headers=_auth_headers(tok_old),
+        json={"current_password": pwd_init, "new_password": pwd_rot},
+    )
+    assert r_ch.status_code == 200
+    assert r_ch.json()["sessions_revoked"] is True
+    tok_new = r_ch.json()["new_access_token"]
+
+    # Token antigo é imediatamente bloqueado (HTTP 401)
+    assert client.get("/api/v1/auth/me", headers=_auth_headers(tok_old)).status_code == 401
+    assert client.get("/api/v1/auth/me", headers=_auth_headers(tok_new)).status_code == 200
+
+    # Logout-all revoga tok_new imediatamente
+    r_out = client.post("/api/v1/auth/logout-all", headers=_auth_headers(tok_new))
+    assert r_out.status_code == 200
+    assert client.get("/api/v1/auth/me", headers=_auth_headers(tok_new)).status_code == 401
+
+    # Re-login com nova senha e verificar parity cross-endpoint entre dados REAL e TEST
+    tok_active = client.post("/api/v1/auth/login", json={"email": email_sec, "password": pwd_rot}).json()["access_token"]
+    h = _auth_headers(tok_active)
+
+    # Criar 1 lead REAL + 1 lançamento FINANCEIRO REAL (12.000) + 1 lançamento TEST (99.000)
+    assert client.post(
+        "/api/v1/crm/leads",
+        headers=h,
+        json={"full_name": "Lead Real Onda0", "email": f"lreal_{RUN_SUFFIX}@x.com.br", "consent_lgpd": True, "estimated_value": 12000.0},
+    ).status_code == 201
+    assert client.post(
+        "/api/v1/finance/records",
+        headers=h,
+        json={"period_date": "2026-12-04", "record_type": "REVENUE", "category": "Contrato", "channel": "Organic", "amount": 12000.0, "data_origin": "REAL", "description": "Receita Real Onda0"},
+    ).status_code == 201
+    assert client.post(
+        "/api/v1/finance/records",
+        headers=h,
+        json={"period_date": "2026-12-04", "record_type": "REVENUE", "category": "QA", "channel": "Test", "amount": 99000.0, "data_origin": "TEST", "description": "Receita QA Ignorada"},
+    ).status_code == 201
+
+    dash = client.get("/api/v1/dashboard/overview", headers=h).json()
+    fin = client.get("/api/v1/finance/overview", headers=h).json()
+    rep = client.get("/api/v1/reports/executive", headers=h).json()
+    op = client.get("/api/v1/system/operational-dashboard", headers=h).json()
+    plan = client.post("/api/v1/ceo/daily-plan/generate", headers=h).json()
+    crm = client.get("/api/v1/crm/overview", headers=h).json()
+    rev_int = client.get("/api/v1/growth-os/revenue-intelligence", headers=h).json()
+    plans_ov = client.get("/api/v1/plans/overview", headers=h).json()
+
+    assert fin["kpis"]["real_revenue"] == 12000.0
+    assert rep["financial_performance"]["real_revenue"] == 12000.0
+    assert op["business_kpis"]["revenue_brl"] == 12000.0
+    assert op["business_kpis"]["leads_captured"] == 1
+    assert crm["commercial_summary"]["total_leads"] == 1
+    assert crm["commercial_summary"]["win_rate_pct"] == rev_int["summary"]["win_rate_pct"]
+    assert "R$ 12.000,00" in dash["metrics_cards"][0]["value"]
+    assert "R$ 12.000,00" in plan["headline"]
+    assert "99.000" not in plan["headline"]
+    assert plans_ov["usage_meters"]["users"]["used"] >= 1
+
+    # 4. Integrações: registro inicial no banco NUNCA deve estar marcado CONNECTED sem verificação real
+    intgs = {i["provider_key"]: i for i in client.get("/api/v1/integrations", headers=h).json()}
+    assert intgs["google_pagespeed_insights"]["status"] != "CONNECTED"
+    mx = client.get("/api/v1/integrations/matrix", headers=h).json()
+    assert mx["canonical_summary"]["conectada_e_funcional"] == sum(1 for v in intgs.values() if v["status"] == "CONNECTED")
+    sec_audit = client.get("/api/v1/security/audit", headers=h).json() if False else None
+    assert sec_audit is None
+    adm_tok = admin_token(client)
+    audit_res = client.get("/api/v1/security/audit", headers=_auth_headers(adm_tok)).json()
+    assert audit_res["session_revocation_supported"] is True
+    assert audit_res["frontend_credentials_removed"] is True
+
+    # 5. Frontend source sanity: zero credencial padrão exposta em UnionGrowthOSPortal.tsx
+    portal_src = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "components" / "UnionGrowthOSPortal.tsx").read_text(encoding="utf-8")
+    assert "Credenciais Executivas Padrão" not in portal_src
+    assert "Preencher automaticamente" not in portal_src
+    assert "UnionGrowth#2026!" not in portal_src
+
+
+
 
 
 

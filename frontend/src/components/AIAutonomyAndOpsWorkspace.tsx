@@ -53,7 +53,7 @@ export function AIAutonomyAndOpsWorkspace({
       <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
         <div className="ug-card rounded-xl p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">AI CEO &amp; Direção Estratégica</h3>
+            <h1 className="text-lg font-semibold text-[var(--ug-text-primary)]">AI CEO &amp; Direção Estratégica</h1>
             <p className="text-xs text-[var(--ug-text-muted)]">Consolida apenas fatos reais e metas declaradas.</p>
           </div>
           <button
@@ -72,30 +72,30 @@ export function AIAutonomyAndOpsWorkspace({
         {ceoData.briefings?.[0] && (
           <div className="ug-card rounded-xl p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="text-base font-semibold text-[var(--ug-text-primary)]">{ceoData.briefings[0].summary_headline}</h4>
+              <h2 className="text-base font-semibold text-[var(--ug-text-primary)]">{ceoData.briefings[0].summary_headline}</h2>
               <OriginBadge origin="REAL" />
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
               <div className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] space-y-1">
-                <div className="font-semibold text-indigo-400">O que aconteceu (Fatos Auditados)</div>
+                <div className="font-semibold text-[var(--ug-accent-fg)]">O que aconteceu (Fatos Auditados)</div>
                 {ceoData.briefings[0].what_happened.map((x: string, i: number) => (
                   <p key={i} className="text-[var(--ug-text-secondary)]">• {x}</p>
                 ))}
               </div>
               <div className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] space-y-1">
-                <div className="font-semibold text-emerald-400">O que está funcionando</div>
+                <div className="font-semibold text-[var(--ug-success-fg)]">O que está funcionando</div>
                 {ceoData.briefings[0].what_is_working.map((x: string, i: number) => (
                   <p key={i} className="text-[var(--ug-text-secondary)]">• {x}</p>
                 ))}
               </div>
               <div className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] space-y-1">
-                <div className="font-semibold text-amber-300">Pontos Críticos</div>
+                <div className="font-semibold text-[var(--ug-warning-fg)]">Pontos Críticos</div>
                 {ceoData.briefings[0].urgent_problems.map((x: string, i: number) => (
-                  <p key={i} className="text-red-400">! {x}</p>
+                  <p key={i} className="text-[var(--ug-danger-fg)]">! {x}</p>
                 ))}
               </div>
               <div className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] space-y-1">
-                <div className="font-semibold text-sky-400">Oportunidades &amp; Recomendações</div>
+                <div className="font-semibold text-[var(--ug-info-fg)]">Oportunidades &amp; Recomendações</div>
                 {ceoData.briefings[0].recommendations.map((x: string, i: number) => (
                   <p key={i} className="text-[var(--ug-text-secondary)]">• {x}</p>
                 ))}
@@ -105,7 +105,7 @@ export function AIAutonomyAndOpsWorkspace({
         )}
 
         <div className="ug-card rounded-xl p-5 space-y-4">
-          <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">Metas Estratégicas</h4>
+          <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Metas Estratégicas</h2>
           <div className="grid grid-cols-1 md:grid-cols-5 gap-3 text-xs">
             <input value={goalTitle} onChange={(e) => setGoalTitle(e.target.value)} placeholder="Título da Meta" aria-label="Título da Meta" className="px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)] md:col-span-2" />
             <select value={goalPeriod} onChange={(e) => setGoalPeriod(e.target.value)} aria-label="Período da Meta" className="px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]">
@@ -163,7 +163,7 @@ export function AIAutonomyAndOpsWorkspace({
       <div className="space-y-5 max-w-7xl mx-auto ug-fade-in">
         <div className="ug-card rounded-xl p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-semibold text-[var(--ug-text-primary)]">Plano Diário de Execução &amp; Delegação</h3>
+            <h1 className="text-lg font-semibold text-[var(--ug-text-primary)]">Plano Diário de Execução &amp; Delegação</h1>
             <p className="text-xs text-[var(--ug-text-muted)]">{ceoDailyPlan?.headline || "Missões executivas diárias distribuídas."}</p>
           </div>
           <button
@@ -187,7 +187,7 @@ export function AIAutonomyAndOpsWorkspace({
           {ceoDailyPlan?.tasks?.map((task: any) => (
             <div key={task.id} className="ug-card rounded-xl p-5 space-y-2.5 text-xs">
               <div className="flex items-center justify-between">
-                <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 font-semibold text-[11px]">{task.target_agent}</span>
+                <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] font-semibold text-xs">{task.target_agent}</span>
                 <StatusPill status={task.status === "COMPLETED" ? "EXECUTED" : "PENDING"} label={task.priority} />
               </div>
               <div className="font-semibold text-[var(--ug-text-primary)] text-sm">{task.title}</div>
@@ -205,7 +205,7 @@ export function AIAutonomyAndOpsWorkspace({
                       await onReload();
                       showNotice(`Missão ${task.id} concluída!`);
                     }}
-                    className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-medium"
+                    className="px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium"
                   >
                     Concluir Missão
                   </button>
@@ -230,9 +230,9 @@ export function AIAutonomyAndOpsWorkspace({
       <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
         <div className="ug-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div>
-            <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+            <h1 className="text-lg font-semibold text-[var(--ug-text-primary)]">
               Monitoramento Contínuo, Saúde &amp; Autorrecuperação Segura
-            </h3>
+            </h1>
             <p className="text-[11px] text-[var(--ug-text-muted)]">
               {monitoringData?.separation_disclaimer ||
                 "Disponibilidade (health/latência/DB/APScheduler) separada do Scorecard de Maturidade e da IA."}
@@ -296,7 +296,7 @@ export function AIAutonomyAndOpsWorkspace({
             {
               key: "deploy",
               label: "Deploy & Backup SHA-256",
-              value: `v${monitoringData?.version || opDashboard?.coolify_status?.version || "2.5.1"}`,
+              value: `v${monitoringData?.version || opDashboard?.coolify_status?.version || "2.5.2"}`,
               subtext: `Commit ${String(monitoringData?.git_commit || opDashboard?.coolify_status?.git_commit || "local").slice(0, 8)} • ${monBkp.local_files_count ?? 0} bkp`,
               origin: "REAL",
               source: "Release + Backup",
@@ -308,14 +308,14 @@ export function AIAutonomyAndOpsWorkspace({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
             <div className="ug-card rounded-xl overflow-hidden">
               <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex items-center justify-between">
-                <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+                <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
                   Incidentes &amp; Autorrecuperação ({incidents.length})
-                </h4>
-                <span className="text-[11px] text-[var(--ug-text-muted)]">
+                </h2>
+                <span className="text-xs text-[var(--ug-text-muted)]">
                   Abertos: {monitoringData?.open_incidents_count ?? 0}
                 </span>
               </div>
-              <div className="divide-y divide-white/[0.05] max-h-72 overflow-y-auto">
+              <div className="divide-y divide-[var(--ug-border-subtle)] max-h-72 overflow-y-auto">
                 {incidents.length === 0 ? (
                   <div className="px-5 py-4 text-[var(--ug-text-muted)]">Nenhum incidente registrado até o momento.</div>
                 ) : (
@@ -325,11 +325,11 @@ export function AIAutonomyAndOpsWorkspace({
                         <span className="font-semibold text-[var(--ug-text-primary)]">{inc.title}</span>
                         <StatusPill status={inc.status === "RESOLVED" ? "EXECUTED" : "FAILED"} label={`${inc.severity} • ${inc.status}`} />
                       </div>
-                      <div className="text-[11px] text-[var(--ug-text-muted)]">
+                      <div className="text-xs text-[var(--ug-text-muted)]">
                         Serviço: {inc.service_name} • Ocorrências: {inc.occurrences} • Recuperações: {inc.recovery_attempts}/{inc.max_recovery_attempts}
                       </div>
                       {inc.resolution_note && (
-                        <div className="text-[11px] text-emerald-400">{inc.resolution_note}</div>
+                        <div className="text-xs text-[var(--ug-success-fg)]">{inc.resolution_note}</div>
                       )}
                     </div>
                   ))
@@ -339,17 +339,17 @@ export function AIAutonomyAndOpsWorkspace({
 
             <div className="ug-card rounded-xl overflow-hidden">
               <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex items-center justify-between">
-                <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+                <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
                   Histórico Recente de Verificações ({checks.length})
-                </h4>
-                <span className="text-[11px] text-[var(--ug-text-muted)]">Retenção 14d</span>
+                </h2>
+                <span className="text-xs text-[var(--ug-text-muted)]">Retenção 14d</span>
               </div>
-              <div className="divide-y divide-white/[0.05] max-h-72 overflow-y-auto">
+              <div className="divide-y divide-[var(--ug-border-subtle)] max-h-72 overflow-y-auto">
                 {checks.map((chk: any) => (
                   <div key={chk.id} className="px-5 py-2.5 flex items-center justify-between gap-2">
                     <div>
                       <span className="font-semibold text-[var(--ug-text-primary)]">{chk.service_name}</span>
-                      <span className="text-[11px] text-[var(--ug-text-muted)] ml-2">
+                      <span className="text-xs text-[var(--ug-text-muted)] ml-2">
                         {chk.source} • {chk.latency_ms}ms
                       </span>
                     </div>
@@ -363,7 +363,7 @@ export function AIAutonomyAndOpsWorkspace({
 
         <div className="ug-card rounded-xl overflow-hidden">
           <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">Rotinas Contínuas</h3>
+            <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Rotinas Contínuas</h2>
             <button
               type="button"
               onClick={async () => {
@@ -423,7 +423,7 @@ export function AIAutonomyAndOpsWorkspace({
       <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
         <div className="ug-card rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h3 className="text-base font-semibold text-[var(--ug-text-primary)]">Piloto Operacional Autônomo de 7 Dias</h3>
+            <h1 className="text-lg font-semibold text-[var(--ug-text-primary)]">Piloto Operacional Autônomo de 7 Dias</h1>
             <p className="text-xs text-[var(--ug-text-muted)]">Simulação e validação das rotinas diárias com custo R$ 0,00.</p>
           </div>
           <button
@@ -438,7 +438,7 @@ export function AIAutonomyAndOpsWorkspace({
                 setLoading(false);
               }
             }}
-            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs"
+            className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold text-xs"
           >
             Executar Piloto de 7 Dias
           </button>
@@ -473,14 +473,14 @@ export function AIAutonomyAndOpsWorkspace({
     return (
       <div className="space-y-4 max-w-6xl mx-auto ug-fade-in">
         <div className="ug-card rounded-xl p-4">
-          <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+          <h1 className="text-lg font-semibold text-[var(--ug-text-primary)]">
             Central de Aprovações Humanas &amp; Governança
-          </h3>
+          </h1>
           <p className="text-xs text-[var(--ug-text-muted)]">
             Publicações externas, orçamento pago e mudanças críticas aguardam confirmação humana por padrão.
           </p>
         </div>
-        <div className="ug-card rounded-xl divide-y divide-white/[0.05]">
+        <div className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)]">
           {approvalsData.map((req: any) => (
             <div key={req.id} className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div>
@@ -582,9 +582,9 @@ export function AIAutonomyAndOpsWorkspace({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--ug-border)]">
         <div>
-          <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+          <h1 className="text-lg font-semibold text-[var(--ug-text-primary)]">
             {uiMode === "SIMPLE" ? "Rotinas Automáticas Ativas (100% Nativo • Zero n8n)" : "Central de Automações 100% Nativa em Python (Zero Dependência de n8n)"}
-          </h3>
+          </h1>
           <p className="text-xs text-[var(--ug-text-muted)]">
             {uiMode === "SIMPLE"
               ? `O sistema monitora ${automationsData.rules?.length || 0} rotinas automáticas com segurança na nuvem.`
@@ -592,7 +592,7 @@ export function AIAutonomyAndOpsWorkspace({
           </p>
         </div>
         {uiMode === "SIMPLE" && (
-          <button type="button" onClick={() => setUiMode("ADVANCED")} className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.04] text-[11px] text-[var(--ug-text-secondary)] font-medium">
+          <button type="button" onClick={() => setUiMode("ADVANCED")} className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-xs text-[var(--ug-text-secondary)] font-medium">
             Ver logs e ajustes técnicos (Avançado)
           </button>
         )}
@@ -603,7 +603,7 @@ export function AIAutonomyAndOpsWorkspace({
           <div className="font-semibold text-[var(--ug-text-primary)]">
             Ciclo Autônomo Completo de Marketing (10 Etapas Reais • R$ 0,00)
           </div>
-          <div className="text-[11px] text-[var(--ug-text-muted)]">
+          <div className="text-xs text-[var(--ug-text-muted)]">
             Orquestra SEO real, Pesquisa, Estratégia CMO, Copy A/B, Arte PNG, Calendário, Portão OAuth (Modo Assistido) e Requalificação CRM em 1 clique.
           </div>
         </div>
@@ -623,28 +623,28 @@ export function AIAutonomyAndOpsWorkspace({
               showNotice(err?.message || "Erro ao executar ciclo autônomo de marketing.");
             }
           }}
-          className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shrink-0"
+          className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold shrink-0"
         >
           Executar Ciclo Autônomo (10 Etapas)
         </button>
       </div>
 
-      <div className="ug-card rounded-2xl divide-y divide-white/[0.05]">
+      <div className="ug-card rounded-2xl divide-y divide-[var(--ug-border-subtle)]">
         {(uiMode === "SIMPLE" ? automationsData.rules.slice(0, 6) : automationsData.rules).map((r: any) => (
           <div key={r.id} className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
             <div className="space-y-0.5 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-medium text-[var(--ug-text-primary)]">{r.name}</span>
-                <span className="px-2 py-0.5 rounded bg-indigo-500/12 text-indigo-300 text-[10px]">
+                <span className="px-2 py-0.5 rounded bg-indigo-500/12 text-[var(--ug-accent-fg)] text-xs">
                   {uiMode === "SIMPLE" ? r.frequency_label : `${r.trigger_type} • ${r.frequency_label}`}
                 </span>
-                <span className={`px-2 py-0.5 rounded text-[10px] font-medium ${r.is_active ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"}`}>
+                <span className={`px-2 py-0.5 rounded text-xs font-medium ${r.is_active ? "bg-emerald-500/15 text-[var(--ug-success-fg)]" : "bg-amber-500/15 text-[var(--ug-warning-fg)]"}`}>
                   {r.is_active ? "Ativa" : "Pausada"}
                 </span>
               </div>
-              <div className="text-[11px] text-[var(--ug-text-muted)] tabular-nums">
+              <div className="text-xs text-[var(--ug-text-muted)] tabular-nums">
                 {uiMode === "ADVANCED" ? `Agente: ${r.action_agent} • ` : ""}Execuções: <strong>{r.run_count}</strong> • Estado:{" "}
-                <strong className={r.is_active ? "text-emerald-400" : "text-amber-300"}>
+                <strong className={r.is_active ? "text-[var(--ug-success-fg)]" : "text-[var(--ug-warning-fg)]"}>
                   {!r.is_active ? "Pausada" : r.last_status === "READY" ? "Pronta" : r.last_status}
                 </strong>
               </div>
@@ -660,7 +660,7 @@ export function AIAutonomyAndOpsWorkspace({
                   await onReload();
                   showNotice(`Automação '${r.name}' ${res.is_active ? "retomada" : "pausada"} (APScheduler sincronizado).`);
                 }}
-                className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.05] text-[var(--ug-text-secondary)] text-[11px] font-medium"
+                className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] text-xs font-medium"
               >
                 {r.is_active ? "Pausar" : "Retomar"}
               </button>

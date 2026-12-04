@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { translateEnumLabel } from "@/lib/plainLanguage";
+import { formatDateBR } from "@/lib/formatters";
 import {
   CheckCircle2,
   Clock,
@@ -75,6 +77,7 @@ export function MyWorkHub({
 }) {
   const [filter, setFilter] = useState<WorkFilter>("ALL");
   const [search, setSearch] = useState("");
+  const [visibleLimit, setVisibleLimit] = useState(25);
   const [selectedItem, setSelectedItem] = useState<UnifiedWorkItem | null>(null);
   const [busyId, setBusyId] = useState<string>("");
 
@@ -271,9 +274,9 @@ export function MyWorkHub({
       {/* Cabeçalho e Busca */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h3 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
+          <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
             Meu Trabalho
-          </h3>
+          </h1>
           <p className="text-xs text-[var(--ug-text-muted)]">
             Aprove decisões, resolva pendências e acompanhe execuções em uma única fila.
           </p>
@@ -283,7 +286,10 @@ export function MyWorkHub({
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setVisibleLimit(25);
+            }}
             placeholder="Filtrar fila de trabalho..."
             aria-label="Filtrar tarefas em Meu Trabalho"
             className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-[var(--ug-surface)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
@@ -295,7 +301,10 @@ export function MyWorkHub({
       <FilterTabBar
         tabs={tabs}
         activeId={filter}
-        onChange={(id) => setFilter(id as WorkFilter)}
+        onChange={(id) => {
+          setFilter(id as WorkFilter);
+          setVisibleLimit(25);
+        }}
         ariaLabel="Filtros de Meu Trabalho"
       />
 
@@ -312,85 +321,102 @@ export function MyWorkHub({
           }}
         />
       ) : (
-        <div className="ug-card rounded-xl divide-y divide-white/[0.05]">
-          {filtered.map((item) => (
-            <div
-              key={item.id}
-              className="px-4 py-3 hover:bg-white/[0.02] transition flex flex-col md:flex-row md:items-center justify-between gap-3"
-            >
-              <button
-                type="button"
-                onClick={() => setSelectedItem(item)}
-                className="flex-1 text-left flex items-start gap-3 min-w-0"
+        <div className="space-y-3">
+          <div className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)]">
+            {filtered.slice(0, visibleLimit).map((item) => (
+              <div
+                key={item.id}
+                className="px-4 py-3 hover:bg-[var(--ug-surface-hover)] transition flex flex-col md:flex-row md:items-center justify-between gap-3"
               >
-                <span
-                  className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
-                    item.priority === "ALTA"
-                      ? "bg-amber-400"
-                      : item.priority === "MÉDIA"
-                      ? "bg-indigo-400"
-                      : "bg-zinc-500"
-                  }`}
-                  aria-hidden="true"
-                />
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-medium text-[var(--ug-text-primary)]">{item.title}</span>
-                    <StatusPill status={item.pillStatus} />
-                  </div>
-                  <p className="text-[11px] text-[var(--ug-text-muted)] line-clamp-1">{item.description}</p>
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--ug-text-muted)] tabular-nums">
-                    <span>{item.origin}</span>
-                    <span>• Prioridade: {item.priority}</span>
-                    <span>• Responsável: {item.ownerLabel}</span>
-                    {uiMode === "ADVANCED" && item.relatedAgent && (
-                      <span className="text-indigo-400">• {item.relatedAgent}</span>
-                    )}
-                    <span>• {item.dateLabel}</span>
-                  </div>
-                </div>
-              </button>
-
-              <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-5 md:pl-0">
-                {item.canApproveInline ? (
-                  <>
-                    <button
-                      type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => handleInlineDecision(item, "APPROVE")}
-                      className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-medium"
-                    >
-                      Aprovar
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => handleInlineDecision(item, "REJECT")}
-                      className="px-2.5 py-1 rounded-md border border-red-500/30 hover:bg-red-500/15 text-red-400 text-[11px] font-medium"
-                    >
-                      Recusar
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onNavigate(item.targetMenu)}
-                    className="px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-medium inline-flex items-center gap-1"
-                  >
-                    <span>{item.primaryActionLabel}</span>
-                    <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={() => setSelectedItem(item)}
-                  className="px-2.5 py-1 rounded-md border border-[var(--ug-border)] hover:bg-white/[0.05] text-[var(--ug-text-secondary)] text-[11px]"
+                  className="flex-1 text-left flex items-start gap-3 min-w-0"
                 >
-                  Detalhes
+                  <span
+                    className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
+                      item.priority === "ALTA"
+                        ? "bg-amber-400"
+                        : item.priority === "MÉDIA"
+                        ? "bg-indigo-400"
+                        : "bg-zinc-500"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-medium text-[var(--ug-text-primary)]">{item.title}</span>
+                      <StatusPill status={item.pillStatus} />
+                    </div>
+                    <p className="text-xs text-[var(--ug-text-muted)] line-clamp-1">{item.description}</p>
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--ug-text-muted)] tabular-nums">
+                      <span>{item.origin}</span>
+                      <span>• Prioridade: {translateEnumLabel(item.priority)}</span>
+                      <span>• Responsável: {item.ownerLabel}</span>
+                      {uiMode === "ADVANCED" && item.relatedAgent && (
+                        <span className="text-[var(--ug-accent-fg)]">• {item.relatedAgent}</span>
+                      )}
+                      <span>• {formatDateBR(item.dateLabel)}</span>
+                    </div>
+                  </div>
                 </button>
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-5 md:pl-0">
+                  {item.canApproveInline ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => handleInlineDecision(item, "APPROVE")}
+                        className="min-h-[34px] px-2.5 py-1 rounded-md bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium"
+                      >
+                        Aprovar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => handleInlineDecision(item, "REJECT")}
+                        className="min-h-[34px] px-2.5 py-1 rounded-md border border-red-500/35 hover:bg-red-500/15 text-[var(--ug-danger-fg)] text-xs font-medium"
+                      >
+                        Recusar
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(item.targetMenu)}
+                      className="min-h-[34px] px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium inline-flex items-center gap-1"
+                    >
+                      <span>{item.primaryActionLabel}</span>
+                      <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedItem(item)}
+                    className="min-h-[34px] px-2.5 py-1 rounded-md border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] text-xs"
+                  >
+                    Detalhes
+                  </button>
+                </div>
               </div>
+            ))}
+          </div>
+
+          {filtered.length > visibleLimit && (
+            <div className="flex items-center justify-between text-xs text-[var(--ug-text-muted)] px-1">
+              <span>
+                Exibindo {Math.min(visibleLimit, filtered.length)} de {filtered.length} itens
+              </span>
+              <button
+                type="button"
+                onClick={() => setVisibleLimit((prev) => prev + 25)}
+                className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium transition"
+              >
+                Mostrar mais ({filtered.length - visibleLimit} restantes)
+              </button>
             </div>
-          ))}
+          )}
         </div>
       )}
 
@@ -405,10 +431,10 @@ export function MyWorkHub({
           <div className="space-y-4 text-xs">
             <div className="flex flex-wrap items-center gap-2">
               <StatusPill status={selectedItem.pillStatus} />
-              <span className="text-[11px] text-[var(--ug-text-secondary)]">
-                Prioridade: <strong>{selectedItem.priority}</strong>
+              <span className="text-xs text-[var(--ug-text-secondary)]">
+                Prioridade: <strong>{translateEnumLabel(selectedItem.priority)}</strong>
               </span>
-              <span className="text-[11px] text-[var(--ug-text-muted)] tabular-nums">• {selectedItem.dateLabel}</span>
+              <span className="text-xs text-[var(--ug-text-muted)] tabular-nums">• {formatDateBR(selectedItem.dateLabel)}</span>
             </div>
 
             <div className="space-y-1">
@@ -419,16 +445,16 @@ export function MyWorkHub({
             {selectedItem.relatedAgent && (
               <div className="pt-2 border-t border-[var(--ug-border-subtle)] flex items-center justify-between">
                 <span className="text-[var(--ug-text-muted)]">Responsável / Origem</span>
-                <span className="font-medium text-indigo-400">{selectedItem.relatedAgent}</span>
+                <span className="font-medium text-[var(--ug-accent-fg)]">{selectedItem.relatedAgent}</span>
               </div>
             )}
 
             {selectedItem.evidence && (uiMode === "ADVANCED" || selectedItem.kind === "APPROVAL") && (
-              <div className="p-3 rounded-lg bg-white/[0.03] border border-[var(--ug-border)] space-y-1">
-                <div className="text-[11px] font-medium text-[var(--ug-text-secondary)]">Registro auditável</div>
-                <pre className="text-[11px] text-[var(--ug-text-muted)] whitespace-pre-wrap break-all font-mono">
+              <div className="p-3 rounded-lg bg-[var(--ug-surface-2)] border border-[var(--ug-border)] space-y-1">
+                <div className="text-xs font-medium text-[var(--ug-text-secondary)]">Registro auditável</div>
+                <p className="text-xs text-[var(--ug-text-muted)] break-all font-mono">
                   {selectedItem.evidence}
-                </pre>
+                </p>
               </div>
             )}
 
@@ -438,14 +464,14 @@ export function MyWorkHub({
                   <button
                     type="button"
                     onClick={() => handleInlineDecision(selectedItem, "APPROVE")}
-                    className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium"
+                    className="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-medium"
                   >
                     Aprovar e Executar
                   </button>
                   <button
                     type="button"
                     onClick={() => handleInlineDecision(selectedItem, "REJECT")}
-                    className="px-3.5 py-1.5 rounded-lg border border-red-500/30 text-red-400 hover:bg-red-500/15 font-medium"
+                    className="px-3.5 py-1.5 rounded-lg border border-red-500/35 text-[var(--ug-danger-fg)] hover:bg-red-500/15 font-medium"
                   >
                     Recusar
                   </button>

@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Activity, CheckCircle2, ExternalLink, Link2Off, ShieldCheck } from "lucide-react";
+import { Activity, CheckCircle2, Download, ExternalLink, KeyRound, Link2Off, Lock, ShieldCheck } from "lucide-react";
 import { MetricStrip, OriginBadge, PlainOrientationBar, StatusPill } from "@/components/DesignSystem";
 import { AnalyticsAttributionPanel } from "@/components/ConversationalAutomationAndAnalytics";
 import { BrandIntelligenceCenter } from "@/components/BrandAndOnboardingHub";
 import { PlansAndUsagePanel } from "@/components/AIEnginesHubWorkspace";
 import { AuditCenterWorkspace } from "@/components/AuditCenterWorkspace";
+import { formatBRL, formatDateBR, formatPercentBR } from "@/lib/formatters";
+import { translateEnumLabel } from "@/lib/plainLanguage";
 
 function FreeConnectorsAndMatrixSection({
   apiFetch,
@@ -40,19 +42,19 @@ function FreeConnectorsAndMatrixSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const summaryCounts = matrixData?.summary_counts || {};
+  const summaryCounts = matrixData?.canonical_summary || matrixData?.summary_counts || {};
 
   return (
     <div className="space-y-4">
       <div className="ug-card rounded-xl p-4 space-y-3 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h4 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[var(--ug-success-fg)]" aria-hidden="true" />
               <span>5 Conectores Públicos Gratuitos Operacionais (Zero API Key)</span>
-            </h4>
-            <p className="text-[11px] text-[var(--ug-text-muted)]">
-              SEO+SSL, Feeds RSS/Atom, WordPress REST Público, Webhooks HMAC-SHA256 e Google PageSpeed v5 (c/ contingência 429).
+            </h2>
+            <p className="text-xs text-[var(--ug-text-muted)]">
+              SEO+SSL, Feeds RSS/Atom, WordPress REST Público, Webhooks HMAC-SHA256 e Google PageSpeed v5 (com contingência 429).
             </p>
           </div>
           <button
@@ -70,7 +72,7 @@ function FreeConnectorsAndMatrixSection({
                 setTestingFree(false);
               }
             }}
-            className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+            className="px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
           >
             {testingFree ? "Testando ao vivo..." : "Testar 5 Conectores Gratuitos Agora"}
           </button>
@@ -81,22 +83,22 @@ function FreeConnectorsAndMatrixSection({
             <div key={c.connector_key} className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-[var(--ug-text-primary)] truncate">{c.name}</span>
-                <StatusPill status={c.classification === "PARCIAL" ? "PENDING" : "EXECUTED"} label={c.classification} />
+                <StatusPill status={c.classification === "PARCIAL" ? "PENDING" : "EXECUTED"} label={translateEnumLabel(c.classification)} />
               </div>
-              <div className="text-[11px] text-[var(--ug-text-muted)]">{c.last_message}</div>
+              <div className="text-xs text-[var(--ug-text-muted)]">{c.last_message}</div>
             </div>
           ))}
         </div>
 
         {matrixData && (
-          <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+          <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
             <span className="text-[var(--ug-text-secondary)] font-medium flex items-center gap-1">
-              <Activity className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
+              <Activity className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
               Matriz Real ({matrixData.total_unique_connectors} conectores únicos):
             </span>
             {Object.entries(summaryCounts).map(([k, v]: [string, any]) => (
-              <span key={k} className="px-2 py-0.5 rounded bg-white/[0.05] text-[var(--ug-text-secondary)] tabular-nums">
-                {k}: <strong>{v}</strong>
+              <span key={k} className="px-2 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)] tabular-nums">
+                {translateEnumLabel(k)}: <strong>{v}</strong>
               </span>
             ))}
           </div>
@@ -105,12 +107,12 @@ function FreeConnectorsAndMatrixSection({
 
       {auditLogs.length > 0 && (
         <div className="ug-card rounded-xl p-4 space-y-2 text-xs">
-          <div className="font-semibold text-[var(--ug-text-primary)]">Últimos Eventos de Saúde de Integrações (IntegrationAuditEvent)</div>
-          <div className="divide-y divide-white/[0.05]">
+          <div className="font-semibold text-[var(--ug-text-primary)]">Últimos Eventos de Saúde de Integrações</div>
+          <div className="divide-y divide-[var(--ug-border-subtle)]">
             {auditLogs.slice(0, 4).map((ev: any) => (
-              <div key={ev.id} className="py-1.5 flex flex-wrap justify-between gap-2 text-[11px]">
+              <div key={ev.id} className="py-1.5 flex flex-wrap justify-between gap-2 text-xs">
                 <span className="text-[var(--ug-text-secondary)]">
-                  <strong>{ev.connector_key}</strong> ({ev.classification}) — {ev.message}
+                  <strong>{ev.connector_key}</strong> ({translateEnumLabel(ev.classification)}) — {ev.message}
                 </span>
                 <span className="text-[var(--ug-text-muted)] tabular-nums">
                   HTTP {ev.status_code} • {ev.latency_ms}ms
@@ -144,12 +146,21 @@ export function FinanceAndReportsWorkspace({
   if (mode === "finance") {
     return (
       <div className="space-y-5 max-w-7xl mx-auto ug-fade-in">
+        <div>
+          <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
+            Financeiro, ROI &amp; Razão Contábil
+          </h1>
+          <p className="text-xs text-[var(--ug-text-muted)]">
+            Separação rigorosa entre lançamentos reais, estimativas, metas e simulações.
+          </p>
+        </div>
+
         <MetricStrip
           items={[
             {
               key: "rev",
               label: "Receita Real / Importada",
-              value: `R$ ${financeData.kpis.real_revenue.toLocaleString("pt-BR")}`,
+              value: formatBRL(financeData.kpis.real_revenue),
               origin: "IMPORTED",
               source: "Razão Financeiro",
               period: "Acumulado",
@@ -157,7 +168,7 @@ export function FinanceAndReportsWorkspace({
             {
               key: "prof",
               label: "Lucro Líquido Real",
-              value: `R$ ${financeData.kpis.real_profit.toLocaleString("pt-BR")}`,
+              value: formatBRL(financeData.kpis.real_profit),
               origin: "REAL",
               source: "PostgreSQL",
               period: "Líquido",
@@ -165,23 +176,23 @@ export function FinanceAndReportsWorkspace({
             {
               key: "roi",
               label: "Margem / ROI / ROAS",
-              value: `${financeData.kpis.margin_pct}% | ${financeData.kpis.roas_multiplier}x`,
-              subtext: `ROI: ${financeData.kpis.roi_pct}%`,
+              value: `${formatPercentBR(financeData.kpis.margin_pct)} | ${financeData.kpis.roas_multiplier}x`,
+              subtext: `ROI: ${formatPercentBR(financeData.kpis.roi_pct)}`,
               origin: "REAL",
             },
             {
               key: "cac",
               label: "CAC / Ticket Médio",
-              value: `R$ ${financeData.kpis.cac_brl} / R$ ${financeData.kpis.average_ticket_brl}`,
+              value: `${formatBRL(financeData.kpis.cac_brl)} / ${formatBRL(financeData.kpis.average_ticket_brl)}`,
               origin: "ESTIMATED",
             },
           ]}
         />
 
         <div className="ug-card rounded-xl p-5 space-y-4">
-          <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+          <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
             Registrar / Importar Lançamento Financeiro (Sem Mistura de Simulações)
-          </h4>
+          </h2>
           <div className="grid grid-cols-1 md:grid-cols-5 gap-3 text-xs">
             <select value={finType} onChange={(e) => setFinType(e.target.value)} aria-label="Tipo financeiro" className="px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]">
               <option value="REVENUE">Receita (REVENUE)</option>
@@ -212,7 +223,7 @@ export function FinanceAndReportsWorkspace({
                 await onReload();
                 showNotice("Lançamento registrado!");
               }}
-              className="py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+              className="py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
             >
               Registrar Lançamento
             </button>
@@ -223,14 +234,14 @@ export function FinanceAndReportsWorkspace({
           <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
             Razão de Lançamentos Financeiros
           </div>
-          <div className="divide-y divide-white/[0.05]">
+          <div className="divide-y divide-[var(--ug-border-subtle)]">
             {financeData.records.map((r: any) => (
               <div key={r.id} className="px-5 py-3 flex items-center justify-between text-xs gap-2">
                 <div className="text-[var(--ug-text-secondary)]">
-                  <strong className="text-[var(--ug-text-primary)]">{r.record_type}</strong> • {r.description} ({r.period_date})
+                  <strong className="text-[var(--ug-text-primary)]">{translateEnumLabel(r.record_type)}</strong> • {r.description} ({formatDateBR(r.period_date)})
                 </div>
                 <div className="flex items-center gap-3 shrink-0 tabular-nums">
-                  <span className="font-semibold text-[var(--ug-text-primary)]">R$ {r.amount.toLocaleString("pt-BR")}</span>
+                  <span className="font-semibold text-[var(--ug-text-primary)]">{formatBRL(r.amount)}</span>
                   <OriginBadge origin={r.data_origin} />
                 </div>
               </div>
@@ -241,13 +252,30 @@ export function FinanceAndReportsWorkspace({
     );
   }
 
+  const canonicalConnected =
+    reportsData.integrations_summary?.canonical_summary?.CONNECTED ??
+    (reportsData.integrations_summary?.connected || []).filter((k: string) => k !== "google_pagespeed_insights").length;
+  const canonicalPending =
+    reportsData.integrations_summary?.pending_credentials?.length ??
+    reportsData.integrations_summary?.canonical_summary?.UNCONFIGURED ??
+    0;
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
+      <div>
+        <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
+          Relatórios Executivos &amp; Atribuição
+        </h1>
+        <p className="text-xs text-[var(--ug-text-muted)]">
+          Auditoria financeira consolidada, origem real de receita e exportação técnica segura.
+        </p>
+      </div>
+
       <AnalyticsAttributionPanel attribution={analyticsAttrData} />
       <div className="ug-card rounded-2xl overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--ug-border-subtle)] flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">Relatório Executivo Consolidado</h3>
+            <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Relatório Executivo Consolidado</h2>
             <p className="text-xs text-[var(--ug-text-muted)] mt-0.5">
               Empresa: {reportsData.tenant?.brand_name || reportsData.tenant?.name || "—"} • Plano: {reportsData.tenant?.plan_tier || "—"}
             </p>
@@ -273,7 +301,7 @@ export function FinanceAndReportsWorkspace({
                     : `Teste de restauração: ${res.status || "verificar logs"}`
                 );
               }}
-              className="px-3.5 py-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-medium"
+              className="px-3.5 py-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-[var(--ug-success-fg)] text-xs font-medium"
             >
               Testar Restauração Isolada (SHA-256)
             </button>
@@ -285,29 +313,29 @@ export function FinanceAndReportsWorkspace({
             {
               key: "rec",
               label: "Receita Real Confirmada",
-              value: `R$ ${Number(reportsData.financial_performance?.real_revenue || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`,
+              value: formatBRL(reportsData.financial_performance?.real_revenue || 0),
               origin: "REAL",
               source: "Finance Engine",
             },
             {
               key: "prof",
               label: "Lucro Real / Margem",
-              value: `R$ ${Number(reportsData.financial_performance?.real_profit || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`,
-              subtext: `${Number(reportsData.financial_performance?.margin_pct || 0)}% margem`,
+              value: formatBRL(reportsData.financial_performance?.real_profit || 0),
+              subtext: `${formatPercentBR(reportsData.financial_performance?.margin_pct || 0)} margem`,
               origin: "REAL",
             },
             {
               key: "ld",
               label: "Leads Reais & Conversão",
               value: `${reportsData.financial_performance?.leads_total ?? 0} leads`,
-              subtext: `${reportsData.financial_performance?.conversion_rate_pct ?? 0}% conv.`,
+              subtext: `${formatPercentBR(reportsData.financial_performance?.conversion_rate_pct ?? 0)} conv.`,
               origin: "REAL",
             },
             {
               key: "int",
               label: "Conexões Externas",
-              value: `${(reportsData.integrations_summary?.connected || []).length} ativas`,
-              subtext: `${(reportsData.integrations_summary?.pending_credentials || []).length} opcionais`,
+              value: `${canonicalConnected} conectada(s)`,
+              subtext: `${canonicalPending} opcional(is)`,
               origin: "REAL",
             },
           ]}
@@ -315,11 +343,71 @@ export function FinanceAndReportsWorkspace({
 
         <details className="border-t border-[var(--ug-border-subtle)]">
           <summary className="px-5 py-3 text-xs font-semibold text-[var(--ug-text-secondary)] cursor-pointer hover:text-[var(--ug-text-primary)]">
-            Ver Detalhes Técnicos Completos (JSON de Auditoria)
+            Ver Detalhes Executivos Consolidados &amp; Exportação JSON
           </summary>
-          <pre className="p-4 border-t border-[var(--ug-border-subtle)] text-xs text-[var(--ug-text-secondary)] overflow-x-auto bg-[var(--ug-bg)]">
-            {JSON.stringify(reportsData, null, 2)}
-          </pre>
+          <div className="p-5 border-t border-[var(--ug-border-subtle)] bg-[var(--ug-surface-2)] space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[var(--ug-text-secondary)] font-medium">
+                Resumo estruturado auditável ({reportsData.tenant?.brand_name || "Workspace"})
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const blob = new Blob([JSON.stringify(reportsData, null, 2)], { type: "application/json" });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `union-growth-relatorio-executivo.json`;
+                  a.click();
+                  setTimeout(() => URL.revokeObjectURL(url), 10000);
+                  showNotice("Relatório JSON exportado com sucesso!");
+                }}
+                className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] inline-flex items-center gap-1.5 font-medium"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Baixar JSON Completo</span>
+              </button>
+            </div>
+            <div className="overflow-x-auto rounded-xl border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)]">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[var(--ug-border-subtle)] text-[var(--ug-text-muted)]">
+                    <th className="px-4 py-2 font-medium">Dimensão</th>
+                    <th className="px-4 py-2 font-medium">Indicador</th>
+                    <th className="px-4 py-2 font-medium">Valor / Estado</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
+                  <tr>
+                    <td className="px-4 py-2">Financeiro Real</td>
+                    <td className="px-4 py-2">Receita / Custos Reais</td>
+                    <td className="px-4 py-2 tabular-nums">
+                      {formatBRL(reportsData.financial_performance?.real_revenue || 0)} / {formatBRL(reportsData.financial_performance?.real_total_costs || 0)}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="px-4 py-2">Comercial</td>
+                    <td className="px-4 py-2">Leads Reais / Deals Abertos / Win Rate</td>
+                    <td className="px-4 py-2 tabular-nums">
+                      {reportsData.financial_performance?.leads_total ?? 0} leads • {reportsData.financial_performance?.open_deals_count ?? 0} abertos • {formatPercentBR(reportsData.financial_performance?.conversion_rate_pct ?? 0)}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="px-4 py-2">Integrações</td>
+                    <td className="px-4 py-2">Conectadas Autenticadas vs Pendentes</td>
+                    <td className="px-4 py-2 tabular-nums">
+                      {canonicalConnected} conectada(s) • {canonicalPending} pendente(s)
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="px-4 py-2">Escopo de Dados</td>
+                    <td className="px-4 py-2">Origem Auditável</td>
+                    <td className="px-4 py-2">REAL_ONLY (TEST / SIMULATION / DEMO excluídos)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </details>
       </div>
     </div>
@@ -353,15 +441,33 @@ export function IntegrationsAndSettingsWorkspace({
   onReload,
   showNotice,
 }: any) {
+  const [curPwd, setCurPwd] = useState("");
+  const [newPwd, setNewPwd] = useState("");
+  const [confPwd, setConfPwd] = useState("");
+  const [secBusy, setSecBusy] = useState(false);
+
   if (mode === "integrations") {
+    const getCanonical = (intg: any) =>
+      intg.unified_status || (intg.status === "CONNECTED" && intg.provider_key !== "google_pagespeed_insights" ? "CONNECTED" : "UNCONFIGURED");
+    const connectedItems = (integrationsData || []).filter((i: any) => getCanonical(i) === "CONNECTED");
     const filtered = (integrationsData || []).filter((intg: any) => {
-      if (intgStatusFilter === "CONNECTED") return intg.status === "CONNECTED";
-      if (intgStatusFilter === "PENDING") return intg.status !== "CONNECTED";
+      const c = getCanonical(intg);
+      if (intgStatusFilter === "CONNECTED") return c === "CONNECTED";
+      if (intgStatusFilter === "PENDING") return c !== "CONNECTED";
       return true;
     });
 
     return (
       <div className="space-y-5 max-w-6xl mx-auto ug-fade-in">
+        <div>
+          <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
+            Integrações Oficiais &amp; Conectores Públicos
+          </h1>
+          <p className="text-xs text-[var(--ug-text-muted)]">
+            Tokens criptografados em Fernet AES-128 e 5 conectores públicos operacionais sem chave.
+          </p>
+        </div>
+
         <PlainOrientationBar
           whatIsIt="Central de Conexões Oficiais & 5 Conectores Públicos Gratuitos (Sem Credenciais)"
           whyUseIt="Habilita SEO+SSL, RSS/Atom, WordPress público, Webhooks HMAC e PageSpeed imediatamente, além de OAuth 2.0 quando autorizado"
@@ -372,18 +478,18 @@ export function IntegrationsAndSettingsWorkspace({
 
         <div className="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-[var(--ug-border)]">
           <div>
-            <h3 className="text-base font-semibold text-[var(--ug-text-primary)]">
+            <h2 className="text-base font-semibold text-[var(--ug-text-primary)]">
               Conectar Ferramentas Externas (Status Real)
-            </h3>
+            </h2>
             <p className="text-xs text-[var(--ug-text-muted)]">
-              Tokens criptografados em Fernet AES-128. Nenhuma conexão externa é simulada.
+              Nenhuma conexão externa é simulada; provedores sem chave exibem estado real de configuração.
             </p>
           </div>
           <div className="flex items-center gap-1.5" role="group" aria-label="Filtrar status de integrações">
             {[
               { id: "ALL", label: `Todas (${integrationsData.length})` },
-              { id: "CONNECTED", label: `Conectadas (${integrationsData.filter((i: any) => i.status === "CONNECTED").length})` },
-              { id: "PENDING", label: `Pendentes (${integrationsData.filter((i: any) => i.status !== "CONNECTED").length})` },
+              { id: "CONNECTED", label: `Conectadas (${connectedItems.length})` },
+              { id: "PENDING", label: `Pendentes (${integrationsData.length - connectedItems.length})` },
             ].map((f) => (
               <button
                 key={f.id}
@@ -392,7 +498,7 @@ export function IntegrationsAndSettingsWorkspace({
                 className={`px-3 py-1 rounded-lg text-xs font-medium border transition ${
                   intgStatusFilter === f.id
                     ? "bg-indigo-600 text-white border-indigo-500"
-                    : "border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-white/[0.04]"
+                    : "border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
                 }`}
               >
                 {f.label}
@@ -405,16 +511,17 @@ export function IntegrationsAndSettingsWorkspace({
           {filtered.map((intg: any) => {
             const reqFields: string[] = intg.setup_guide?.required_credentials || ["api_key"];
             const provMap = credFieldInputs[intg.provider_key] || {};
-            const isConn = intg.status === "CONNECTED";
+            const canonical = getCanonical(intg);
+            const isConn = canonical === "CONNECTED";
+            const isPartial = canonical === "PARTIAL" || canonical === "AUTHENTICATED" || canonical === "RATE_LIMITED";
+            const pillStatus = isConn ? "EXECUTED" : canonical === "ERROR" ? "FAILED" : isPartial ? "PENDING" : "NEEDS_CREDENTIALS";
+            const pillLabel = intg.unified_status_label || translateEnumLabel(canonical);
             const hasOAuth = Boolean(intg.setup_guide?.oauth_authorize_url);
             return (
               <div key={intg.provider_key} className="ug-card rounded-xl p-4 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-[var(--ug-text-primary)] text-sm">{intg.provider_name}</span>
-                  <StatusPill
-                    status={isConn ? "EXECUTED" : intg.status === "ERROR" ? "FAILED" : "NEEDS_CREDENTIALS"}
-                    label={isConn ? "Conectada" : intg.status === "ERROR" ? "Falha na Conexão" : "Aguardando Conexão"}
-                  />
+                  <StatusPill status={pillStatus} label={pillLabel} />
                 </div>
                 <div className="text-[var(--ug-text-secondary)]">
                   <strong>O que habilita:</strong> {intg.setup_guide.features_unlocked}
@@ -422,13 +529,13 @@ export function IntegrationsAndSettingsWorkspace({
                 <div className="text-[var(--ug-text-muted)]">
                   <strong>Onde obter:</strong> {intg.setup_guide.where_to_obtain}
                 </div>
-                {intg.last_error && <div className="text-amber-400 text-[11px]">{intg.last_error}</div>}
+                {intg.last_error && <div className="text-[var(--ug-warning-fg)] text-xs">{intg.last_error}</div>}
                 <div className="grid grid-cols-1 gap-2 pt-1">
                   {reqFields.map((rk) => {
                     const inputId = `ug-intg-${intg.provider_key}-${rk}`;
                     return (
                       <div key={rk}>
-                        <label htmlFor={inputId} className="block text-[10px] font-medium text-[var(--ug-text-secondary)] mb-0.5">
+                        <label htmlFor={inputId} className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-0.5">
                           {rk.replace(/_/g, " ").toUpperCase()}
                         </label>
                         <input
@@ -481,7 +588,7 @@ export function IntegrationsAndSettingsWorkspace({
                       await onReload();
                       showNotice(`${intg.provider_name}: ${r.message}`);
                     }}
-                    className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.05] text-[var(--ug-text-primary)] font-medium"
+                    className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
                   >
                     Testar Conexão
                   </button>
@@ -496,7 +603,7 @@ export function IntegrationsAndSettingsWorkspace({
                           showNotice(res.message || "Cadastre client_id e client_secret primeiro.");
                         }
                       }}
-                      className="px-3 py-1.5 rounded-lg border border-indigo-500/30 text-indigo-400 hover:bg-indigo-500/10 font-medium inline-flex items-center gap-1"
+                      className="px-3 py-1.5 rounded-lg border border-indigo-500/35 text-[var(--ug-accent-fg)] hover:bg-indigo-500/10 font-medium inline-flex items-center gap-1"
                     >
                       <ExternalLink className="w-3 h-3" aria-hidden="true" />
                       <span>OAuth 2.0</span>
@@ -510,7 +617,7 @@ export function IntegrationsAndSettingsWorkspace({
                         await onReload();
                         showNotice(`${intg.provider_name} desconectada.`);
                       }}
-                      className="px-2.5 py-1.5 rounded-lg border border-red-500/30 text-red-300 hover:bg-red-500/10 inline-flex items-center gap-1"
+                      className="px-2.5 py-1.5 rounded-lg border border-red-500/35 text-[var(--ug-danger-fg)] hover:bg-red-500/10 inline-flex items-center gap-1"
                       aria-label={`Desconectar ${intg.provider_name}`}
                     >
                       <Link2Off className="w-3 h-3" aria-hidden="true" />
@@ -537,35 +644,35 @@ export function IntegrationsAndSettingsWorkspace({
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="ug-card rounded-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
-              Logs de Execução dos Agentes de IA
+            <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)]">
+              <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Logs de Execução dos Agentes de IA</h2>
             </div>
-            <div className="divide-y divide-white/[0.05] max-h-[520px] overflow-y-auto text-xs">
+            <div className="divide-y divide-[var(--ug-border-subtle)] max-h-[520px] overflow-y-auto text-xs">
               {auditData.agent_execution_logs.map((l: any) => (
                 <div key={l.id} className="px-5 py-3 space-y-1">
-                  <div className="flex justify-between font-semibold text-indigo-400">
+                  <div className="flex justify-between font-semibold text-[var(--ug-accent-fg)]">
                     <span>{l.agent_name}</span>
-                    <span className="tabular-nums">{l.duration_ms}ms • {l.status}</span>
+                    <span className="tabular-nums">{l.duration_ms}ms • {translateEnumLabel(l.status)}</span>
                   </div>
                   <div className="text-[var(--ug-text-secondary)]">Tarefa: {l.task_name} • {l.workflow_run_id}</div>
-                  <div className="text-[10px] text-[var(--ug-text-muted)]">{l.created_at}</div>
+                  <div className="text-xs text-[var(--ug-text-muted)]">{formatDateBR(l.created_at, true)}</div>
                 </div>
               ))}
             </div>
           </div>
           <div className="ug-card rounded-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
-              Trilha de Auditoria &amp; Segurança
+            <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)]">
+              <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Trilha de Auditoria &amp; Segurança</h2>
             </div>
-            <div className="divide-y divide-white/[0.05] max-h-[520px] overflow-y-auto text-xs">
+            <div className="divide-y divide-[var(--ug-border-subtle)] max-h-[520px] overflow-y-auto text-xs">
               {auditData.audit_logs.map((a: any) => (
                 <div key={a.id} className="px-5 py-3 space-y-1">
-                  <div className="flex justify-between font-semibold text-emerald-400">
+                  <div className="flex justify-between font-semibold text-[var(--ug-success-fg)]">
                     <span>{a.action}</span>
                     <span className="tabular-nums">IP: {a.ip_address}</span>
                   </div>
                   <div className="text-[var(--ug-text-secondary)]">Ator: {a.actor} • {a.resource_type} #{a.resource_id}</div>
-                  <div className="text-[10px] text-[var(--ug-text-muted)]">{a.created_at}</div>
+                  <div className="text-xs text-[var(--ug-text-muted)]">{formatDateBR(a.created_at, true)}</div>
                 </div>
               ))}
             </div>
@@ -577,48 +684,187 @@ export function IntegrationsAndSettingsWorkspace({
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
+      <div>
+        <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
+          Configurações, Segurança &amp; Workspace
+        </h1>
+        <p className="text-xs text-[var(--ug-text-muted)]">
+          Identidade da marca, segurança da conta, autonomia dos agentes, planos e workspaces isolados.
+        </p>
+      </div>
+
+      {/* Segurança da Conta P0: Troca de Senha + Revogação Global de Sessões */}
+      <section aria-label="Segurança da Conta" className="ug-card rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
+              <Lock className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
+              <span>Segurança da Conta &amp; Sessões Ativas</span>
+            </h2>
+            <p className="text-xs text-[var(--ug-text-muted)] mt-0.5">
+              Alterar a senha invalida automaticamente todos os tokens JWT anteriores (Versão de Sessão: {meData?.user?.token_version ?? 1}).
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill
+              status={meData?.user?.must_change_password ? "PENDING" : "EXECUTED"}
+              label={meData?.user?.must_change_password ? "Rotação P0 Pendente" : "Senha Atualizada"}
+            />
+            <button
+              type="button"
+              disabled={secBusy}
+              onClick={async () => {
+                setSecBusy(true);
+                try {
+                  const res = await apiFetch("/api/v1/auth/logout-all", { method: "POST" });
+                  if (res?.new_access_token && typeof window !== "undefined") {
+                    localStorage.setItem("ug_token", res.new_access_token);
+                    window.dispatchEvent(new CustomEvent("ug:token-updated", { detail: res.new_access_token }));
+                  }
+                  await onReload();
+                  showNotice(res?.message || "Todas as sessões anteriores foram encerradas!");
+                } catch (err: any) {
+                  showNotice(err?.message || "Erro ao revogar sessões.");
+                } finally {
+                  setSecBusy(false);
+                }
+              }}
+              className="px-3 py-1.5 rounded-lg border border-red-500/35 text-[var(--ug-danger-fg)] hover:bg-red-500/10 text-xs font-medium inline-flex items-center gap-1.5"
+            >
+              <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Encerrar Outras Sessões Ativas</span>
+            </button>
+          </div>
+        </div>
+
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (newPwd.length < 10) {
+              showNotice("A nova senha deve ter no mínimo 10 caracteres.");
+              return;
+            }
+            if (newPwd !== confPwd) {
+              showNotice("A confirmação da nova senha não confere.");
+              return;
+            }
+            setSecBusy(true);
+            try {
+              const res = await apiFetch("/api/v1/auth/change-password", {
+                method: "POST",
+                body: JSON.stringify({ current_password: curPwd, new_password: newPwd }),
+              });
+              if (res?.new_access_token && typeof window !== "undefined") {
+                localStorage.setItem("ug_token", res.new_access_token);
+                window.dispatchEvent(new CustomEvent("ug:token-updated", { detail: res.new_access_token }));
+              }
+              setCurPwd("");
+              setNewPwd("");
+              setConfPwd("");
+              await onReload();
+              showNotice(res?.message || "Senha alterada e sessões antigas revogadas!");
+            } catch (err: any) {
+              showNotice(err?.message || "Não foi possível atualizar a senha.");
+            } finally {
+              setSecBusy(false);
+            }
+          }}
+          className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end text-xs"
+        >
+          <div>
+            <label htmlFor="ug-sec-cur-pwd" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
+              Senha Atual
+            </label>
+            <input
+              id="ug-sec-cur-pwd"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={curPwd}
+              onChange={(e) => setCurPwd(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+            />
+          </div>
+          <div>
+            <label htmlFor="ug-sec-new-pwd" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
+              Nova Senha Forte (mín. 10)
+            </label>
+            <input
+              id="ug-sec-new-pwd"
+              type="password"
+              autoComplete="new-password"
+              required
+              value={newPwd}
+              onChange={(e) => setNewPwd(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+            />
+          </div>
+          <div>
+            <label htmlFor="ug-sec-conf-pwd" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
+              Confirmar Nova Senha
+            </label>
+            <input
+              id="ug-sec-conf-pwd"
+              type="password"
+              autoComplete="new-password"
+              required
+              value={confPwd}
+              onChange={(e) => setConfPwd(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={secBusy}
+            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold h-[34px]"
+          >
+            {secBusy ? "Atualizando..." : "Atualizar Senha"}
+          </button>
+        </form>
+      </section>
+
       <div className="ug-card rounded-xl p-5 space-y-4">
         <div>
-          <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">Identidade da Empresa &amp; Marca Ativa</h3>
+          <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Identidade da Empresa &amp; Marca Ativa</h2>
           <p className="text-xs text-[var(--ug-text-muted)] mt-0.5">
             Preencha como sua empresa atua para que todos os agentes, propostas e conteúdos usem sua marca corretamente.
           </p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
           <div>
-            <label htmlFor="ug-edit-company-input" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-edit-company-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Nome Oficial da Empresa *
             </label>
             <input id="ug-edit-company-input" value={editCompanyName} onChange={(e) => setEditCompanyName(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]" />
           </div>
           <div>
-            <label htmlFor="ug-edit-brand-input" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-edit-brand-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Nome da Marca (exibição) *
             </label>
             <input id="ug-edit-brand-input" value={editBrandName} onChange={(e) => setEditBrandName(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]" />
           </div>
           <div>
-            <label htmlFor="ug-edit-domain-input" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-edit-domain-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Site / Domínio Principal
             </label>
             <input id="ug-edit-domain-input" value={editDomain} onChange={(e) => setEditDomain(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]" />
           </div>
           <div>
-            <label htmlFor="ug-edit-niche-input" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-edit-niche-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Nicho / Segmento de Atuação
             </label>
             <input id="ug-edit-niche-input" value={editNiche} onChange={(e) => setEditNiche(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]" />
           </div>
           <div className="md:col-span-2">
-            <label htmlFor="ug-edit-audience-input" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-edit-audience-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Público-Alvo Principal (quem compra de você)
             </label>
             <input id="ug-edit-audience-input" value={editAudience} onChange={(e) => setEditAudience(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]" />
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <span className="text-[11px] text-[var(--ug-text-muted)]">
-            Empresa ativa: <strong className="text-indigo-400">{meData.active_tenant?.brand_name}</strong> • Alterações isoladas neste workspace.
+          <span className="text-xs text-[var(--ug-text-muted)]">
+            Empresa ativa: <strong className="text-[var(--ug-accent-fg)]">{meData.active_tenant?.brand_name}</strong> • Alterações isoladas neste workspace.
           </span>
           <button
             type="button"
@@ -648,15 +894,15 @@ export function IntegrationsAndSettingsWorkspace({
       </div>
 
       <div className="ug-card rounded-xl p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-indigo-400" aria-hidden="true" />
+        <h2 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
           <span>Nível de Autonomia Operacional da IA</span>
-        </h3>
+        </h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {[
-            { level: 1, title: "NÍVEL 1 — ASSISTIDO", desc: "A IA analisa e recomenda; você executa." },
-            { level: 2, title: "NÍVEL 2 — SEMIAUTÔNOMO (Padrão Recomendado)", desc: "A IA prepara e pede confirmação antes de ações externas." },
-            { level: 3, title: "NÍVEL 3 — AUTÔNOMO", desc: "Executa atividades internas autorizadas dentro dos limites de segurança." },
+            { level: 1, title: "Nível 1 — Assistido", desc: "A IA analisa e recomenda; você executa." },
+            { level: 2, title: "Nível 2 — Semiautônomo (Recomendado)", desc: "A IA prepara e pede confirmação antes de ações externas." },
+            { level: 3, title: "Nível 3 — Autônomo", desc: "Executa atividades internas autorizadas dentro dos limites de segurança." },
           ].map((lvl) => (
             <button
               type="button"
@@ -673,7 +919,7 @@ export function IntegrationsAndSettingsWorkspace({
               }`}
             >
               <div className="font-semibold text-xs mb-1">{lvl.title}</div>
-              <div className="text-[11px] text-[var(--ug-text-muted)]">{lvl.desc}</div>
+              <div className="text-xs text-[var(--ug-text-muted)]">{lvl.desc}</div>
             </button>
           ))}
         </div>
@@ -683,7 +929,7 @@ export function IntegrationsAndSettingsWorkspace({
       <BrandIntelligenceCenter apiFetch={apiFetch} onReload={onReload} showNotice={showNotice} />
 
       <div className="ug-card rounded-xl p-5 space-y-3">
-        <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">Nova Empresa / Unidade (Isolamento Completo)</h3>
+        <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Nova Empresa / Unidade (Isolamento Completo)</h2>
         <div className="flex flex-wrap gap-3">
           <input value={newTenantName} onChange={(e) => setNewTenantName(e.target.value)} placeholder="Ex.: Nova Unidade Comercial Ltda" aria-label="Nome da Nova Empresa ou Filial" className="flex-1 min-w-[220px] px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]" />
           <button
@@ -695,7 +941,7 @@ export function IntegrationsAndSettingsWorkspace({
               await onReload();
               showNotice("Nova empresa criada com isolamento completo!");
             }}
-            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+            className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold"
           >
             Adicionar Empresa
           </button>
@@ -721,6 +967,15 @@ export function CustomerSuccessWorkspace({
 }: any) {
   return (
     <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
+      <div>
+        <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
+          Customer Success, NPS &amp; Retenção
+        </h1>
+        <p className="text-xs text-[var(--ug-text-muted)]">
+          Acompanhamento de satisfação, prevenção de churn e oportunidades reais de upsell.
+        </p>
+      </div>
+
       <MetricStrip
         items={[
           { key: "nps", label: "NPS Médio", value: `${csData.summary.average_nps} / 10`, origin: "REAL", source: "CS Engine" },
@@ -731,18 +986,38 @@ export function CustomerSuccessWorkspace({
       />
 
       <div className="ug-card rounded-xl p-5 space-y-4">
-        <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+        <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
           Registrar Pesquisa de Satisfação (NPS / CSAT) &amp; Detectar Risco ou Upsell
-        </h4>
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-3 text-xs">
-          <input value={csName} onChange={(e) => setCsName(e.target.value)} placeholder="Nome do Cliente" aria-label="Nome do Cliente CS" className="px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
-          <input value={csEmail} onChange={(e) => setCsEmail(e.target.value)} placeholder="E-mail do Cliente" aria-label="E-mail do Cliente CS" className="px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
-          <select value={csNps} onChange={(e) => setCsNps(e.target.value)} aria-label="Nota NPS" className="px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]">
-            {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map((n) => (
-              <option key={n} value={n}>Nota NPS: {n}</option>
-            ))}
-          </select>
-          <input value={csText} onChange={(e) => setCsText(e.target.value)} placeholder="Feedback do cliente" aria-label="Feedback do cliente" className="px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end text-xs">
+          <div>
+            <label htmlFor="ug-cs-name" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
+              Nome do Cliente *
+            </label>
+            <input id="ug-cs-name" value={csName} onChange={(e) => setCsName(e.target.value)} placeholder="Nome do Cliente" className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+          </div>
+          <div>
+            <label htmlFor="ug-cs-email" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
+              E-mail do Cliente
+            </label>
+            <input id="ug-cs-email" type="email" value={csEmail} onChange={(e) => setCsEmail(e.target.value)} placeholder="E-mail do Cliente" className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+          </div>
+          <div>
+            <label htmlFor="ug-cs-nps" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
+              Nota NPS
+            </label>
+            <select id="ug-cs-nps" value={csNps} onChange={(e) => setCsNps(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]">
+              {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map((n) => (
+                <option key={n} value={n}>Nota NPS: {n}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="ug-cs-feedback" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
+              Feedback do Cliente *
+            </label>
+            <input id="ug-cs-feedback" value={csText} onChange={(e) => setCsText(e.target.value)} placeholder="Feedback do cliente" className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+          </div>
           <button
             type="button"
             onClick={async () => {
@@ -763,7 +1038,7 @@ export function CustomerSuccessWorkspace({
               await onReload();
               showNotice("Feedback analisado pelo AI Customer Success!");
             }}
-            className="py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+            className="py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold h-[34px]"
           >
             Analisar Feedback
           </button>
@@ -775,11 +1050,11 @@ export function CustomerSuccessWorkspace({
           <div key={f.id} className="ug-card rounded-xl p-4 text-xs space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-[var(--ug-text-primary)]">{f.customer_name}</span>
-              <StatusPill status={f.churn_risk === "HIGH" ? "FAILED" : "EXECUTED"} label={`NPS ${f.nps_score} • Risco: ${f.churn_risk}`} />
+              <StatusPill status={f.churn_risk === "HIGH" ? "FAILED" : "EXECUTED"} label={`NPS ${f.nps_score} • Risco: ${translateEnumLabel(f.churn_risk)}`} />
             </div>
             <p className="text-[var(--ug-text-secondary)]">&ldquo;{f.feedback_text}&rdquo;</p>
-            <div className="text-indigo-400"><strong>Ação de Retenção:</strong> {f.retention_suggestion}</div>
-            <div className="text-emerald-400"><strong>Oportunidade Comercial (Upsell):</strong> {f.upsell_opportunity}</div>
+            <div className="text-[var(--ug-accent-fg)]"><strong>Ação de Retenção:</strong> {f.retention_suggestion}</div>
+            <div className="text-[var(--ug-success-fg)]"><strong>Oportunidade Comercial (Upsell):</strong> {f.upsell_opportunity}</div>
           </div>
         ))}
       </div>

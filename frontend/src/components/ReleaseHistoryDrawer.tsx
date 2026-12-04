@@ -42,14 +42,14 @@ export function ReleaseHistoryDrawer({
     fetchReleases();
   }, [open, fetchReleases]);
 
-  const semver = versionInfo?.semver || { major: 2, minor: 4, patch: 0 };
+  const semver = versionInfo?.semver || { major: 2, minor: 5, patch: 2 };
   const releases = releasesData?.releases || [];
 
   return (
     <Drawer
       open={open}
       onClose={onClose}
-      title={`UNION GROWTH OS • v${versionInfo?.version || "2.4.0"}`}
+      title={`UNION GROWTH OS • v${versionInfo?.version || "2.5.2"}`}
       subtitle={`${versionInfo?.environment_label || "PRODUCTION"} | ${versionInfo?.platform_state || "STABLE"} • Build ${versionInfo?.short_commit || "local"}`}
       widthClass="max-w-2xl"
     >
@@ -58,7 +58,7 @@ export function ReleaseHistoryDrawer({
         <section className="ug-card rounded-xl p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Tag className="w-4 h-4 text-indigo-400" aria-hidden="true" />
+              <Tag className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
               <span className="font-semibold text-[var(--ug-text-primary)]">
                 Controle SemVer ({semver.major}.{semver.minor}.{semver.patch})
               </span>
@@ -69,16 +69,16 @@ export function ReleaseHistoryDrawer({
             />
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
             <div className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)]">
               <div className="text-[var(--ug-text-muted)]">Versão</div>
               <div className="font-semibold text-[var(--ug-text-primary)] tabular-nums">
-                v{versionInfo?.version || "2.4.0"}
+                v{versionInfo?.version || "2.5.2"}
               </div>
             </div>
             <div className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)]">
               <div className="text-[var(--ug-text-muted)]">Ambiente</div>
-              <div className="font-semibold text-indigo-400">{versionInfo?.environment_label || "PRODUCTION"}</div>
+              <div className="font-semibold text-[var(--ug-accent-fg)]">{versionInfo?.environment_label || "PRODUCTION"}</div>
             </div>
             <div className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)]">
               <div className="text-[var(--ug-text-muted)]">Commit</div>
@@ -88,7 +88,7 @@ export function ReleaseHistoryDrawer({
             </div>
             <div className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)]">
               <div className="text-[var(--ug-text-muted)]">Score Auditoria</div>
-              <div className="font-semibold text-emerald-400 tabular-nums">
+              <div className="font-semibold text-[var(--ug-success-fg)] tabular-nums">
                 {versionInfo?.latest_audit_score !== null && versionInfo?.latest_audit_score !== undefined
                   ? `${versionInfo.latest_audit_score}/100`
                   : "Executar auditoria"}
@@ -96,7 +96,7 @@ export function ReleaseHistoryDrawer({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[var(--ug-text-muted)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-[var(--ug-text-muted)]">
             <span>
               Banco: <strong className="text-[var(--ug-text-secondary)]">{versionInfo?.health?.database?.engine || "postgresql"}</strong> •{" "}
               Scheduler: <strong className="text-[var(--ug-text-secondary)]">{versionInfo?.health?.scheduler_jobs ?? 127} jobs</strong>
@@ -117,11 +117,11 @@ export function ReleaseHistoryDrawer({
         {/* Histórico Persistido de Releases */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
-            <h4 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-1.5">
-              <GitCommit className="w-4 h-4 text-indigo-400" aria-hidden="true" />
+            <h3 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-1.5">
+              <GitCommit className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
               <span>Histórico de Releases ({releases.length})</span>
-            </h4>
-            <span className="text-[11px] text-[var(--ug-text-muted)]">Fonte: release_manifest + PostgreSQL</span>
+            </h3>
+            <span className="text-xs text-[var(--ug-text-muted)]">Fonte: release_manifest + PostgreSQL</span>
           </div>
 
           {loading ? (
@@ -130,7 +130,7 @@ export function ReleaseHistoryDrawer({
             </div>
           ) : loadError ? (
             <div className="ug-card rounded-xl p-5 space-y-2 text-center border border-amber-500/30">
-              <div className="text-amber-400 font-medium">{loadError}</div>
+              <div className="text-[var(--ug-warning-fg)] font-medium">{loadError}</div>
               <button
                 type="button"
                 onClick={fetchReleases}
@@ -145,14 +145,14 @@ export function ReleaseHistoryDrawer({
                 <div key={rel.version} className="ug-card rounded-xl p-4 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 font-mono font-semibold">
+                      <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] font-mono font-semibold">
                         v{rel.version}
                       </span>
                       <span className="font-semibold text-[var(--ug-text-primary)]">{rel.title}</span>
                     </div>
-                    <div className="flex items-center gap-2 text-[10px]">
+                    <div className="flex items-center gap-2 text-xs">
                       {rel.audit_score !== null && rel.audit_score !== undefined && (
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-semibold tabular-nums">
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-[var(--ug-success-fg)] font-semibold tabular-nums">
                           Score {rel.audit_score}/100
                         </span>
                       )}
@@ -160,8 +160,8 @@ export function ReleaseHistoryDrawer({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap gap-2 text-[10px] text-[var(--ug-text-muted)]">
-                    <span>Tag: <code className="text-indigo-400">{rel.git_tag}</code></span>
+                  <div className="flex flex-wrap gap-2 text-xs text-[var(--ug-text-muted)]">
+                    <span>Tag: <code className="text-[var(--ug-accent-fg)]">{rel.git_tag}</code></span>
                     <span>• Deploy: <strong>{rel.deploy_status}</strong></span>
                     <span>• Ambiente: <strong className="uppercase">{rel.environment}</strong></span>
                     {rel.commit_sha && <span>• Commit: <code className="font-mono">{String(rel.commit_sha).slice(0, 8)}</code></span>}
@@ -169,10 +169,10 @@ export function ReleaseHistoryDrawer({
 
                   {rel.features?.length > 0 && (
                     <div className="space-y-1 pt-1">
-                      <div className="text-[10px] font-semibold text-indigo-400 flex items-center gap-1">
+                      <div className="text-xs font-semibold text-[var(--ug-accent-fg)] flex items-center gap-1">
                         <Sparkles className="w-3 h-3" aria-hidden="true" /> Funcionalidades
                       </div>
-                      <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-[var(--ug-text-secondary)]">
+                      <ul className="list-disc pl-4 space-y-0.5 text-xs text-[var(--ug-text-secondary)]">
                         {rel.features.map((f: string, idx: number) => <li key={idx}>{f}</li>)}
                       </ul>
                     </div>
@@ -180,10 +180,10 @@ export function ReleaseHistoryDrawer({
 
                   {rel.fixes?.length > 0 && (
                     <div className="space-y-1">
-                      <div className="text-[10px] font-semibold text-amber-300 flex items-center gap-1">
+                      <div className="text-xs font-semibold text-[var(--ug-warning-fg)] flex items-center gap-1">
                         <Wrench className="w-3 h-3" aria-hidden="true" /> Correções
                       </div>
-                      <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-[var(--ug-text-muted)]">
+                      <ul className="list-disc pl-4 space-y-0.5 text-xs text-[var(--ug-text-muted)]">
                         {rel.fixes.map((f: string, idx: number) => <li key={idx}>{f}</li>)}
                       </ul>
                     </div>
@@ -191,18 +191,18 @@ export function ReleaseHistoryDrawer({
 
                   {rel.security_improvements?.length > 0 && (
                     <div className="space-y-1">
-                      <div className="text-[10px] font-semibold text-emerald-400 flex items-center gap-1">
+                      <div className="text-xs font-semibold text-[var(--ug-success-fg)] flex items-center gap-1">
                         <ShieldCheck className="w-3 h-3" aria-hidden="true" /> Segurança
                       </div>
-                      <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-[var(--ug-text-muted)]">
+                      <ul className="list-disc pl-4 space-y-0.5 text-xs text-[var(--ug-text-muted)]">
                         {rel.security_improvements.map((s: string, idx: number) => <li key={idx}>{s}</li>)}
                       </ul>
                     </div>
                   )}
 
                   {rel.tests_summary && (
-                    <div className="pt-1 border-t border-[var(--ug-border-subtle)] text-[10px] text-[var(--ug-text-muted)] flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" aria-hidden="true" />
+                    <div className="pt-1 border-t border-[var(--ug-border-subtle)] text-xs text-[var(--ug-text-muted)] flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3 h-3 text-[var(--ug-success-fg)] shrink-0" aria-hidden="true" />
                       <span>Testes: {rel.tests_summary}</span>
                     </div>
                   )}

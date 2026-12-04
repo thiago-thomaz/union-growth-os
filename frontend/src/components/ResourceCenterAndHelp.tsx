@@ -63,9 +63,9 @@ export function AllResourcesHub({
     <div className="space-y-5 max-w-6xl mx-auto ug-fade-in">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h3 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
+          <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
             Todos os recursos
-          </h3>
+          </h1>
           <p className="text-xs text-[var(--ug-text-muted)]">
             Busque qualquer ferramenta, fixe seus favoritos no menu lateral e abra em 1 clique.
           </p>
@@ -92,7 +92,7 @@ export function AllResourcesHub({
 
       {recentIds.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-[11px] text-[var(--ug-text-muted)]">Acessados recentemente:</span>
+          <span className="text-xs text-[var(--ug-text-muted)]">Acessados recentemente:</span>
           {recentIds.slice(0, 6).map((rid) => {
             const meta = getResourceMeta(rid);
             if (!meta) return null;
@@ -101,7 +101,7 @@ export function AllResourcesHub({
                 key={rid}
                 type="button"
                 onClick={() => onOpenResource(rid)}
-                className="px-2.5 py-1 rounded-md border border-[var(--ug-border)] hover:bg-white/[0.04] text-[11px] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] transition"
+                className="px-2.5 py-1 rounded-md border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-xs text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] transition"
               >
                 {meta.name.split(" — ")[0]}
               </button>
@@ -124,23 +124,23 @@ export function AllResourcesHub({
         <div className="space-y-6">
           {Object.entries(grouped).map(([catName, catItems]) => (
             <section key={catName} className="space-y-2">
-              <h4 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ug-text-muted)]">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ug-text-muted)]">
                 {catName} ({catItems.length})
-              </h4>
-              <div className="ug-card rounded-xl divide-y divide-white/[0.05]">
+              </h2>
+              <div className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)]">
                 {catItems.map((item) => {
                   const isFav = favoriteIds.includes(item.id);
                   return (
                     <div
                       key={item.id}
-                      className="px-4 py-3 hover:bg-white/[0.02] transition flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className="px-4 py-3 hover:bg-[var(--ug-surface-hover)] transition flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="min-w-0 space-y-0.5 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-xs font-medium text-[var(--ug-text-primary)]">{item.name}</span>
                           {statusBadge(item.statusHint)}
                         </div>
-                        <p className="text-[11px] text-[var(--ug-text-muted)] truncate">{item.description}</p>
+                        <p className="text-xs text-[var(--ug-text-muted)] truncate">{item.description}</p>
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
@@ -149,14 +149,14 @@ export function AllResourcesHub({
                           onClick={() => onToggleFavorite(item.id)}
                           aria-label={isFav ? `Remover ${item.name} dos favoritos` : `Adicionar ${item.name} aos favoritos`}
                           aria-pressed={isFav}
-                          className="p-1.5 rounded-md hover:bg-white/[0.06] text-[var(--ug-text-muted)] transition"
+                          className="min-w-[36px] min-h-[36px] p-1.5 rounded-md hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-muted)] flex items-center justify-center transition"
                         >
-                          <Star className={`w-3.5 h-3.5 ${isFav ? "fill-amber-400 text-amber-400" : ""}`} />
+                          <Star className={`w-3.5 h-3.5 ${isFav ? "fill-amber-400 text-[var(--ug-warning-fg)]" : ""}`} />
                         </button>
                         <button
                           type="button"
                           onClick={() => onOpenResource(item.id)}
-                          className="px-3 py-1 rounded-md border border-[var(--ug-border)] hover:bg-indigo-600 hover:border-indigo-500 hover:text-white text-[var(--ug-text-secondary)] text-xs font-medium inline-flex items-center gap-1 transition"
+                          className="min-h-[36px] px-3 py-1 rounded-md border border-[var(--ug-border)] hover:bg-indigo-600 hover:border-indigo-500 hover:text-white text-[var(--ug-text-secondary)] text-xs font-medium inline-flex items-center gap-1 transition"
                         >
                           <span>Abrir</span>
                           <ArrowRight className="w-3 h-3" aria-hidden="true" />
@@ -210,8 +210,8 @@ export function HelpCenterDrawer({
 
       {tab === "contextual" && (
         <div className="space-y-4 text-xs">
-          <div className="p-4 rounded-xl bg-white/[0.03] border border-[var(--ug-border)] space-y-1.5">
-            <div className="text-[11px] font-medium text-indigo-400">Tela Atual</div>
+          <div className="p-4 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border)] space-y-1.5">
+            <div className="text-xs font-medium text-[var(--ug-accent-fg)]">Tela Atual</div>
             <div className="text-sm font-semibold text-[var(--ug-text-primary)]">{meta?.name || "UNION GROWTH OS"}</div>
             <p className="text-[var(--ug-text-secondary)] leading-relaxed">
               {meta?.description || "Workspace principal de crescimento, vendas, marketing e IA."}
@@ -220,7 +220,7 @@ export function HelpCenterDrawer({
 
           <div className="space-y-1.5">
             <div className="font-semibold text-[var(--ug-text-primary)] flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+              <Sparkles className="w-3.5 h-3.5 text-[var(--ug-success-fg)]" aria-hidden="true" />
               Dicas rápidas
             </div>
             <ul className="space-y-1.5 text-[var(--ug-text-secondary)] list-disc pl-4">
@@ -237,7 +237,7 @@ export function HelpCenterDrawer({
                 onRestoreOnboarding();
                 onClose();
               }}
-              className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium"
+              className="px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-medium"
             >
               Reabrir Guia Inicial (Onboarding)
             </button>
@@ -247,7 +247,7 @@ export function HelpCenterDrawer({
                 onClose();
                 onOpenCommandCenter();
               }}
-              className="px-3.5 py-2 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.04] text-[var(--ug-text-secondary)] font-medium"
+              className="px-3.5 py-2 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] font-medium"
             >
               Abrir Busca Global (Ctrl+K)
             </button>
@@ -256,7 +256,7 @@ export function HelpCenterDrawer({
       )}
 
       {tab === "glossary" && (
-        <div className="ug-card rounded-xl divide-y divide-white/[0.05] text-xs">
+        <div className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)] text-xs">
           {[
             {
               term: "Modo Simples vs. Modo Avançado",
@@ -280,7 +280,7 @@ export function HelpCenterDrawer({
             },
           ].map((g) => (
             <div key={g.term} className="p-3.5 space-y-1">
-              <div className="font-semibold text-indigo-300">{g.term}</div>
+              <div className="font-semibold text-[var(--ug-accent-fg)]">{g.term}</div>
               <p className="text-[var(--ug-text-secondary)] leading-relaxed">{g.desc}</p>
             </div>
           ))}
@@ -288,7 +288,7 @@ export function HelpCenterDrawer({
       )}
 
       {tab === "shortcuts" && (
-        <div className="ug-card rounded-xl divide-y divide-white/[0.05] text-xs">
+        <div className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)] text-xs">
           {[
             { keys: "Ctrl + K / Cmd + K", desc: "Abrir Busca Global e Comandos" },
             { keys: "Esc", desc: "Fechar painéis laterais ou busca" },
@@ -297,7 +297,7 @@ export function HelpCenterDrawer({
           ].map((s) => (
             <div key={s.keys} className="px-4 py-3 flex items-center justify-between gap-3">
               <span className="text-[var(--ug-text-secondary)]">{s.desc}</span>
-              <kbd className="px-2 py-0.5 rounded bg-white/[0.06] text-indigo-300 font-mono text-[11px] shrink-0">
+              <kbd className="px-2 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-accent-fg)] font-mono text-xs shrink-0">
                 {s.keys}
               </kbd>
             </div>

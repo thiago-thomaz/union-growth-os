@@ -3,7 +3,8 @@
 import React, { useState } from "react";
 import { BarChart3, CheckCircle2, Sparkles, Workflow } from "lucide-react";
 import { OriginBadge, StatusPill } from "@/components/DesignSystem";
-import { UIMode, simplifyTechnicalText } from "@/lib/plainLanguage";
+import { UIMode, simplifyTechnicalText, translateEnumLabel } from "@/lib/plainLanguage";
+import { formatBRL } from "@/lib/formatters";
 
 export function ConversationalAutomationPanel({
   apiFetch,
@@ -55,14 +56,14 @@ export function ConversationalAutomationPanel({
   return (
     <section aria-label="Construtor Conversacional de Automações" className="ug-spotlight-strip rounded-2xl p-5 space-y-4">
       <div className="space-y-0.5">
-        <h3 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
-          <Workflow className="w-4 h-4 text-indigo-400" aria-hidden="true" />
+        <h2 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
+          <Workflow className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
           <span>
             {uiMode === "SIMPLE"
               ? "Criar Automação Falando em Português (100% Nativo • Zero n8n)"
               : "Criar Automação em Linguagem Natural (100% Python Nativo • Zero n8n)"}
           </span>
-        </h3>
+        </h2>
         <p className="text-xs text-[var(--ug-text-muted)]">
           Descreva o que quer automatizar. Simulamos quando vai rodar e o impacto antes de ativar.
         </p>
@@ -94,7 +95,7 @@ export function ConversationalAutomationPanel({
             key={ex}
             type="button"
             onClick={() => runBuilder(false, ex)}
-            className="px-2.5 py-1 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-[var(--ug-border)] text-[11px] text-[var(--ug-text-secondary)] transition"
+            className="px-2.5 py-1 rounded-full bg-[var(--ug-surface-2)] hover:bg-[var(--ug-surface-hover)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-secondary)] transition"
           >
             {ex}
           </button>
@@ -127,16 +128,16 @@ export function ConversationalAutomationPanel({
               </span>
             </div>
           </div>
-          <div className="text-[11px] text-emerald-400">
-            <strong>Teste de Simulação:</strong> {preview.workflow_preview.dry_run_result} • Custo estimado: R${" "}
-            {preview.workflow_preview.estimated_cost_brl}
+          <div className="text-xs text-[var(--ug-success-fg)]">
+            <strong>Teste de Simulação:</strong> {preview.workflow_preview.dry_run_result} • Custo estimado:{" "}
+            {formatBRL(preview.workflow_preview.estimated_cost_brl)}
           </div>
           {preview.status === "PREVIEW_READY" && (
             <button
               type="button"
               disabled={busy}
               onClick={() => runBuilder(true)}
-              className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium inline-flex items-center gap-1.5"
+              className="px-4 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium inline-flex items-center gap-1.5"
             >
               <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Aprovar e Ativar Automação no Servidor</span>
@@ -157,10 +158,10 @@ export function AnalyticsAttributionPanel({ attribution }: { attribution: any })
     <section aria-label="Analytics e Atribuição de Resultados" className="ug-card rounded-2xl p-5 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--ug-border-subtle)]">
         <div className="space-y-0.5">
-          <h3 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
-            <BarChart3 className="w-4 h-4 text-indigo-400" aria-hidden="true" />
+          <h2 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
+            <BarChart3 className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
             <span>Analytics, Funil &amp; Atribuição de Marketing</span>
-          </h3>
+          </h2>
           <p className="text-xs text-[var(--ug-text-muted)]">{attribution.attribution_methodology}</p>
         </div>
         <StatusPill
@@ -170,10 +171,10 @@ export function AnalyticsAttributionPanel({ attribution }: { attribution: any })
       </div>
 
       {/* Funil horizontal em faixa única Stripe-style */}
-      <div className="ug-card rounded-xl grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.06] overflow-hidden text-xs">
+      <div className="ug-card rounded-xl grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-[var(--ug-border-subtle)] overflow-hidden text-xs">
         {funnel.map((st: any) => (
           <div key={st.stage} className="px-3.5 py-3 space-y-1">
-            <div className="text-[11px] text-[var(--ug-text-muted)] truncate">{st.stage}</div>
+            <div className="text-xs text-[var(--ug-text-muted)] truncate">{translateEnumLabel(st.stage)}</div>
             <div className="text-lg font-semibold text-[var(--ug-text-primary)] tabular-nums">{st.count}</div>
             <OriginBadge origin={st.origin} />
           </div>
@@ -183,7 +184,7 @@ export function AnalyticsAttributionPanel({ attribution }: { attribution: any })
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead>
-            <tr className="text-[11px] text-[var(--ug-text-muted)] border-b border-[var(--ug-border)]">
+            <tr className="text-xs text-[var(--ug-text-muted)] border-b border-[var(--ug-border)]">
               <th className="py-2 pr-3 font-medium">Canal / Origem</th>
               <th className="py-2 pr-3 font-medium">Leads Reais</th>
               <th className="py-2 pr-3 font-medium">Qualificados</th>
@@ -191,7 +192,7 @@ export function AnalyticsAttributionPanel({ attribution }: { attribution: any })
               <th className="py-2 font-medium">Origem dos Dados</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/[0.05]">
+          <tbody className="divide-y divide-[var(--ug-border-subtle)]">
             {channels.length === 0 ? (
               <tr>
                 <td colSpan={5} className="py-4 text-[var(--ug-text-muted)]">
@@ -200,12 +201,12 @@ export function AnalyticsAttributionPanel({ attribution }: { attribution: any })
               </tr>
             ) : (
               channels.map((ch: any) => (
-                <tr key={ch.channel} className="text-[var(--ug-text-secondary)] hover:bg-white/[0.02]">
+                <tr key={ch.channel} className="text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]">
                   <td className="py-2.5 pr-3 font-medium text-[var(--ug-text-primary)]">{ch.channel}</td>
                   <td className="py-2.5 pr-3 tabular-nums">{ch.leads}</td>
                   <td className="py-2.5 pr-3 tabular-nums">{ch.qualified_leads}</td>
                   <td className="py-2.5 pr-3 tabular-nums">
-                    R$ {Number(ch.estimated_pipeline_brl || 0).toLocaleString("pt-BR")}
+                    {formatBRL(ch.estimated_pipeline_brl || 0)}
                   </td>
                   <td className="py-2.5">
                     <OriginBadge origin={ch.data_origin} />

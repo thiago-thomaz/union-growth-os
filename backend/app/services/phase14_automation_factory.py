@@ -1127,18 +1127,16 @@ def generate_ceo_daily_execution_plan_service(
     tenant_id: int,
     briefing_date: str | None = None,
 ) -> dict[str, Any]:
-    """Gera o Plano Diário de Execução com tickets delegados para todos os especialistas."""
+    """Gera o Plano Diário de Execução com tickets delegados usando a fonte única da verdade (REAL_ONLY)."""
+    from app.agents.orchestrator import calculate_tenant_financial_kpis, format_brl_ptbr
+
     date_str = briefing_date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
-    # Contagem de dados reais da empresa para embasar os tickets
-    leads_count = db.query(CRMLead).filter(CRMLead.tenant_id == tenant_id).count()
-    deals_count = db.query(CRMDeal).filter(CRMDeal.tenant_id == tenant_id).count()
-    revenue_total = (
-        db.query(func.sum(FinancialRecord.amount))
-        .filter(FinancialRecord.tenant_id == tenant_id, FinancialRecord.record_type == "REVENUE")
-        .scalar()
-        or 0.0
-    )
+    kpis = calculate_tenant_financial_kpis(db, tenant_id)
+    leads_count = int(kpis["leads_total"])
+    deals_count = int(kpis["open_deals_count"])
+    revenue_total = float(kpis["real_revenue"])
+    revenue_fmt = format_brl_ptbr(revenue_total)
 
     # Remover tickets prévios do mesmo dia para idempotência
     db.query(CEODelegatedTask).filter(
@@ -1206,7 +1204,7 @@ def generate_ceo_daily_execution_plan_service(
         {
             "target_agent": "AGENT_09_FINANCE",
             "title": "Consolidação Financeira Diária, CAC e Projeção de ROI",
-            "objective": f"Reconciliar os custos de aquisição do dia com o faturamento acumulado (R$ {revenue_total:,.2f}) e verificar aderência às metas estratégicas.",
+            "objective": f"Reconciliar os custos de aquisição do dia com o faturamento real acumulado ({revenue_fmt}) e verificar aderência às metas estratégicas.",
             "priority": "CRITICAL",
             "action_type": "FINANCIAL_AUDIT",
             "deliverable": "Painel de saúde financeira atualizado com margem de contribuição e ROI por canal.",
@@ -1236,7 +1234,7 @@ def generate_ceo_daily_execution_plan_service(
 
     headline = (
         f"Plano Diário de Execução — {date_str} | "
-        f"{len(created_tasks)} missões delegadas | {leads_count} leads no CRM | R$ {revenue_total:,.2f} faturados"
+        f"{len(created_tasks)} missões delegadas | {leads_count} leads reais no CRM | {revenue_fmt} faturados (REAL)"
     )
 
     return {
@@ -1270,6 +1268,8 @@ def get_ceo_daily_plan_service(
     briefing_date: str | None = None,
 ) -> dict[str, Any]:
     """Retorna o Plano Diário de Execução existente ou gera automaticamente se inexistente."""
+    from app.agents.orchestrator import calculate_tenant_financial_kpis, format_brl_ptbr
+
     date_str = briefing_date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
     tasks = (
         db.query(CEODelegatedTask)
@@ -1281,10 +1281,16 @@ def get_ceo_daily_plan_service(
     if not tasks:
         return generate_ceo_daily_execution_plan_service(db, tenant_id, date_str)
 
+    kpis = calculate_tenant_financial_kpis(db, tenant_id)
     pending_count = sum(1 for t in tasks if t.status == "PENDING")
     completed_count = sum(1 for t in tasks if t.status == "COMPLETED")
+    revenue_fmt = format_brl_ptbr(kpis["real_revenue"])
 
-    headline = f"Plano Diário de Execução — {date_str} | {len(tasks)} missões ({completed_count} concluídas, {pending_count} pendentes)"
+    headline = (
+        f"Plano Diário de Execução — {date_str} | "
+        f"{len(tasks)} missões ({completed_count} concluídas, {pending_count} pendentes) | "
+        f"{kpis['leads_total']} leads reais | {revenue_fmt} faturados (REAL)"
+    )
 
     return {
         "briefing_date": date_str,
@@ -1539,20 +1545,9 @@ def get_operational_dashboard_service(
         "content_factory_planned": db.query(ContentFactoryItem).filter(ContentFactoryItem.tenant_id == tenant_id).count(),
     }
 
-    leads_count = db.query(CRMLead).filter(CRMLead.tenant_id == tenant_id).count()
-    revenue_total = (
-        db.query(func.sum(FinancialRecord.amount))
-        .filter(FinancialRecord.tenant_id == tenant_id, FinancialRecord.record_type == "REVENUE")
-        .scalar()
-        or 0.0
-    )
-    spend_total = (
-        db.query(func.sum(FinancialRecord.amount))
-        .filter(FinancialRecord.tenant_id == tenant_id, FinancialRecord.record_type.in_(["EXPENSE", "AD_SPEND"]))
-        .scalar()
-        or 0.0
-    )
-    roi_calc = round((revenue_total - spend_total) / spend_total * 100, 1) if spend_total > 0 else 0.0
+    from app.agents.orchestrator import calculate_tenant_financial_kpis
+
+    kpis = calculate_tenant_financial_kpis(db, tenant_id)
     latest_seo = (
         db.query(SEOAuditReport)
         .filter(SEOAuditReport.tenant_id == tenant_id)
@@ -1561,12 +1556,15 @@ def get_operational_dashboard_service(
     )
 
     business_kpis = {
-        "leads_captured": leads_count,
-        "deals_active": db.query(CRMDeal).filter(CRMDeal.tenant_id == tenant_id).count(),
-        "revenue_brl": round(revenue_total, 2),
-        "spend_brl": round(spend_total, 2),
-        "roi_pct": roi_calc,
+        "leads_captured": int(kpis["leads_total"]),
+        "deals_active": int(kpis["open_deals_count"]),
+        "revenue_brl": float(kpis["real_revenue"]),
+        "spend_brl": float(kpis["real_total_costs"]),
+        "roi_pct": float(kpis["roi_pct"]),
         "seo_audit_score": round(float(latest_seo.overall_score), 1) if latest_seo else 0.0,
+        "excluded_test_leads_count": int(kpis["excluded_test_leads_count"]),
+        "data_scope": "REAL_ONLY",
+        "calculated_at": kpis["calculated_at"],
     }
 
     alerts_count = (

@@ -149,13 +149,14 @@ export function CommandCenter({
 
     for (const intg of integrationsData || []) {
       if (q && `${intg.provider_name} ${intg.provider_key}`.toLowerCase().includes(q)) {
+        const canonical = intg.unified_status || (intg.status === "CONNECTED" ? "CONNECTED" : "UNCONFIGURED");
         out.push({
           id: `intg-${intg.provider_key}`,
           group: "Integrações",
           title: intg.provider_name,
-          subtitle: `Status: ${intg.status}`,
+          subtitle: `Estado: ${intg.unified_status_label || (canonical === "CONNECTED" ? "Conectada" : "Configuração pendente")}`,
           targetMenu: "integrations",
-          badge: intg.status === "CONNECTED" ? "Conectado" : "Configurar",
+          badge: intg.unified_status_label || (canonical === "CONNECTED" ? "Conectada" : "Configurar"),
         });
       }
     }
@@ -227,14 +228,14 @@ export function CommandCenter({
             aria-label="Campo de busca global"
             className="flex-1 bg-transparent text-sm text-[var(--ug-text-primary)] placeholder:text-[var(--ug-text-muted)] focus:outline-none border-none"
           />
-          <kbd className="hidden sm:inline-flex items-center px-2 py-0.5 rounded bg-white/[0.06] text-[10px] font-mono text-[var(--ug-text-muted)]">
+          <kbd className="hidden sm:inline-flex items-center px-2 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-xs font-mono text-[var(--ug-text-muted)]">
             ESC
           </kbd>
           <button
             type="button"
             onClick={onClose}
             aria-label="Fechar busca global"
-            className="p-1 rounded-lg text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-white/[0.06]"
+            className="min-w-[36px] min-h-[36px] p-1 rounded-lg text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] flex items-center justify-center"
           >
             <X className="w-4 h-4" />
           </button>
@@ -253,7 +254,7 @@ export function CommandCenter({
           ) : (
             Object.entries(grouped).map(([grp, items]) => (
               <div key={grp} className="space-y-1">
-                <div className="px-2 flex items-center gap-1.5 text-[11px] font-medium text-[var(--ug-text-muted)]">
+                <div className="px-2 flex items-center gap-1.5 text-xs font-medium text-[var(--ug-text-muted)]">
                   {groupIcon(grp)}
                   <span>{grp}</span>
                 </div>
@@ -271,16 +272,16 @@ export function CommandCenter({
                         onClose();
                       }}
                       className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-left transition ${
-                        selected ? "bg-indigo-600/15" : "hover:bg-white/[0.04]"
+                        selected ? "bg-indigo-600/15" : "hover:bg-[var(--ug-surface-hover)]"
                       }`}
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-medium text-[var(--ug-text-primary)] truncate">{item.title}</div>
-                        <div className="text-[11px] text-[var(--ug-text-muted)] truncate">{item.subtitle}</div>
+                        <div className="text-xs text-[var(--ug-text-muted)] truncate">{item.subtitle}</div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         {item.badge && (
-                          <span className="px-2 py-0.5 rounded bg-white/[0.06] text-[10px] text-[var(--ug-text-secondary)]">
+                          <span className="px-2 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-xs text-[var(--ug-text-secondary)]">
                             {item.badge}
                           </span>
                         )}
@@ -294,7 +295,7 @@ export function CommandCenter({
           )}
         </div>
 
-        <div className="px-4 py-2.5 border-t border-[var(--ug-border)] flex items-center justify-between text-[11px] text-[var(--ug-text-muted)]">
+        <div className="px-4 py-2.5 border-t border-[var(--ug-border)] flex items-center justify-between text-xs text-[var(--ug-text-muted)]">
           <div className="flex items-center gap-2">
             <Command className="w-3.5 h-3.5" aria-hidden="true" />
             <span>↑ ↓ para navegar • Enter para abrir</span>
@@ -305,7 +306,7 @@ export function CommandCenter({
               onNavigate("all_resources");
               onClose();
             }}
-            className="text-indigo-400 hover:underline font-medium"
+            className="text-[var(--ug-accent-fg)] hover:underline font-medium"
           >
             Todos os recursos →
           </button>

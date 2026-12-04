@@ -120,11 +120,11 @@ export function ProgressiveOnboardingWizard({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Compass className="w-4 h-4 text-indigo-400" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+          <Compass className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
+          <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
             Onboarding Inteligente em 6 Etapas
-          </h3>
-          <span className="text-[11px] text-[var(--ug-text-muted)] tabular-nums">Etapa {step} de 6</span>
+          </h2>
+          <span className="text-xs text-[var(--ug-text-muted)] tabular-nums">Etapa {step} de 6</span>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -389,10 +389,10 @@ export function BrandIntelligenceCenter({
     <section aria-label="Central de Inteligência de Marca" className="ug-card rounded-2xl p-5 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--ug-border-subtle)]">
         <div className="space-y-0.5">
-          <h3 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
-            <Palette className="w-4 h-4 text-indigo-400" aria-hidden="true" />
+          <h2 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
+            <Palette className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
             <span>Central de Inteligência de Marca</span>
-          </h3>
+          </h2>
           <p className="text-xs text-[var(--ug-text-muted)]">
             Diretrizes únicas lidas por campanhas, textos e auditorias para manter consistência automática.
           </p>

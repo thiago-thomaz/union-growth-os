@@ -116,12 +116,19 @@ export function AuditCenterWorkspace({
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
+      <div>
+        <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
+          Central de Auditoria, Maturidade &amp; Logs
+        </h1>
+        <p className="text-xs text-[var(--ug-text-muted)]">
+          Scorecard de 31 pilares reais, resolução de pendências técnicas e histórico de execuções.
+        </p>
+      </div>
+
       <PlainOrientationBar
         whatIsIt="Central Executiva de Maturidade (31 Pilares A..AE) & Eliminação Acionável de Pendências"
         whyUseIt="Separa maturidade técnica real de bloqueios externos sem inflar notas e executa auto-checagens reais com 1 clique"
         nextStep="Use 'Resolver Autoexecutáveis (1-Clique)' para validar backup, conectores gratuitos, IA e automações"
-        actionLabel={runningAudit ? "Auditando..." : "EXECUTAR AUDITORIA COMPLETA"}
-        onAction={runCompleteAudit}
       />
 
       <MetricStrip
@@ -184,7 +191,7 @@ export function AuditCenterWorkspace({
             type="button"
             disabled={resolvingPend !== null}
             onClick={resolveAutoPendencies}
-            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold inline-flex items-center gap-1.5"
+            className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold inline-flex items-center gap-1.5"
           >
             <Wrench className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{resolvingPend === "__ALL__" ? "Validando..." : "Resolver Autoexecutáveis (1-Clique)"}</span>
@@ -193,7 +200,7 @@ export function AuditCenterWorkspace({
             type="button"
             disabled={testingRestore}
             onClick={runRestoreCheck}
-            className="px-3 py-1.5 rounded-lg border border-emerald-500/35 text-emerald-400 hover:bg-emerald-500/10 font-medium inline-flex items-center gap-1.5"
+            className="px-3 py-1.5 rounded-lg border border-emerald-500/35 text-[var(--ug-success-fg)] hover:bg-emerald-500/10 font-medium inline-flex items-center gap-1.5"
           >
             <DatabaseBackup className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{testingRestore ? "Testando Restore..." : "Testar Restauração Isolada"}</span>
@@ -205,7 +212,7 @@ export function AuditCenterWorkspace({
             className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold inline-flex items-center gap-1.5"
           >
             <Play className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{runningAudit ? "Executando..." : "EXECUTAR AUDITORIA COMPLETA"}</span>
+            <span>{runningAudit ? "Executando..." : "Executar Auditoria Completa"}</span>
           </button>
         </div>
       </div>
@@ -246,20 +253,20 @@ export function AuditCenterWorkspace({
           <div className="ug-card rounded-xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex flex-wrap justify-between items-center gap-2">
               <div>
-                <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+                <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
                   Scorecard Oficial de 31 Pilares (A..AE) — Média {maturityData.overall_maturity_score}/100
-                </h4>
-                <p className="text-[11px] text-[var(--ug-text-muted)]">{maturityData.honesty_disclaimer}</p>
+                </h2>
+                <p className="text-xs text-[var(--ug-text-muted)]">{maturityData.honesty_disclaimer}</p>
               </div>
               <OriginBadge origin="REAL" />
             </div>
-            <div className="divide-y divide-white/[0.05]">
+            <div className="divide-y divide-[var(--ug-border-subtle)]">
               {pillars31.map((p: any) => (
                 <div key={p.code} className="px-5 py-3 flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-semibold text-[var(--ug-text-primary)]">{p.pillar}</span>
-                      <span className="px-2 py-0.5 rounded bg-white/[0.06] text-[10px] text-[var(--ug-text-secondary)]">
+                      <span className="px-2 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-xs text-[var(--ug-text-secondary)]">
                         {p.dimension}
                       </span>
                       <StatusPill
@@ -267,11 +274,11 @@ export function AuditCenterWorkspace({
                         label={p.status}
                       />
                     </div>
-                    <div className="text-[11px] text-[var(--ug-text-muted)]">
+                    <div className="text-xs text-[var(--ug-text-muted)]">
                       {p.evidence} {p.external_blocker !== "Nenhuma" ? `• Bloqueio: ${p.external_blocker}` : ""}
                     </div>
                   </div>
-                  <span className="font-semibold text-indigo-400 tabular-nums">{p.score}/100</span>
+                  <span className="font-semibold text-[var(--ug-accent-fg)] tabular-nums">{p.score}/100</span>
                 </div>
               ))}
             </div>
@@ -283,10 +290,10 @@ export function AuditCenterWorkspace({
         <div className="ug-card rounded-xl overflow-hidden text-xs">
           <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex flex-wrap justify-between items-center gap-2">
             <div>
-              <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+              <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
                 Central Acionável de Pendências ({pendencies.length})
-              </h4>
-              <p className="text-[11px] text-[var(--ug-text-muted)]">
+              </h2>
+              <p className="text-xs text-[var(--ug-text-muted)]">
                 Executa itens técnicos reais no servidor e separa com honestidade bloqueios de OAuth, chaves externas e decisões do proprietário.
               </p>
             </div>
@@ -294,12 +301,12 @@ export function AuditCenterWorkspace({
               type="button"
               disabled={resolvingPend !== null}
               onClick={resolveAutoPendencies}
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+              className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
             >
               {resolvingPend === "__ALL__" ? "Resolvendo..." : "Resolver Todas Autoexecutáveis"}
             </button>
           </div>
-          <div className="divide-y divide-white/[0.05]">
+          <div className="divide-y divide-[var(--ug-border-subtle)]">
             {pendencies.map((pd: any) => (
               <div key={pd.pendency_key} className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1 min-w-0">
@@ -310,14 +317,14 @@ export function AuditCenterWorkspace({
                       label={pd.classification}
                     />
                   </div>
-                  <div className="text-[11px] text-[var(--ug-text-secondary)]">{pd.description}</div>
+                  <div className="text-xs text-[var(--ug-text-secondary)]">{pd.description}</div>
                   {pd.blocker_reason && (
-                    <div className="text-[11px] text-amber-400">
+                    <div className="text-xs text-[var(--ug-warning-fg)]">
                       <strong>Bloqueio real:</strong> {pd.blocker_reason} • <strong>Requerido:</strong> {pd.required_for_owner}
                     </div>
                   )}
                   {pd.validated_at && (
-                    <div className="text-[10px] text-emerald-400">
+                    <div className="text-xs text-[var(--ug-success-fg)]">
                       Validado em {String(pd.validated_at).slice(0, 19).replace("T", " ")} por {pd.resolved_by}
                     </div>
                   )}
@@ -327,7 +334,7 @@ export function AuditCenterWorkspace({
                     type="button"
                     disabled={resolvingPend !== null}
                     onClick={() => executeSinglePendency(pd.pendency_key)}
-                    className="px-3 py-1.5 rounded-lg border border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/15 font-medium shrink-0"
+                    className="px-3 py-1.5 rounded-lg border border-indigo-500/40 text-[var(--ug-accent-fg)] hover:bg-indigo-500/15 font-medium shrink-0"
                   >
                     {resolvingPend === pd.pendency_key ? "Executando..." : pd.classification === "VALIDADO" ? "Revalidar Agora" : "Executar Agora"}
                   </button>
@@ -340,10 +347,10 @@ export function AuditCenterWorkspace({
 
       {!latest && activeTab === "categories" && (
         <div className="ug-card rounded-xl p-6 text-center space-y-3 text-xs">
-          <ShieldCheck className="w-6 h-6 text-indigo-400 mx-auto" aria-hidden="true" />
+          <ShieldCheck className="w-6 h-6 text-[var(--ug-accent-fg)] mx-auto" aria-hidden="true" />
           <div className="font-semibold text-[var(--ug-text-primary)]">Nenhuma auditoria histórica salva neste workspace ainda</div>
           <p className="text-[var(--ug-text-muted)]">
-            Clique em <strong>EXECUTAR AUDITORIA COMPLETA</strong> para persistir um snapshot histórico no PostgreSQL.
+            Clique em <strong>Executar Auditoria Completa</strong> para persistir um snapshot histórico no PostgreSQL.
           </p>
         </div>
       )}
@@ -352,14 +359,14 @@ export function AuditCenterWorkspace({
         <div className="ug-card rounded-xl overflow-hidden text-xs">
           <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+              <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
                 Scorecard Histórico das 25 Categorias — {latest.global_score}/100 ({latest.readiness_status})
-              </h4>
-              <p className="text-[11px] text-[var(--ug-text-muted)]">{latest.honesty_disclaimer}</p>
+              </h2>
+              <p className="text-xs text-[var(--ug-text-muted)]">{latest.honesty_disclaimer}</p>
             </div>
             <OriginBadge origin="REAL" />
           </div>
-          <div className="divide-y divide-white/[0.05]">
+          <div className="divide-y divide-[var(--ug-border-subtle)]">
             {categories.map((cat: any) => (
               <div key={cat.category} className="px-5 py-3.5 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -370,14 +377,14 @@ export function AuditCenterWorkspace({
                       label={cat.status}
                     />
                   </div>
-                  <span className="font-semibold text-indigo-400 tabular-nums">
+                  <span className="font-semibold text-[var(--ug-accent-fg)] tabular-nums">
                     {cat.score}/100 (peso {cat.weight_pct}%)
                   </span>
                 </div>
-                <div className="text-[11px] text-[var(--ug-text-secondary)]">
+                <div className="text-xs text-[var(--ug-text-secondary)]">
                   <strong>Evidência:</strong> {cat.evidence} • <strong>Teste:</strong> {cat.test}
                 </div>
-                <div className="text-[11px] text-[var(--ug-text-muted)]">
+                <div className="text-xs text-[var(--ug-text-muted)]">
                   <strong>Gap / Bloqueio:</strong> {cat.failure_or_gap} •{" "}
                   <strong>Dependência:</strong> {cat.external_dependency} •{" "}
                   <strong>Próxima ação:</strong> {cat.next_action}
@@ -392,7 +399,7 @@ export function AuditCenterWorkspace({
         <div className="ug-card rounded-xl overflow-x-auto text-xs">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-[var(--ug-border)] text-[11px] text-[var(--ug-text-muted)]">
+              <tr className="border-b border-[var(--ug-border)] text-xs text-[var(--ug-text-muted)]">
                 <th className="py-3 px-4">Funcionalidade</th>
                 <th className="py-3 px-4">Frontend</th>
                 <th className="py-3 px-4">API / Banco</th>
@@ -400,14 +407,14 @@ export function AuditCenterWorkspace({
                 <th className="py-3 px-4">Problema / Correção</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.05]">
+            <tbody className="divide-y divide-[var(--ug-border-subtle)]">
               {matrix.map((row: any, i: number) => (
-                <tr key={i} className="hover:bg-white/[0.02]">
+                <tr key={i} className="hover:bg-[var(--ug-surface-hover)]">
                   <td className="py-3 px-4 font-semibold text-[var(--ug-text-primary)]">{row.functionality}</td>
                   <td className="py-3 px-4 text-[var(--ug-text-secondary)]">{row.frontend}</td>
                   <td className="py-3 px-4 text-[var(--ug-text-muted)]">
                     <div>{row.api}</div>
-                    <div className="text-[10px]">{row.database}</div>
+                    <div className="text-xs">{row.database}</div>
                   </td>
                   <td className="py-3 px-4">
                     <StatusPill
@@ -415,9 +422,9 @@ export function AuditCenterWorkspace({
                       label={row.status}
                     />
                   </td>
-                  <td className="py-3 px-4 text-[11px] text-[var(--ug-text-muted)]">
+                  <td className="py-3 px-4 text-xs text-[var(--ug-text-muted)]">
                     <div><strong>Gap:</strong> {row.issue}</div>
-                    <div className="text-emerald-400"><strong>Ação:</strong> {row.fix}</div>
+                    <div className="text-[var(--ug-success-fg)]"><strong>Ação:</strong> {row.fix}</div>
                   </td>
                 </tr>
               ))}

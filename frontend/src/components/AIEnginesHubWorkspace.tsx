@@ -1,8 +1,81 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, Cpu, KeyRound, ShieldCheck, Sparkles, TrendingUp } from "lucide-react";
+import { CheckCircle2, Copy, Cpu, KeyRound, ShieldCheck, Sparkles, TrendingUp } from "lucide-react";
 import { FilterTabBar, MetricStrip, OriginBadge, StatusPill } from "@/components/DesignSystem";
+import { formatBRL, formatPercentBR } from "@/lib/formatters";
+import { translateEnumLabel } from "@/lib/plainLanguage";
+
+function AiExecutionResultCard({
+  result,
+  showNotice,
+}: {
+  result: any;
+  showNotice: (msg: string) => void;
+}) {
+  if (!result) return null;
+  const items = Array.isArray(result.items) ? result.items : Array.isArray(result.generated_items) ? result.generated_items : [];
+  const summaryText =
+    result.generated_text ||
+    result.prompt_generated ||
+    result.script ||
+    result.storyboard ||
+    result.output_summary ||
+    result.error ||
+    result.message ||
+    "Resultado estruturado pelo roteador de IA.";
+
+  return (
+    <div className="p-4 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border)] space-y-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <StatusPill
+            status={result.ok ? "EXECUTED" : "PENDING"}
+            label={translateEnumLabel(result.status || (result.ok ? "SUCCESS" : "BLOCKED"))}
+          />
+          {result.provider_key && (
+            <span className="font-semibold text-[var(--ug-text-primary)]">
+              {String(result.provider_key).toUpperCase()} {result.model_id ? `• ${result.model_id}` : ""}
+            </span>
+          )}
+          {result.delivery_stage && (
+            <span className="px-2 py-0.5 rounded bg-[var(--ug-surface)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
+              {translateEnumLabel(result.delivery_stage)}
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={async () => {
+            await navigator.clipboard.writeText(JSON.stringify(result, null, 2));
+            showNotice("Saída completa copiada em JSON para a área de transferência!");
+          }}
+          className="px-2.5 py-1 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] inline-flex items-center gap-1"
+        >
+          <Copy className="w-3 h-3" aria-hidden="true" />
+          <span>Copiar Saída JSON</span>
+        </button>
+      </div>
+
+      <p className="text-[var(--ug-text-secondary)] whitespace-pre-line leading-relaxed max-h-60 overflow-y-auto">
+        {summaryText}
+      </p>
+
+      {items.length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-2 border-t border-[var(--ug-border-subtle)]">
+          {items.slice(0, 6).map((it: any, idx: number) => (
+            <div key={idx} className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] space-y-0.5">
+              <div className="font-semibold text-[var(--ug-text-primary)] truncate">
+                {it.title || it.piece_type || `Item ${idx + 1}`}
+              </div>
+              {it.body && <p className="text-[var(--ug-text-muted)] line-clamp-2">{it.body}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function AIEnginesHubWorkspace({
   aiEnginesConfig,
@@ -102,15 +175,15 @@ export function AIEnginesHubWorkspace({
             <div className="flex flex-wrap items-center gap-2">
               <StatusPill
                 status={hasRealKey ? "EXECUTED" : "PENDING"}
-                label={hasRealKey ? "GEMINI CONECTADO (CHAVE ATIVA)" : "AGUARDANDO CHAVE GRATUITA (BYO-KEY)"}
+                label={hasRealKey ? "Gemini Conectado (Chave Ativa)" : "Aguardando Chave Gratuita (BYO-Key)"}
               />
-              <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 text-[11px] font-medium">
-                MODO: {aiEnginesConfig.configuration?.cost_policy_mode || "FREE_ONLY"}
+              <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] text-xs font-medium">
+                Modo: {aiEnginesConfig.configuration?.cost_policy_mode || "FREE_ONLY"}
               </span>
             </div>
-            <h3 className="text-base font-semibold text-[var(--ug-text-primary)]">
-              UNION AI ENGINE HUB — Central Multimotor com Governança de Custos
-            </h3>
+            <h1 className="text-lg font-semibold text-[var(--ug-text-primary)]">
+              UNION AI Engine Hub — Central Multimotor com Governança de Custos
+            </h1>
             <p className="text-xs text-[var(--ug-text-muted)]">
               Motor Prioritário: <strong>{defaultProviderKey.toUpperCase()}</strong> ({aiEnginesConfig.configuration?.default_text_model}) • Trava gratuita ativa por padrão.
             </p>
@@ -119,23 +192,23 @@ export function AIEnginesHubWorkspace({
             <button
               type="button"
               onClick={() => setAiHubSubmenu("providers")}
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+              className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold"
             >
-              CONFIGURAR GEMINI
+              Configurar Gemini
             </button>
             <button
               type="button"
               onClick={() => setAiHubSubmenu("tests")}
               className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
             >
-              TESTAR MOTOR
+              Testar Motor
             </button>
             <button
               type="button"
               onClick={() => setAiHubSubmenu("campaigns_ai")}
-              className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.05] text-[var(--ug-text-primary)] text-xs font-semibold"
+              className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] text-xs font-semibold"
             >
-              GERAR CAMPANHA COMPLETA
+              Gerar Campanha
             </button>
           </div>
         </div>
@@ -194,27 +267,6 @@ export function AIEnginesHubWorkspace({
             ]}
           />
 
-          <div className="ug-card rounded-xl p-4 flex flex-wrap gap-2">
-            <button type="button" onClick={() => setAiHubSubmenu("providers")} className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">
-              CONFIGURAR GEMINI
-            </button>
-            <button type="button" onClick={() => setAiHubSubmenu("models")} className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">
-              SELECIONAR MOTOR
-            </button>
-            <button type="button" onClick={() => setAiHubSubmenu("campaigns_ai")} className="px-3.5 py-2 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.05] text-[var(--ug-text-primary)] text-xs font-semibold">
-              GERAR CAMPANHA COMPLETA
-            </button>
-            <button type="button" onClick={() => setAiHubSubmenu("image_studio")} className="px-3.5 py-2 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.05] text-[var(--ug-text-primary)] text-xs font-semibold">
-              GERAR IMAGEM
-            </button>
-            <button type="button" onClick={() => setAiHubSubmenu("video_studio")} className="px-3.5 py-2 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.05] text-[var(--ug-text-primary)] text-xs font-semibold">
-              GERAR ROTEIRO DE VÍDEO
-            </button>
-            <button type="button" onClick={() => setAiHubSubmenu("tests")} className="px-3.5 py-2 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.05] text-[var(--ug-text-primary)] text-xs font-semibold">
-              TESTAR MOTOR
-            </button>
-          </div>
-
           {telemetryData?.providers_telemetry && (
             <div className="ug-card rounded-xl p-4 space-y-2.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -228,12 +280,12 @@ export function AIEnginesHubWorkspace({
                   <div key={tp.provider_key} className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] space-y-0.5">
                     <div className="flex items-center justify-between font-semibold text-[var(--ug-text-primary)]">
                       <span className="truncate">{tp.provider_key}</span>
-                      <span className={tp.circuit_breaker_open ? "text-red-400 text-[10px]" : "text-emerald-400 text-[10px]"}>
-                        {tp.circuit_breaker_open ? "CIRCUIT OPEN" : tp.status}
+                      <span className={tp.circuit_breaker_open ? "text-[var(--ug-danger-fg)] text-xs" : "text-[var(--ug-success-fg)] text-xs"}>
+                        {tp.circuit_breaker_open ? "Circuito Aberto" : translateEnumLabel(tp.status)}
                       </span>
                     </div>
-                    <div className="text-[11px] text-[var(--ug-text-muted)] tabular-nums">
-                      {tp.success_runs}/{tp.total_runs} ok • {tp.avg_latency_ms}ms • R$ {tp.confirmed_cost_brl}
+                    <div className="text-xs text-[var(--ug-text-muted)] tabular-nums">
+                      {tp.success_runs}/{tp.total_runs} ok • {tp.avg_latency_ms}ms • {formatBRL(tp.confirmed_cost_brl)}
                     </div>
                   </div>
                 ))}
@@ -244,7 +296,7 @@ export function AIEnginesHubWorkspace({
       )}
 
       {aiHubSubmenu === "providers" && (
-        <div className="ug-card rounded-xl divide-y divide-white/[0.05] text-xs">
+        <div className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)] text-xs">
           {(aiEnginesConfig.providers || []).map((p: any) => (
             <div key={p.provider_key} className="p-5 space-y-3">
               <div className="flex flex-wrap justify-between items-start gap-2">
@@ -270,11 +322,12 @@ export function AIEnginesHubWorkspace({
                   <span className="text-[11px] text-indigo-400">Último Teste: {p.last_test_status}</span>
                 )}
               </div>
-              <p className="text-[var(--ug-text-secondary)] text-[11px]">{p.limitations_text}</p>
+              <p className="text-[var(--ug-text-secondary)] text-xs">{p.limitations_text}</p>
               {p.provider_key === "openai_compatible" && (
                 <input
                   value={aiEndpointInputs[p.provider_key] ?? p.base_url ?? ""}
                   onChange={(e) => setAiEndpointInputs({ ...aiEndpointInputs, [p.provider_key]: e.target.value })}
+                  aria-label={`Endpoint Base URL para ${p.name}`}
                   placeholder="Endpoint Base URL explícito (ex.: http://localhost:11434/v1)"
                   className="w-full px-3 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
                 />
@@ -305,9 +358,9 @@ export function AIEnginesHubWorkspace({
                     setAiEnginesConfig(refreshed);
                     showNotice(`Credencial de ${p.name} criptografada e salva!`);
                   }}
-                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+                  className="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
                 >
-                  {p.provider_key === "gemini" ? "CONFIGURAR GEMINI" : "Salvar Chave"}
+                  {p.provider_key === "gemini" ? "Salvar Chave Gemini" : "Salvar Chave"}
                 </button>
                 <button
                   type="button"
@@ -322,7 +375,7 @@ export function AIEnginesHubWorkspace({
                   }}
                   className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
                 >
-                  TESTAR MOTOR
+                  Testar Conexão
                 </button>
               </div>
             </div>
@@ -331,7 +384,7 @@ export function AIEnginesHubWorkspace({
       )}
 
       {aiHubSubmenu === "models" && (
-        <div className="ug-card rounded-xl divide-y divide-white/[0.05] text-xs">
+        <div className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)] text-xs">
           {(aiEnginesConfig.models || []).map((m: any) => {
             const isDefault = aiEnginesConfig.configuration?.default_text_model === m.model_id;
             return (
@@ -339,9 +392,9 @@ export function AIEnginesHubWorkspace({
                 <div className="space-y-0.5 max-w-2xl">
                   <div className="font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
                     <span>{m.display_name}</span>
-                    <span className="px-2 py-0.5 rounded bg-white/[0.05] text-[10px] text-emerald-400">{m.cost_tier}</span>
+                    <span className="px-2 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-xs text-[var(--ug-success-fg)]">{m.cost_tier}</span>
                   </div>
-                  <div className="text-[11px] text-[var(--ug-text-muted)]">
+                  <div className="text-xs text-[var(--ug-text-muted)]">
                     Provedor: {m.provider_key} • Modalidade: {m.modality} • {m.known_quota_note}
                   </div>
                 </div>
@@ -359,10 +412,10 @@ export function AIEnginesHubWorkspace({
                     showNotice(`Motor selecionado: ${m.provider_key} / ${m.model_id}`);
                   }}
                   className={`px-3.5 py-1.5 rounded-lg font-semibold ${
-                    isDefault ? "bg-emerald-600 text-white" : "bg-indigo-600 hover:bg-indigo-500 text-white"
+                    isDefault ? "bg-emerald-700 text-white" : "bg-indigo-600 hover:bg-indigo-500 text-white"
                   }`}
                 >
-                  {isDefault ? "✓ MOTOR SELECIONADO" : "SELECIONAR MOTOR"}
+                  {isDefault ? "✓ Motor Selecionado" : "Selecionar Motor"}
                 </button>
               </div>
             );
@@ -374,7 +427,7 @@ export function AIEnginesHubWorkspace({
         <div className="space-y-4 text-xs">
           <div className="ug-card rounded-xl p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">Política de Custos (FREE_ONLY vs OWNER_APPROVED)</h4>
+              <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Política de Custos (FREE_ONLY vs OWNER_APPROVED)</h2>
               <button
                 type="button"
                 disabled={benchmarkBusy}
@@ -399,7 +452,7 @@ export function AIEnginesHubWorkspace({
                   }}
                   className={`px-4 py-2 rounded-lg font-semibold border ${
                     aiEnginesConfig.configuration?.cost_policy_mode === mode
-                      ? "bg-emerald-600 border-emerald-500 text-white"
+                      ? "bg-emerald-700 border-emerald-500 text-white"
                       : "border-[var(--ug-border)] text-[var(--ug-text-secondary)]"
                   }`}
                 >
@@ -415,8 +468,8 @@ export function AIEnginesHubWorkspace({
                 <div className="font-semibold text-[var(--ug-text-primary)]">
                   Resultado do Benchmark ({benchmarkData.agents_total} agentes • {benchmarkData.elapsed_ms}ms)
                 </div>
-                <span className="text-[11px] text-emerald-400">
-                  Híbridos LLM: {benchmarkData.hybrid_agents_count} • Determinísticos: {benchmarkData.deterministic_agents_count} • Custo: R$ 0,00
+                <span className="text-xs text-[var(--ug-success-fg)]">
+                  Híbridos LLM: {benchmarkData.hybrid_agents_count} • Determinísticos: {benchmarkData.deterministic_agents_count} • Custo: {formatBRL(0)}
                 </span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -426,18 +479,18 @@ export function AIEnginesHubWorkspace({
                       <span className="font-semibold text-[var(--ug-text-primary)] truncate">{ag.agent_name}</span>
                       <StatusPill status={ag.execution_mode === "HYBRID" ? "PENDING" : "EXECUTED"} label={ag.execution_mode} />
                     </div>
-                    <div className="text-[11px] text-[var(--ug-text-muted)]">{ag.notes}</div>
+                    <div className="text-xs text-[var(--ug-text-muted)]">{ag.notes}</div>
                   </div>
                 ))}
               </div>
             </div>
           )}
 
-          <div className="ug-card rounded-xl divide-y divide-white/[0.05]">
+          <div className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)]">
             {Object.values(aiEnginesConfig.configuration?.agent_routing || {}).map((ag: any) => (
               <div key={ag.agent_id} className="px-5 py-3 flex flex-wrap justify-between items-center gap-2">
                 <div className="font-medium text-[var(--ug-text-primary)]">{ag.agent_name} ({ag.agent_id})</div>
-                <div className="text-[11px] text-[var(--ug-text-muted)] tabular-nums">
+                <div className="text-xs text-[var(--ug-text-muted)] tabular-nums">
                   Motor: {ag.provider_key} • Modelo: {ag.model_id} • Limite: {ag.daily_limit}/dia
                 </div>
               </div>
@@ -448,29 +501,32 @@ export function AIEnginesHubWorkspace({
 
       {aiHubSubmenu === "campaigns_ai" && (
         <div className="ug-card rounded-xl p-5 space-y-4 text-xs">
-          <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">Motor de Campanhas AI</h4>
+          <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Motor de Campanhas AI</h2>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
             <input
               value={aiGenTopic}
               onChange={(e) => setAiGenTopic(e.target.value)}
+              aria-label="Nome ou oferta da campanha"
               placeholder="Nome / Oferta da Campanha"
               className="md:col-span-2 px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
             />
             <select
               value={aiGenMode}
               onChange={(e) => setAiGenMode(e.target.value)}
+              aria-label="Escopo de geração da campanha"
               className="px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
             >
-              <option value="FULL_CAMPAIGN">GERAR CAMPANHA COMPLETA (25 Itens)</option>
-              <option value="SINGLE_PIECE">GERAR PEÇA INDIVIDUAL</option>
+              <option value="FULL_CAMPAIGN">Gerar Campanha Completa (25 Itens)</option>
+              <option value="SINGLE_PIECE">Gerar Peça Individual</option>
             </select>
             <select
               value={aiPieceType}
               onChange={(e) => setAiPieceType(e.target.value)}
+              aria-label="Tipo de peça para campanha AI"
               className="px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
             >
               {["ALL", "POST", "IMAGE", "VIDEO", "COPY", "EMAIL", "ARTICLE", "LANDING_PAGE", "CAROUSEL", "AD", "SCRIPT", "SEO", "CTA"].map((pt) => (
-                <option key={pt} value={pt}>{pt}</option>
+                <option key={pt} value={pt}>{translateEnumLabel(pt)}</option>
               ))}
             </select>
           </div>
@@ -500,32 +556,30 @@ export function AIEnginesHubWorkspace({
             }}
             className="px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
           >
-            GERAR CAMPANHA COMPLETA
+            {aiGenLoading ? "Gerando..." : "Gerar Campanha com IA"}
           </button>
-          {aiGenResult && (
-            <pre className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-secondary)] max-h-80 overflow-y-auto whitespace-pre-wrap text-[11px]">
-              {JSON.stringify(aiGenResult, null, 2)}
-            </pre>
-          )}
+          <AiExecutionResultCard result={aiGenResult} showNotice={showNotice} />
         </div>
       )}
 
       {aiHubSubmenu === "image_studio" && (
         <div className="ug-card rounded-xl p-5 space-y-4 text-xs">
-          <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">AI Image Studio (Capacidade &amp; Custo Real)</h4>
+          <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">AI Image Studio (Capacidade &amp; Custo Real)</h2>
           <p className="text-[var(--ug-text-muted)]">
-            Modelos gratuitos de texto geram prompts estruturados (`PROMPT_ONLY`). Renderização direta paga exige `OWNER_APPROVED` + faturamento externo ativo.
+            Modelos gratuitos de texto geram prompts estruturados (PROMPT_ONLY). Renderização direta paga exige OWNER_APPROVED + faturamento externo ativo.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <input
               value={aiImgPrompt}
               onChange={(e) => setAiImgPrompt(e.target.value)}
+              aria-label="Prompt técnico de imagem"
               placeholder="Prompt da imagem..."
               className="md:col-span-2 px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
             />
             <select
               value={aiImgMode}
               onChange={(e) => setAiImgMode(e.target.value)}
+              aria-label="Modo de operação do Image Studio"
               className="px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
             >
               <option value="GENERATE_IMAGE">Renderizar Imagem (Imagen 3 / DALL-E 3)</option>
@@ -546,19 +600,15 @@ export function AIEnginesHubWorkspace({
             }}
             className="px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
           >
-            GERAR IMAGEM
+            Gerar Saída Visual
           </button>
-          {aiGenResult && (
-            <pre className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-secondary)] max-h-72 overflow-y-auto whitespace-pre-wrap text-[11px]">
-              {JSON.stringify(aiGenResult, null, 2)}
-            </pre>
-          )}
+          <AiExecutionResultCard result={aiGenResult} showNotice={showNotice} />
         </div>
       )}
 
       {aiHubSubmenu === "video_studio" && (
         <div className="ug-card rounded-xl p-5 space-y-4 text-xs">
-          <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">AI Video Studio (Roteiro vs Renderização)</h4>
+          <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">AI Video Studio (Roteiro vs Renderização)</h2>
           <p className="text-[var(--ug-text-muted)]">
             Roteiro/storyboard são entregues gratuitamente; renderização direta de vídeo pago nunca ocorre sem autorização explícita.
           </p>
@@ -566,12 +616,14 @@ export function AIEnginesHubWorkspace({
             <input
               value={aiVidPrompt}
               onChange={(e) => setAiVidPrompt(e.target.value)}
+              aria-label="Tema ou briefing do vídeo"
               placeholder="Tema do vídeo..."
               className="md:col-span-2 px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
             />
             <select
               value={aiVidStage}
               onChange={(e) => setAiVidStage(e.target.value)}
+              aria-label="Estágio de entrega de vídeo"
               className="px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
             >
               <option value="SCRIPT_AND_STORYBOARD">Roteiro + Storyboard (STORYBOARD_ONLY)</option>
@@ -593,26 +645,22 @@ export function AIEnginesHubWorkspace({
             }}
             className="px-5 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold"
           >
-            GERAR ROTEIRO DE VÍDEO
+            Gerar Roteiro de Vídeo
           </button>
-          {aiGenResult && (
-            <pre className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-secondary)] max-h-72 overflow-y-auto whitespace-pre-wrap text-[11px]">
-              {JSON.stringify(aiGenResult, null, 2)}
-            </pre>
-          )}
+          <AiExecutionResultCard result={aiGenResult} showNotice={showNotice} />
         </div>
       )}
 
       {aiHubSubmenu === "usage_costs" && (
-        <div className="ug-card rounded-xl divide-y divide-white/[0.05] text-xs">
+        <div className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)] text-xs">
           {Object.entries(aiEnginesConfig.usage_and_costs?.by_cost_classification || {}).map(([bucket, info]: [string, any]) => (
             <div key={bucket} className="px-5 py-3 flex justify-between items-center tabular-nums">
               <div>
-                <div className="font-semibold text-[var(--ug-text-primary)]">{bucket}</div>
-                <div className="text-[11px] text-[var(--ug-text-muted)]">{info.requests} reqs • {info.tokens} tokens</div>
+                <div className="font-semibold text-[var(--ug-text-primary)]">{translateEnumLabel(bucket)}</div>
+                <div className="text-xs text-[var(--ug-text-muted)]">{info.requests} reqs • {info.tokens} tokens</div>
               </div>
-              <span className="text-emerald-400 font-semibold">
-                {info.estimated_cost_brl === null ? "DESCONHECIDO" : `R$ ${info.estimated_cost_brl}`}
+              <span className="text-[var(--ug-success-fg)] font-semibold">
+                {info.estimated_cost_brl === null ? "Sob consulta" : formatBRL(info.estimated_cost_brl)}
               </span>
             </div>
           ))}
@@ -622,7 +670,7 @@ export function AIEnginesHubWorkspace({
       {(aiHubSubmenu === "history" || aiHubSubmenu === "tests") && (
         <div className="ug-card rounded-xl overflow-hidden text-xs">
           <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex justify-between items-center">
-            <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">Histórico de Execuções &amp; Testes</h4>
+            <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Histórico de Execuções &amp; Testes</h2>
             <button
               type="button"
               onClick={async () => {
@@ -650,22 +698,22 @@ export function AIEnginesHubWorkspace({
               }}
               className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
             >
-              TESTAR MOTOR
+              Testar Motor
             </button>
           </div>
-          <div className="divide-y divide-white/[0.05] max-h-96 overflow-y-auto">
+          <div className="divide-y divide-[var(--ug-border-subtle)] max-h-96 overflow-y-auto">
             {(aiEnginesConfig.recent_executions || []).map((ex: any) => (
               <div key={ex.execution_uuid} className="px-5 py-3 flex flex-wrap justify-between items-center gap-2">
                 <div>
                   <div className="font-medium text-[var(--ug-text-primary)]">
-                    {ex.task_type} • {ex.requested_provider}:{ex.requested_model} → {ex.executed_provider || "NENHUM"}:{ex.executed_model || "-"}
+                    {ex.task_type} • {ex.requested_provider}:{ex.requested_model} → {ex.executed_provider || "Nenhum"}:{ex.executed_model || "-"}
                   </div>
-                  <div className="text-[11px] text-[var(--ug-text-muted)]">
-                    Origem: {ex.execution_origin} • {ex.cost_classification} • {ex.total_tokens} tokens
+                  <div className="text-xs text-[var(--ug-text-muted)]">
+                    Origem: {ex.execution_origin} • {translateEnumLabel(ex.cost_classification)} • {ex.total_tokens} tokens
                   </div>
-                  {ex.error_message && <div className="text-amber-400 text-[11px]">{ex.error_message}</div>}
+                  {ex.error_message && <div className="text-[var(--ug-warning-fg)] text-xs">{ex.error_message}</div>}
                 </div>
-                <StatusPill status={ex.status === "SUCCESS" ? "EXECUTED" : "PENDING"} label={ex.status} />
+                <StatusPill status={ex.status === "SUCCESS" ? "EXECUTED" : "PENDING"} label={translateEnumLabel(ex.status)} />
               </div>
             ))}
           </div>
@@ -710,11 +758,11 @@ export function PlansAndUsagePanel({
     <section className="ug-card rounded-xl p-5 space-y-5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
-            <TrendingUp className="w-4 h-4 text-indigo-400" aria-hidden="true" />
+          <h2 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
             <span>Planos PLG &amp; Consumo do Workspace</span>
-          </h3>
-          <p className="text-[11px] text-[var(--ug-text-muted)] mt-0.5">
+          </h2>
+          <p className="text-xs text-[var(--ug-text-muted)] mt-0.5">
             Medidores reais e prontidão de cobrança: <strong>{billingReady ? (billingReady.charge_enabled ? "Cobrança Ativa" : "Cobrança desativada (autorização explícita exigida)") : "Sem cobrança automática ativa"}</strong>.
           </p>
         </div>
@@ -728,13 +776,13 @@ export function PlansAndUsagePanel({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {meters.map((m: any) => (
             <div key={m.label} className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] space-y-1.5">
-              <div className="flex justify-between items-center text-[11px]">
+              <div className="flex justify-between items-center text-xs">
                 <span className="text-[var(--ug-text-secondary)] truncate">{m.label}</span>
                 <span className="font-semibold text-[var(--ug-text-primary)] tabular-nums">
                   {m.used}/{m.limit}
                 </span>
               </div>
-              <div className="h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+              <div className="h-1.5 rounded-full bg-[var(--ug-surface-2)] overflow-hidden">
                 <div
                   className={`h-full rounded-full ${m.near_limit ? "bg-amber-400" : "bg-indigo-500"}`}
                   style={{ width: `${Math.min(100, m.usage_pct || 0)}%` }}
@@ -761,15 +809,15 @@ export function PlansAndUsagePanel({
                 <div className="flex justify-between items-start gap-1">
                   <div className="font-semibold text-sm text-[var(--ug-text-primary)]">{pl.name}</div>
                 </div>
-                <div className="text-[11px] font-semibold text-indigo-400 tabular-nums">
+                <div className="text-xs font-semibold text-[var(--ug-accent-fg)] tabular-nums">
                   {pl.recommended_price_usd === 0
                     ? "R$ 0 / mês"
-                    : `Ref.: R$ ${pl.monthly_price_reference_brl}/mês ($${pl.recommended_price_usd})`}
+                    : `Ref.: ${formatBRL(pl.monthly_price_reference_brl)}/mês ($${pl.recommended_price_usd})`}
                 </div>
-                <div className="text-[11px] text-[var(--ug-text-muted)]">
+                <div className="text-xs text-[var(--ug-text-muted)]">
                   Até {pl.max_companies} empresa(s) • {pl.agents_included.length} agentes
                 </div>
-                <ul className="space-y-1 text-[11px] text-[var(--ug-text-secondary)]">
+                <ul className="space-y-1 text-xs text-[var(--ug-text-secondary)]">
                   {(pl.features || []).slice(0, 4).map((f: string, idx: number) => (
                     <li key={idx}>• {f}</li>
                   ))}

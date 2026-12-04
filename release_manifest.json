@@ -1,16 +1,40 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.5.1",
+  "current_version": "2.5.2",
   "semver": {
     "major": 2,
     "minor": 5,
-    "patch": 1
+    "patch": 2
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.5.1",
-  "phase": "ESTABILIZAÇÃO PÓS-FASE 28",
+  "git_tag": "v2.5.2",
+  "phase": "ONDA 0 — SEGURANÇA, CONFIABILIDADE DOS DADOS & FUNDAÇÃO WCAG 2.2 AA",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.5.2",
+      "git_tag": "v2.5.2",
+      "release_date": "2026-12-04",
+      "phase": "ONDA 0",
+      "title": "Hardening de Login, Revogação Global de Sessões, Fonte Única da Verdade KPIs, WCAG 2.2 AA Dark/Light & Fundação Redesign",
+      "environment_default": "production",
+      "deploy_status": "PUBLISHED",
+      "features": [
+        "Revogação global de sessões via token_version (POST /api/v1/auth/logout-all e invalidação automática na troca de senha) + painel Segurança da Conta na UI",
+        "Fonte única da verdade para KPIs financeiros, CRM/Win Rate, Plano Diário, Operational Dashboard, Multinegócio, SEO e matriz normalizada de integrações (REAL_ONLY)",
+        "Tokens WCAG 2.2 AA completos Dark/Light em globals.css & DesignSystem.tsx + utilitários pt-BR unificados (formatters.ts) e tradução humana de enums"
+      ],
+      "fixes": [
+        "Remoção integral de credenciais padrão e autopreenchimento da tela pública de Login e de config.py fallback",
+        "Correção da sobreposição de texto em Fábrica de Conteúdo, dupla escapagem HTML (&amp;amp;) em Calendário & Redes, colisão Ctrl+K sobre Drawers e exposição de blocos <pre>{JSON.stringify}</pre>",
+        "Correção de <h1> único por tela logada, eliminação de saltos h2->h4, label explícito de checkbox, MetricStrip adaptativo anti-célula órfã em tablet e code-splitting por workspace via next/dynamic"
+      ],
+      "security_improvements": [
+        "Zero credenciais em claro em frontend/out, JS chunks, source maps e backend config; validação SHA-256 de senhas antigas invalidadas",
+        "Prevenção de vazamento de estado de formulário entre tenants ao alternar workspaces no frontend (lastSyncedTenantId + reset)"
+      ],
+      "tests_summary": "Suite pytest + Matriz de consistência + Segurança/RBAC + TypeScript/Next build + Verificação WCAG/Responsiva em 7 viewports e regressão Fases 22–28"
+    },
     {
       "version": "2.5.1",
       "git_tag": "v2.5.1",

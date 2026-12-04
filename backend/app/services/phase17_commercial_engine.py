@@ -1961,8 +1961,12 @@ def build_multibusiness_financial_summary(
             r.amount for r in u_fin if r.record_type == "AD_SPEND" and r.data_origin in ("REAL", "IMPORTED")
         ]
 
-        open_deals = [d for d in u_deals if d.status == "OPEN"]
-        won_deals = [d for d in u_deals if d.status == "WON" and d.data_origin in ("REAL", "IMPORTED")]
+        non_real_origins = {"TEST", "SIMULATION", "DEMO"}
+        u_leads_real = [l for l in u_leads if (getattr(l, "data_origin", "REAL") or "REAL").upper() not in non_real_origins]
+        u_deals_real = [d for d in u_deals if (getattr(d, "data_origin", "REAL") or "REAL").upper() not in non_real_origins]
+
+        open_deals = [d for d in u_deals_real if d.status == "OPEN" and (d.stage or "").upper() not in ("CLOSED_WON", "CLOSED_LOST")]
+        won_deals = [d for d in u_deals_real if (d.status == "WON" or (d.stage or "").upper() == "CLOSED_WON") and d.data_origin in ("REAL", "IMPORTED")]
 
         gross_rev = round(sum(real_revenues), 2)
         total_exp = round(sum(expenses), 2)
@@ -1986,7 +1990,7 @@ def build_multibusiness_financial_summary(
         ltv = round(avg_ticket * 6.0, 2)
         roi_pct = round(((gross_rev - total_exp) / total_exp) * 100.0, 2) if total_exp > 0 else 0.0
         roas = round(gross_rev / total_ad, 2) if total_ad > 0 else 0.0
-        conv_rate = round((len(won_deals) / len(u_leads)) * 100.0, 2) if u_leads else 0.0
+        conv_rate = round((len(won_deals) / len(u_leads_real)) * 100.0, 2) if u_leads_real else 0.0
 
         goal_val = sum(
             u.monthly_revenue_goal_brl for u in units if (ucode is None or u.code == ucode)
@@ -2002,7 +2006,7 @@ def build_multibusiness_financial_summary(
                 "ad_spend_brl": total_ad,
                 "net_profit_brl": net_profit,
                 "margin_pct": margin_pct,
-                "leads_total": len(u_leads),
+                "leads_total": len(u_leads_real),
                 "proposals_total": len(u_props),
                 "deals_won_count": len(won_deals),
                 "conversion_rate_pct": conv_rate,

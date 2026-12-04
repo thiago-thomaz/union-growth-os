@@ -82,10 +82,16 @@ def get_crm_revenue_intelligence_service(db: Session, tenant_id: int) -> dict[st
                     }
                 )
 
-    open_deals = [d for d in real_deals if (d.stage or "").upper() not in ("CLOSED_WON", "CLOSED_LOST")]
-    won_deals = [d for d in real_deals if (d.stage or "").upper() == "CLOSED_WON"]
+    open_deals = [d for d in real_deals if (d.stage or "").upper() not in ("CLOSED_WON", "CLOSED_LOST") and (d.status or "").upper() not in ("WON", "LOST")]
+    won_deals = [d for d in real_deals if (d.stage or "").upper() == "CLOSED_WON" or (d.status or "").upper() == "WON"]
+    lost_deals = [d for d in real_deals if (d.stage or "").upper() == "CLOSED_LOST" or (d.status or "").upper() == "LOST"]
     avg_ticket = round(sum(float(d.value or 0.0) for d in won_deals) / len(won_deals), 2) if won_deals else 0.0
-    win_rate_pct = round((len(won_deals) / len(real_deals)) * 100.0, 1) if real_deals else 0.0
+    closed_total = len(won_deals) + len(lost_deals)
+    win_rate_pct = (
+        round((len(won_deals) / closed_total) * 100.0, 1)
+        if closed_total > 0
+        else (round((len(won_deals) / len(real_deals)) * 100.0, 1) if real_deals else 0.0)
+    )
 
     next_best_actions: list[dict[str, Any]] = []
     if hot_uncontacted_leads:

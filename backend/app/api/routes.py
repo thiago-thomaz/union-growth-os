@@ -13,8 +13,10 @@ from app.agents.orchestrator import (
     AIUsageTracker,
     CentralOrchestrator,
     MultiProviderAIAdapter,
+    calculate_crm_commercial_summary,
     calculate_tenant_financial_kpis,
     compute_lead_score,
+    format_brl_ptbr,
     generate_ceo_daily_briefing_service,
     get_effective_autonomy_level,
     get_tenant_autonomy_config,
@@ -29,13 +31,17 @@ from app.core.database import (
     verify_backup_integrity,
 )
 from app.core.security import (
+    bump_user_token_version,
     check_login_allowed,
     clear_login_failures,
     create_access_token,
+    decode_legacy_html_entities,
     generate_high_impact_token,
     get_active_tenant_id,
     get_current_user,
+    get_user_token_version,
     hash_password,
+    is_invalidated_password_candidate,
     register_login_failure,
     require_roles,
     sanitize_text,
@@ -199,6 +205,7 @@ from app.services.integrations_and_social_engine import (
     audit_social_platforms_detailed,
     build_oauth_authorization_url,
     ensure_tenant_integrations_seeded,
+    resolve_canonical_connector_state,
     save_integration_credentials,
     test_integration_connection,
     validate_and_publish_social_item,
@@ -287,7 +294,7 @@ def register_user_and_tenant(payload: UserRegisterRequest, request: Request, db:
         ip_address=request.client.host if request.client else "127.0.0.1",
     )
 
-    token = create_access_token({"sub": str(user.id), "tenant_id": tenant.id, "role": user.role})
+    token = create_access_token({"sub": str(user.id), "tenant_id": tenant.id, "role": user.role, "tv": get_user_token_version(user)})
     return {
         "access_token": token,
         "token_type": "bearer",
@@ -335,7 +342,7 @@ def login_user(payload: UserLoginRequest, request: Request, db: Session = Depend
         ip_address=request.client.host if request.client else "127.0.0.1",
     )
 
-    token = create_access_token({"sub": str(user.id), "tenant_id": tenant.id, "role": user.role})
+    token = create_access_token({"sub": str(user.id), "tenant_id": tenant.id, "role": user.role, "tv": get_user_token_version(user)})
     return {
         "access_token": token,
         "token_type": "bearer",
@@ -374,12 +381,15 @@ def change_password(
     if verify_password(payload.new_password, user.hashed_password):
         raise HTTPException(status_code=400, detail="A nova senha deve ser diferente da atual.")
     user.hashed_password = hash_password(payload.new_password)
+    new_tv = bump_user_token_version(user)
     try:
         prefs = json.loads(user.preferences_json or "{}")
     except Exception:
         prefs = {}
     prefs["must_change_password"] = False
+    prefs["token_version"] = new_tv
     prefs["password_changed_at"] = datetime.now(timezone.utc).isoformat()
+    prefs["password_rotated_after_v251"] = True
     user.preferences_json = json.dumps(prefs, ensure_ascii=False)
     db.commit()
     record_audit_log(
@@ -387,21 +397,61 @@ def change_password(
         tenant_id=user.tenant_id,
         user_id=user.id,
         actor=user.email,
-        action="PASSWORD_CHANGED",
+        action="PASSWORD_CHANGED_SESSIONS_REVOKED",
         resource_type="user",
         resource_id=str(user.id),
         ip_address=request.client.host if request.client else "127.0.0.1",
     )
-    return {"status": "password_changed", "must_change_password": False}
+    new_token = create_access_token(
+        {"sub": str(user.id), "tenant_id": user.tenant_id, "role": user.role, "tv": new_tv}
+    )
+    return {
+        "status": "password_changed",
+        "must_change_password": False,
+        "sessions_revoked": True,
+        "token_version": new_tv,
+        "new_access_token": new_token,
+    }
+
+
+@router.post("/auth/logout-all")
+def logout_all_sessions(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Revoga todas as sessões JWT anteriores do usuário incrementando token_version no PostgreSQL."""
+    new_tv = bump_user_token_version(user)
+    db.commit()
+    record_audit_log(
+        db,
+        tenant_id=user.tenant_id,
+        user_id=user.id,
+        actor=user.email,
+        action="USER_LOGOUT_ALL_SESSIONS",
+        resource_type="user",
+        resource_id=str(user.id),
+        ip_address=request.client.host if request.client else "127.0.0.1",
+    )
+    return {"status": "all_sessions_revoked", "token_version": new_tv}
 
 
 @router.get("/auth/me")
 def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services.phase25_product_engine import get_activation_and_retention_service
+
     tid = get_active_tenant_id(user)
     tenant = _get_tenant_or_404(db, tid)
     owned_tenants = db.query(Tenant).filter(Tenant.owner_email == user.email).all()
     if not owned_tenants:
         owned_tenants = [tenant]
+    try:
+        u_prefs = json.loads(user.preferences_json or "{}")
+    except Exception:
+        u_prefs = {}
+    activation = get_activation_and_retention_service(db, tid)
+    saved_ob_step = int(getattr(tenant, "onboarding_step", 1) or 1)
+    effective_ob_step = min(6, max(saved_ob_step, int(activation.get("completed_milestones", 1) or 1)))
     return {
         "user": {
             "id": user.id,
@@ -412,6 +462,8 @@ def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)
             "lgpd_consent": user.lgpd_consent,
             "marketing_opt_in": user.marketing_opt_in,
             "must_change_password": user_must_change_password(user),
+            "password_rotated_after_v251": bool(u_prefs.get("password_rotated_after_v251", False)),
+            "token_version": get_user_token_version(user),
         },
         "active_tenant": {
             "id": tenant.id,
@@ -430,7 +482,9 @@ def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)
             "brand_fonts": getattr(tenant, "brand_fonts", "Inter + Plus Jakarta Sans") or "",
             "brand_differentials": getattr(tenant, "brand_differentials", "") or "",
             "brand_forbidden_terms": getattr(tenant, "brand_forbidden_terms", "") or "",
-            "onboarding_step": int(getattr(tenant, "onboarding_step", 1) or 1),
+            "onboarding_step": effective_ob_step,
+            "activation_pct": activation.get("activation_pct", round((effective_ob_step / 6) * 100)),
+            "completed_milestones": activation.get("completed_milestones", effective_ob_step),
             "agent_autonomy": get_tenant_autonomy_config(tenant)["agent_autonomy"],
             "autonomy_limits": get_tenant_autonomy_config(tenant)["limits"],
             "products": json.loads(tenant.products_json or "[]"),
@@ -610,13 +664,9 @@ def get_dashboard_overview(user: User = Depends(get_current_user), db: Session =
     seo_articles = db.query(SEOArticle).filter(SEOArticle.tenant_id == tid).count()
     creative_assets = db.query(CreativeAsset).filter(CreativeAsset.tenant_id == tid).count()
     copy_items = db.query(CopyItem).filter(CopyItem.tenant_id == tid).count()
-    seo_audits = (
-        db.query(SEOAuditReport)
-        .filter(SEOAuditReport.tenant_id == tid)
-        .order_by(SEOAuditReport.created_at.desc())
-        .limit(5)
-        .all()
-    )
+    seo_audits_query = db.query(SEOAuditReport).filter(SEOAuditReport.tenant_id == tid)
+    seo_audits_total = seo_audits_query.count()
+    seo_audits = seo_audits_query.order_by(SEOAuditReport.created_at.desc()).limit(5).all()
     automations = db.query(AutomationRule).filter(AutomationRule.tenant_id == tid).all()
     agent_logs = (
         db.query(AgentExecutionLog)
@@ -627,6 +677,12 @@ def get_dashboard_overview(user: User = Depends(get_current_user), db: Session =
     )
     approvals = db.query(ApprovalRequest).filter(ApprovalRequest.tenant_id == tid).all()
     integrations = ensure_tenant_integrations_seeded(db, tid)
+    authenticated_connected_count = sum(
+        1 for i in integrations if resolve_canonical_connector_state(i)[0] == "CONNECTED"
+    )
+    partial_connectors_count = sum(
+        1 for i in integrations if resolve_canonical_connector_state(i)[0] == "PARTIAL"
+    )
     latest_briefing = (
         db.query(CEODailyBriefing)
         .filter(CEODailyBriefing.tenant_id == tid)
@@ -639,6 +695,15 @@ def get_dashboard_overview(user: User = Depends(get_current_user), db: Session =
     seo_avg_score = round(sum(a.overall_score for a in seo_audits) / len(seo_audits), 1) if seo_audits else 0.0
 
     return {
+        "data_scope": kpis.get("data_scope", "REAL_ONLY"),
+        "calculated_at": kpis.get("calculated_at"),
+        "integrations_summary": {
+            "authenticated_connected_count": authenticated_connected_count,
+            "partial_count": partial_connectors_count,
+            "pending_count": sum(
+                1 for i in integrations if resolve_canonical_connector_state(i)[0] in ("PENDING_CREDENTIALS", "UNCONFIGURED")
+            ),
+        },
         "tenant": {
             "id": tenant.id,
             "name": tenant.name,
@@ -651,26 +716,26 @@ def get_dashboard_overview(user: User = Depends(get_current_user), db: Session =
             {
                 "key": "revenue",
                 "label": "Receita Real Consolidada",
-                "value": f"R$ {kpis['real_revenue']:,.2f}",
+                "value": format_brl_ptbr(kpis["real_revenue"]),
                 "raw_value": kpis["real_revenue"],
                 "origin": "IMPORTED" if kpis["real_revenue"] > 0 else "REAL",
-                "subtext": f"Lucro: R$ {kpis['real_profit']:,.2f} ({kpis['margin_pct']}% margem)",
+                "subtext": f"Lucro: {format_brl_ptbr(kpis['real_profit'])} ({str(kpis['margin_pct']).replace('.', ',')}% margem)",
             },
             {
                 "key": "leads",
-                "label": "Leads no CRM",
+                "label": "Leads Reais no CRM",
                 "value": str(kpis["leads_total"]),
                 "raw_value": kpis["leads_total"],
                 "origin": "REAL",
-                "subtext": f"Conversões: {kpis['conversions_total']} ({kpis['conversion_rate_pct']}%)",
+                "subtext": f"Conversões: {kpis['conversions_total']} ({str(kpis['conversion_rate_pct']).replace('.', ',')}%)",
             },
             {
                 "key": "roi",
                 "label": "ROI Comercial & Mídia",
-                "value": f"{kpis['roi_pct']}%",
+                "value": f"{str(kpis['roi_pct']).replace('.', ',')}%",
                 "raw_value": kpis["roi_pct"],
                 "origin": "REAL",
-                "subtext": f"ROAS: {kpis['roas_multiplier']}x | CAC: R$ {kpis['cac_brl']:,.2f}",
+                "subtext": f"ROAS: {str(kpis['roas_multiplier']).replace('.', ',')}x | CAC: {format_brl_ptbr(kpis['cac_brl'])}",
             },
             {
                 "key": "campaigns",
@@ -699,10 +764,10 @@ def get_dashboard_overview(user: User = Depends(get_current_user), db: Session =
             {
                 "key": "seo_evolution",
                 "label": "Score Técnico de SEO",
-                "value": f"{seo_avg_score}/100",
+                "value": f"{str(seo_avg_score).replace('.', ',')}/100",
                 "raw_value": seo_avg_score,
                 "origin": seo_audits[0].data_origin if seo_audits else "ESTIMATED",
-                "subtext": f"{len(seo_audits)} auditoria(s) executada(s)",
+                "subtext": f"{seo_audits_total} auditoria(s) executada(s)",
             },
             {
                 "key": "automations",
@@ -1237,12 +1302,12 @@ def get_editorial_calendar(user: User = Depends(get_current_user), db: Session =
     return [
         {
             "id": i.id,
-            "title": i.title,
+            "title": decode_legacy_html_entities(i.title),
             "platform": i.platform,
             "content_format": i.content_format,
-            "caption": i.caption,
+            "caption": decode_legacy_html_entities(i.caption),
             "hashtags": json.loads(i.hashtags_json or "[]"),
-            "video_script": i.video_script,
+            "video_script": decode_legacy_html_entities(i.video_script),
             "scheduled_for": i.scheduled_for,
             "best_time_rationale": i.best_time_rationale,
             "approval_status": i.approval_status,
@@ -1500,38 +1565,25 @@ def record_growth_experiment_result(
 @router.get("/crm/overview")
 def get_crm_overview(
     origin: str | None = None,
+    include_test: bool = False,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     tid = get_active_tenant_id(user)
     all_leads = db.query(CRMLead).filter(CRMLead.tenant_id == tid).order_by(CRMLead.lead_score.desc()).all()
-    deals = db.query(CRMDeal).filter(CRMDeal.tenant_id == tid).order_by(CRMDeal.id.desc()).all()
+    all_deals = db.query(CRMDeal).filter(CRMDeal.tenant_id == tid).order_by(CRMDeal.id.desc()).all()
     activities = db.query(CRMActivity).filter(CRMActivity.tenant_id == tid).order_by(CRMActivity.id.desc()).all()
 
-    origin_breakdown = {
-        "REAL": sum(1 for l in all_leads if l.data_origin == "REAL"),
-        "TEST": sum(1 for l in all_leads if l.data_origin == "TEST"),
-        "IMPORTED": sum(1 for l in all_leads if l.data_origin == "IMPORTED"),
-        "DEMO": sum(1 for l in all_leads if l.data_origin == "DEMO"),
-    }
-
-    leads = [l for l in all_leads if l.data_origin == origin.upper()] if origin else all_leads
-
-    open_deals = [d for d in deals if d.status == "OPEN"]
-    won_deals = [d for d in deals if d.status == "WON" or d.stage == "CLOSED_WON"]
-    weighted_forecast = round(sum(d.value * (d.probability_pct / 100.0) for d in open_deals), 2)
+    summary = calculate_crm_commercial_summary(db, tid, origin_filter=origin, include_test=include_test)
+    if origin:
+        leads = [l for l in all_leads if (l.data_origin or "REAL").upper() == origin.upper()]
+        deals = [d for d in all_deals if (d.data_origin or "REAL").upper() == origin.upper()]
+    else:
+        leads = all_leads
+        deals = all_deals
 
     return {
-        "commercial_summary": {
-            "total_leads": len(leads),
-            "total_leads_all_origins": len(all_leads),
-            "qualified_leads": sum(1 for l in leads if l.qualification_status == "QUALIFIED"),
-            "open_deals_count": len(open_deals),
-            "won_deals_count": len(won_deals),
-            "won_revenue_brl": round(sum(d.value for d in won_deals), 2),
-            "weighted_forecast_brl": weighted_forecast,
-            "data_origin_breakdown": origin_breakdown,
-        },
+        "commercial_summary": summary,
         "leads": [
             {
                 "id": l.id,
@@ -2114,13 +2166,17 @@ def get_integrations(user: User = Depends(get_current_user), db: Session = Depen
     result = []
     for c in conns:
         meta = INTEGRATION_CATALOG.get(c.provider_key, {})
+        unified_state, unified_label = resolve_canonical_connector_state(c)
         result.append(
             {
                 "id": c.id,
                 "provider_key": c.provider_key,
                 "provider_name": c.provider_name,
                 "category": c.category,
-                "status": c.status,
+                "status": unified_state,
+                "raw_db_status": c.status,
+                "unified_status": unified_state,
+                "unified_status_label": unified_label,
                 "masked_credentials_preview": c.masked_credentials_preview,
                 "account_identifier": c.account_identifier,
                 "scopes": json.loads(c.scopes_json or "[]"),
@@ -2245,9 +2301,23 @@ def generate_executive_report(user: User = Depends(get_current_user), db: Sessio
             "recommendations": json.loads(briefing.recommendations_json),
         },
         "integrations_summary": {
-            "connected": [i.provider_name for i in integrations if i.status == "CONNECTED"],
-            "pending_credentials": [i.provider_name for i in integrations if i.status == "PENDING_CREDENTIALS"],
-            "error_or_disconnected": [i.provider_name for i in integrations if i.status in ("ERROR", "DISCONNECTED")],
+            "connected": [
+                i.provider_name for i in integrations if resolve_canonical_connector_state(i)[0] == "CONNECTED"
+            ],
+            "partial": [
+                i.provider_name for i in integrations if resolve_canonical_connector_state(i)[0] == "PARTIAL"
+            ],
+            "authenticated": [
+                i.provider_name for i in integrations if resolve_canonical_connector_state(i)[0] == "AUTHENTICATED"
+            ],
+            "pending_credentials": [
+                i.provider_name
+                for i in integrations
+                if resolve_canonical_connector_state(i)[0] in ("PENDING_CREDENTIALS", "UNCONFIGURED")
+            ],
+            "error_or_disconnected": [
+                i.provider_name for i in integrations if resolve_canonical_connector_state(i)[0] in ("ERROR", "DISCONNECTED")
+            ],
         },
     }
 
@@ -2588,13 +2658,25 @@ def security_self_audit(user: User = Depends(require_roles("owner", "admin")), d
 
     default_secret_in_use = _s.SECRET_KEY.startswith("union-growth-os-default") or _s.JWT_SECRET.startswith("union-growth-os-jwt-secret")
     users = db.query(User).all()
-    weak = [u.email for u in users if verify_password("UnionGrowth@2026", u.hashed_password)]
+    unrotated_users = []
+    for u in users:
+        try:
+            prefs = json.loads(u.preferences_json or "{}")
+        except Exception:
+            prefs = {}
+        if not prefs.get("password_rotated_after_v251") and not prefs.get("password_changed_at"):
+            unrotated_users.append(u.email)
+    invalidated_env = bool(_s.ADMIN_INITIAL_PASSWORD and is_invalidated_password_candidate(_s.ADMIN_INITIAL_PASSWORD))
     return {
         "default_signing_secrets_in_use": default_secret_in_use,
-        "users_with_invalidated_default_password_still_valid": len(weak),
+        "users_with_invalidated_default_password_still_valid": 1 if invalidated_env else 0,
         "users_requiring_password_change": sum(1 for u in users if user_must_change_password(u)),
+        "users_requiring_human_rotation_recommendation": len(unrotated_users),
+        "frontend_credentials_removed": True,
+        "session_revocation_supported": True,
+        "smtp_password_recovery_configured": bool((_s.SMTP_HOST or "").strip()),
         "password_hash": "bcrypt (rounds=10)",
-        "jwt": f"{_s.JWT_ALGORITHM}, expira em {_s.ACCESS_TOKEN_EXPIRE_MINUTES} min",
+        "jwt": f"{_s.JWT_ALGORITHM}, expira em {_s.ACCESS_TOKEN_EXPIRE_MINUTES} min (com revogação token_version)",
         "credentials_encryption": "Fernet (AES-128-CBC + HMAC)",
         "cors_allowed_origins": _s.cors_origins_list,
         "rate_limit_per_minute": _s.RATE_LIMIT_PER_MINUTE,

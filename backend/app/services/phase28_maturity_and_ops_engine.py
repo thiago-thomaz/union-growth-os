@@ -481,10 +481,12 @@ def run_phase28_maturity_audit_service(
     ai_telem = get_ai_engines_telemetry_service(db, tid)
     pend_state = list_pendencies_service(db, tid)
 
+    from app.services.integrations_and_social_engine import resolve_canonical_connector_state
+
     conns_catalog_ok = sum(
         1
         for c in db.query(IntegrationConnection).filter(IntegrationConnection.tenant_id == tid).all()
-        if c.status == "CONNECTED"
+        if resolve_canonical_connector_state(c)[0] == "CONNECTED"
     )
     free_ok = sum(
         1

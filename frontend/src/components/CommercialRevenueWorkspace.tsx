@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { LegacyMenuId } from "@/lib/navigation";
 import { EmptyState, FilterTabBar, MetricStrip, OriginBadge, StatusPill } from "@/components/DesignSystem";
+import { formatBRL, formatDateBR, formatPercentBR } from "@/lib/formatters";
+import { translateEnumLabel } from "@/lib/plainLanguage";
 
 const PIPELINE_STAGES = [
   { id: "NEW_LEAD", label: "Novo Lead" },
@@ -81,8 +83,29 @@ export function CRMAndLeadsWorkspace({
       .includes(q);
   });
 
+  // Agrupa tarefas repetitivas idênticas (ex.: retornos gerados em lote) preservando contagem real
+  const groupedActivities = Object.values(
+    (crmData?.activities || []).reduce((acc: Record<string, any>, a: any) => {
+      const k = `${a.subject || ""}::${a.description || ""}`;
+      if (!acc[k]) acc[k] = { ...a, _groupCount: 1 };
+      else acc[k]._groupCount += 1;
+      return acc;
+    }, {})
+  ) as any[];
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
+            CRM, Leads &amp; Atendimento Comercial
+          </h1>
+          <p className="text-xs text-[var(--ug-text-muted)]">
+            Qualificação com base legal LGPD, follow-ups inteligentes e conversão para o pipeline.
+          </p>
+        </div>
+      </div>
+
       {revSum && (
         <MetricStrip
           items={[
@@ -111,8 +134,11 @@ export function CRMAndLeadsWorkspace({
             {
               key: "win_rate",
               label: "Taxa de Conversão",
-              value: `${revSum.win_rate_pct}%`,
-              subtext: `Ticket médio R$ ${Number(revSum.avg_ticket_brl || 0).toLocaleString("pt-BR")}`,
+              value: formatPercentBR(revSum.win_rate_pct),
+              subtext:
+                revSum.won_deals_count > 0
+                  ? `${revSum.won_deals_count} ganha(s) • Ticket ${formatBRL(revSum.avg_ticket_brl)}`
+                  : "Sem vendas ganhas reais (dados TEST excluídos)",
               origin: revSum.won_deals_count > 0 ? "REAL" : "ESTIMATED",
             },
           ]}
@@ -123,7 +149,7 @@ export function CRMAndLeadsWorkspace({
       {(revenueIntel?.next_best_actions || []).length > 0 && (
         <section className="ug-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Flame className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+            <Flame className="w-4 h-4 text-[var(--ug-warning-fg)] shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <span className="font-semibold text-[var(--ug-text-primary)]">
                 Próxima Ação de Receita:{" "}
@@ -150,7 +176,7 @@ export function CRMAndLeadsWorkspace({
                   setFollowUpBusyId(null);
                 }
               }}
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium shrink-0"
+              className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-medium shrink-0"
             >
               Registrar Follow-up (1 Clique)
             </button>
@@ -161,9 +187,9 @@ export function CRMAndLeadsWorkspace({
       {/* Cadastro rápido LGPD */}
       <section className="ug-card rounded-xl p-5 space-y-4">
         <div>
-          <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+          <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
             Capturar e Qualificar Novo Lead (CRM com IA &amp; LGPD)
-          </h4>
+          </h2>
           <p className="text-xs text-[var(--ug-text-muted)] mt-0.5">
             Ao registrar, a IA calcula a pontuação (0 a 100) e agenda o próximo passo comercial.
           </p>
@@ -266,7 +292,7 @@ export function CRMAndLeadsWorkspace({
                 showNotice(err?.message || "Erro ao registrar lead.");
               }
             }}
-            className="py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold h-[34px]"
+            className="py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold h-[34px]"
           >
             Qualificar &amp; Registrar
           </button>
@@ -279,7 +305,7 @@ export function CRMAndLeadsWorkspace({
             onChange={(e) => setLeadLgpdConsent(e.target.checked)}
             className="rounded border-[var(--ug-border)]"
           />
-          <label htmlFor="ug-lead-lgpd-checkbox" className="text-[11px] text-[var(--ug-text-secondary)] cursor-pointer">
+          <label htmlFor="ug-lead-lgpd-checkbox" className="text-xs text-[var(--ug-text-secondary)] cursor-pointer">
             Confirmo que o contato autorizou o tratamento comercial destes dados conforme a LGPD.
           </label>
         </div>
@@ -288,9 +314,9 @@ export function CRMAndLeadsWorkspace({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <section className="lg:col-span-7 ug-card rounded-xl overflow-hidden">
           <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+            <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
               Base de Leads Qualificados ({crmData.leads.length})
-            </h4>
+            </h2>
             <input
               id="ug-crm-search-input"
               value={crmLeadFilter}
@@ -303,6 +329,7 @@ export function CRMAndLeadsWorkspace({
           {visibleLeads.length === 0 ? (
             <div className="p-4">
               <EmptyState
+                headingLevel={3}
                 title={crmData.leads.length === 0 ? "Nenhum lead cadastrado ainda" : "Nenhum lead corresponde à busca"}
                 description={
                   crmData.leads.length === 0
@@ -314,14 +341,14 @@ export function CRMAndLeadsWorkspace({
               />
             </div>
           ) : (
-            <div className="divide-y divide-white/[0.05]">
+            <div className="divide-y divide-[var(--ug-border-subtle)]">
               {visibleLeads.map((l: any) => (
-                <div key={l.id} className="px-5 py-3.5 hover:bg-white/[0.02] transition flex flex-wrap justify-between items-center gap-3 text-xs">
+                <div key={l.id} className="px-5 py-3.5 hover:bg-[var(--ug-surface-hover)] transition flex flex-wrap justify-between items-center gap-3 text-xs">
                   <div className="space-y-0.5 min-w-0">
                     <div className="font-semibold text-[var(--ug-text-primary)] flex items-center gap-2 flex-wrap">
                       <span>{l.full_name} ({l.company_name || "Direto"})</span>
                       {hotLeadIds.has(l.id) && (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[10px] font-medium">
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-[var(--ug-warning-fg)] text-xs font-medium">
                           Prioritário
                         </span>
                       )}
@@ -329,12 +356,12 @@ export function CRMAndLeadsWorkspace({
                     <div className="text-[var(--ug-text-muted)]">
                       {l.email} {l.phone ? `• ${l.phone}` : ""} • Origem: {l.source_channel}
                     </div>
-                    <div className="text-indigo-400 tabular-nums">
-                      {l.qualification_status} • {l.pipeline_stage} • Est.: R$ {l.estimated_value}
+                    <div className="text-[var(--ug-accent-fg)] tabular-nums">
+                      {translateEnumLabel(l.qualification_status)} • {translateEnumLabel(l.pipeline_stage)} • Est.: {formatBRL(l.estimated_value)}
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-semibold tabular-nums">
+                    <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-[var(--ug-success-fg)] font-semibold tabular-nums">
                       Score {l.lead_score}/100
                     </span>
                     <OriginBadge origin={l.data_origin} />
@@ -396,7 +423,7 @@ export function CRMAndLeadsWorkspace({
                               showNotice("Copie o texto abaixo manualmente.");
                             }
                           }}
-                          className="px-2 py-0.5 rounded border border-[var(--ug-border)] hover:bg-white/[0.05] text-[var(--ug-text-primary)]"
+                          className="px-2 py-0.5 rounded border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)]"
                         >
                           Copiar Texto
                         </button>
@@ -414,32 +441,40 @@ export function CRMAndLeadsWorkspace({
 
         <section className="lg:col-span-5 ug-card rounded-xl overflow-hidden">
           <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex items-center justify-between">
-            <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">Atividades &amp; Retorno Comercial</h4>
+            <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Atividades &amp; Retorno Comercial</h2>
             <button
               type="button"
               onClick={() => onNavigate("commercial")}
-              className="text-xs font-medium text-indigo-400 hover:underline inline-flex items-center gap-1"
+              className="text-xs font-medium text-[var(--ug-accent-fg)] hover:underline inline-flex items-center gap-1"
             >
               <span>Avançar no Funil</span>
               <ArrowRight className="w-3 h-3" aria-hidden="true" />
             </button>
           </div>
-          {crmData.activities.length === 0 ? (
+          {groupedActivities.length === 0 ? (
             <div className="p-4">
               <EmptyState
+                headingLevel={3}
                 title="Nenhuma tarefa de retorno aberta"
                 description="Ao registrar um lead ao lado, o AI Sales Director cria automaticamente o próximo passo de acompanhamento."
               />
             </div>
           ) : (
-            <div className="divide-y divide-white/[0.05]">
-              {crmData.activities.slice(0, 12).map((a: any) => (
+            <div className="divide-y divide-[var(--ug-border-subtle)]">
+              {groupedActivities.slice(0, 12).map((a: any) => (
                 <div key={a.id} className="px-5 py-3 text-xs space-y-1">
                   <div className="flex justify-between font-semibold text-[var(--ug-text-primary)] gap-2">
-                    <span className="truncate">{a.subject}</span>
-                    <span className="text-[11px] text-indigo-400 tabular-nums shrink-0">{a.due_date}</span>
+                    <span className="truncate flex items-center gap-1.5">
+                      <span>{a.subject}</span>
+                      {a._groupCount > 1 && (
+                        <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-xs font-medium text-[var(--ug-text-secondary)] tabular-nums">
+                          ×{a._groupCount}
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-xs text-[var(--ug-accent-fg)] tabular-nums shrink-0">{formatDateBR(a.due_date)}</span>
                   </div>
-                  <div className="text-[11px] text-[var(--ug-text-muted)]">{a.description}</div>
+                  <div className="text-xs text-[var(--ug-text-muted)]">{a.description}</div>
                 </div>
               ))}
             </div>
@@ -481,6 +516,15 @@ export function CommercialPipelineWorkspace({
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
+      <div>
+        <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
+          Pipeline Comercial &amp; Funil de Vendas
+        </h1>
+        <p className="text-xs text-[var(--ug-text-muted)]">
+          Negociações em andamento, probabilidade real por etapa e movimentação rápida.
+        </p>
+      </div>
+
       <MetricStrip
         items={[
           {
@@ -494,20 +538,20 @@ export function CommercialPipelineWorkspace({
             key: "won_deals",
             label: "Vendas Fechadas",
             value: crmData.commercial_summary.won_deals_count,
-            subtext: `Win Rate ${revenueIntel?.summary?.win_rate_pct ?? 0}%`,
+            subtext: `Win Rate ${formatPercentBR(crmData.commercial_summary.win_rate_pct ?? revenueIntel?.summary?.win_rate_pct ?? 0)}`,
             origin: "REAL",
           },
           {
             key: "won_rev",
             label: "Receita Fechada",
-            value: `R$ ${Number(crmData.commercial_summary.won_revenue_brl || 0).toLocaleString("pt-BR")}`,
+            value: formatBRL(crmData.commercial_summary.won_revenue_brl || 0),
             subtext: "Contratos ganhos",
             origin: "REAL",
           },
           {
             key: "forecast",
             label: "Previsão Ponderada do Funil",
-            value: `R$ ${Number(crmData.commercial_summary.weighted_forecast_brl || 0).toLocaleString("pt-BR")}`,
+            value: formatBRL(crmData.commercial_summary.weighted_forecast_brl || 0),
             subtext: "Valor ajustado por etapa",
             origin: "ESTIMATED",
           },
@@ -517,7 +561,7 @@ export function CommercialPipelineWorkspace({
       <section className="ug-card rounded-xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">Nova Negociação no Pipeline</h4>
+            <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Nova Negociação no Pipeline</h2>
             <p className="text-xs text-[var(--ug-text-muted)] mt-0.5">
               Cadastre oportunidades para acompanhar etapa por etapa até o fechamento.
             </p>
@@ -606,65 +650,68 @@ export function CommercialPipelineWorkspace({
         </div>
       </section>
 
-      {/* Kanban DS 3.0 limpo sem card dentro de card */}
-      <div className="ug-card rounded-2xl grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 divide-y md:divide-y-0 md:divide-x divide-white/[0.06] overflow-hidden">
-        {PIPELINE_STAGES.map((stageObj) => {
-          const stageDeals = crmData.deals.filter((d: any) => d.stage === stageObj.id);
-          return (
-            <div key={stageObj.id} className="p-3.5 space-y-2.5">
-              <div className="text-[11px] font-semibold text-[var(--ug-text-secondary)] flex justify-between pb-1.5 border-b border-[var(--ug-border-subtle)]">
-                <span>{stageObj.label}</span>
-                <span className="tabular-nums text-indigo-400">({stageDeals.length})</span>
+      {/* Kanban DS 3.0 responsivo sem quebra vertical de valores */}
+      <div className="overflow-x-auto ug-no-scrollbar">
+        <div className="ug-card rounded-2xl min-w-[960px] xl:min-w-0 grid grid-cols-6 divide-x divide-[var(--ug-border-subtle)] overflow-hidden">
+          {PIPELINE_STAGES.map((stageObj) => {
+            const stageDeals = crmData.deals.filter((d: any) => d.stage === stageObj.id);
+            return (
+              <div key={stageObj.id} className="p-3.5 space-y-2.5 min-w-[180px]">
+                <div className="text-xs font-semibold text-[var(--ug-text-secondary)] flex justify-between gap-1 pb-1.5 border-b border-[var(--ug-border-subtle)]">
+                  <span className="truncate">{stageObj.label}</span>
+                  <span className="tabular-nums text-[var(--ug-accent-fg)] shrink-0">({stageDeals.length})</span>
+                </div>
+                {stageDeals.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-[var(--ug-text-muted)]">
+                    Sem itens
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[var(--ug-border-subtle)]">
+                    {stageDeals.map((d: any) => (
+                      <div key={d.id} className="py-2.5 text-xs space-y-1.5">
+                        <div className="font-medium text-[var(--ug-text-primary)] flex items-start justify-between gap-1">
+                          <span className="break-words min-w-0">{d.title}</span>
+                          {stalledIds.has(d.id) && (
+                            <AlertTriangle className="w-3.5 h-3.5 text-[var(--ug-warning-fg)] shrink-0" aria-label="Negociação parada" />
+                          )}
+                        </div>
+                        <div className="space-y-1">
+                          <div className="text-[var(--ug-success-fg)] font-semibold tabular-nums whitespace-nowrap">
+                            {formatBRL(d.value || 0)}
+                          </div>
+                          <div className="text-xs text-[var(--ug-text-muted)] tabular-nums inline-flex items-center gap-1 flex-wrap">
+                            <span>Prob.: {d.probability_pct ?? 50}%</span>
+                            <OriginBadge origin="ESTIMATED" />
+                          </div>
+                        </div>
+                        <select
+                          aria-label={`Mover etapa de ${d.title}`}
+                          value={d.stage}
+                          onChange={async (e) => {
+                            const nextStage = e.target.value;
+                            const mv = await apiFetch(`/api/v1/crm/deals/${d.id}/move-stage`, {
+                              method: "POST",
+                              body: JSON.stringify({ stage: nextStage }),
+                            });
+                            await onReload();
+                            showNotice(`Negociação movida para ${translateEnumLabel(nextStage)} (Prob. ${mv?.probability_pct ?? "-"}%)!`);
+                          }}
+                          className="w-full px-2 py-1 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-secondary)]"
+                        >
+                          {PIPELINE_STAGES.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              Mover: {s.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-              {stageDeals.length === 0 ? (
-                <div className="py-6 text-center text-[11px] text-[var(--ug-text-muted)]">
-                  Sem itens
-                </div>
-              ) : (
-                <div className="divide-y divide-white/[0.05]">
-                  {stageDeals.map((d: any) => (
-                    <div key={d.id} className="py-2.5 text-xs space-y-1.5">
-                      <div className="font-medium text-[var(--ug-text-primary)] flex items-start justify-between gap-1">
-                        <span>{d.title}</span>
-                        {stalledIds.has(d.id) && (
-                          <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-label="Negociação parada" />
-                        )}
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-emerald-400 font-semibold tabular-nums">
-                          R$ {Number(d.value || 0).toLocaleString("pt-BR")}
-                        </span>
-                        <span className="text-[10px] text-[var(--ug-text-muted)] tabular-nums inline-flex items-center gap-1">
-                          Prob.: {d.probability_pct ?? 50}% <OriginBadge origin="ESTIMATED" />
-                        </span>
-                      </div>
-                      <select
-                        aria-label={`Mover etapa de ${d.title}`}
-                        value={d.stage}
-                        onChange={async (e) => {
-                          const nextStage = e.target.value;
-                          const mv = await apiFetch(`/api/v1/crm/deals/${d.id}/move-stage`, {
-                            method: "POST",
-                            body: JSON.stringify({ stage: nextStage }),
-                          });
-                          await onReload();
-                          showNotice(`Negociação movida para ${nextStage} (Prob. ${mv?.probability_pct ?? "-"}%)!`);
-                        }}
-                        className="w-full px-2 py-1 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[11px] text-[var(--ug-text-secondary)]"
-                      >
-                        {PIPELINE_STAGES.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            Mover: {s.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -759,9 +806,9 @@ export function MultiBusinessAndProposalsWorkspace({
       {/* Cabeçalho Enxuto + Filtro de Unidade */}
       <section className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-semibold text-[var(--ug-text-primary)]">
+          <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
             Propostas PDF, Contratos &amp; Operação Multinegócio
-          </h2>
+          </h1>
           <p className="text-xs text-[var(--ug-text-muted)]">
             Fonte: {mbDashboard.data_source} • Período: {mbDashboard.period_reference} • Separação estrita entre DADO REAL, PROJEÇÃO e META
           </p>
@@ -784,7 +831,7 @@ export function MultiBusinessAndProposalsWorkspace({
               className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
                 selectedUnit === u.code
                   ? "bg-indigo-600 border-indigo-500 text-white"
-                  : "border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-white/[0.04]"
+                  : "border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
               }`}
             >
               {u.label}
@@ -798,7 +845,7 @@ export function MultiBusinessAndProposalsWorkspace({
               setMbDashboard(res);
               showNotice("Briefing Consolidado Multinegócio gerado pelo AI CEO!");
             }}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white"
+            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-700 hover:bg-emerald-600 text-white"
           >
             Gerar Briefing CEO Multinegócio
           </button>
@@ -812,29 +859,29 @@ export function MultiBusinessAndProposalsWorkspace({
             {
               key: "rev",
               label: "Receita Confirmada",
-              value: `R$ ${Number(fin.dado_real.received_confirmed_revenue_brl || 0).toLocaleString("pt-BR")}`,
-              subtext: `MRR Ativo: R$ ${Number(fin.dado_real.monthly_recurring_revenue_mrr_brl || 0).toLocaleString("pt-BR")}`,
+              value: formatBRL(fin.dado_real.received_confirmed_revenue_brl || 0),
+              subtext: `MRR Ativo: ${formatBRL(fin.dado_real.monthly_recurring_revenue_mrr_brl || 0)}`,
               origin: "REAL",
             },
             {
               key: "profit",
               label: "Lucro Líquido & Margem",
-              value: `R$ ${Number(fin.dado_real.net_profit_brl || 0).toLocaleString("pt-BR")}`,
-              subtext: `Margem: ${fin.dado_real.margin_pct}% • Custos: R$ ${Number(fin.dado_real.expenses_and_costs_brl || 0).toLocaleString("pt-BR")}`,
+              value: formatBRL(fin.dado_real.net_profit_brl || 0),
+              subtext: `Margem: ${formatPercentBR(fin.dado_real.margin_pct)} • Custos: ${formatBRL(fin.dado_real.expenses_and_costs_brl || 0)}`,
               origin: "REAL",
             },
             {
               key: "pipe",
               label: "Pipeline Ponderado",
-              value: `R$ ${Number(fin.projecao.weighted_pipeline_projection_brl || 0).toLocaleString("pt-BR")}`,
+              value: formatBRL(fin.projecao.weighted_pipeline_projection_brl || 0),
               subtext: `Negociações abertas: ${fin.projecao.open_deals_count}`,
               origin: "ESTIMATED",
             },
             {
               key: "goal",
               label: "Meta Mensal",
-              value: `R$ ${Number(fin.meta.monthly_revenue_goal_brl || 0).toLocaleString("pt-BR")}`,
-              subtext: `Atingimento Real: ${fin.meta.goal_attainment_pct}%`,
+              value: formatBRL(fin.meta.monthly_revenue_goal_brl || 0),
+              subtext: `Atingimento Real: ${formatPercentBR(fin.meta.goal_attainment_pct)}`,
               origin: "GOAL",
             },
           ]}
@@ -849,14 +896,14 @@ export function MultiBusinessAndProposalsWorkspace({
               Transparência Financeira (Real • Estimativa • Projeção • Meta • Sandbox)
             </span>
             <div className="flex items-center gap-3">
-              <span className="text-[11px] text-emerald-400 font-medium">
-                1º Pagamento Live: {panel18.REAL.first_real_paid_customer_verified ? "CONFIRMADO" : "AGUARDANDO (R$ 0,00)"}
+              <span className="text-xs text-[var(--ug-success-fg)] font-medium">
+                1º Pagamento Live: {panel18.REAL.first_real_paid_customer_verified ? "Confirmado" : `Aguardando (${formatBRL(0)})`}
               </span>
               {funnelEntries.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setShowAllFunnelStages((v) => !v)}
-                  className="text-[11px] text-indigo-400 hover:underline inline-flex items-center gap-1"
+                  className="text-xs text-[var(--ug-accent-fg)] hover:underline inline-flex items-center gap-1"
                 >
                   <span>{showAllFunnelStages ? "Ocultar etapas detalhadas" : `Ver funil (${funnelEntries.length} etapas)`}</span>
                   {showAllFunnelStages ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
@@ -864,38 +911,38 @@ export function MultiBusinessAndProposalsWorkspace({
               )}
             </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.06] text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[var(--ug-border-subtle)] text-xs">
             <div className="p-3.5 space-y-0.5">
-              <div className="font-semibold text-emerald-400">Real</div>
-              <div className="text-[var(--ug-text-primary)] tabular-nums">Receita Live: R$ {panel18.REAL.receita_recebida_confirmada_brl}</div>
-              <div className="text-[11px] text-[var(--ug-text-muted)]">Leads: {panel18.REAL.leads_reais} • Contratos: {panel18.REAL.contratos_assinados_com_evidencia}</div>
+              <div className="font-semibold text-[var(--ug-success-fg)]">Real</div>
+              <div className="text-[var(--ug-text-primary)] tabular-nums">Receita Live: {formatBRL(panel18.REAL.receita_recebida_confirmada_brl)}</div>
+              <div className="text-xs text-[var(--ug-text-muted)]">Leads: {panel18.REAL.leads_reais} • Contratos: {panel18.REAL.contratos_assinados_com_evidencia}</div>
             </div>
             <div className="p-3.5 space-y-0.5">
-              <div className="font-semibold text-amber-300">Estimativa</div>
-              <div className="text-[var(--ug-text-primary)] tabular-nums">Custo Médio: R$ {panel18.ESTIMATIVA.custo_medio_servico_brl}</div>
-              <div className="text-[11px] text-[var(--ug-text-muted)]">Margem Catálogo: {panel18.ESTIMATIVA.margem_estimada_catalogo_pct}%</div>
+              <div className="font-semibold text-[var(--ug-warning-fg)]">Estimativa</div>
+              <div className="text-[var(--ug-text-primary)] tabular-nums">Custo Médio: {formatBRL(panel18.ESTIMATIVA.custo_medio_servico_brl)}</div>
+              <div className="text-xs text-[var(--ug-text-muted)]">Margem Catálogo: {formatPercentBR(panel18.ESTIMATIVA.margem_estimada_catalogo_pct)}</div>
             </div>
             <div className="p-3.5 space-y-0.5">
-              <div className="font-semibold text-sky-300">Projeção</div>
-              <div className="text-[var(--ug-text-primary)] tabular-nums">Pipeline: R$ {panel18.PROJECAO.pipeline_ponderado_aberto_brl}</div>
-              <div className="text-[11px] text-[var(--ug-text-muted)]">Abertas: {panel18.PROJECAO.negociacoes_abertas_count}</div>
+              <div className="font-semibold text-[var(--ug-info-fg)]">Projeção</div>
+              <div className="text-[var(--ug-text-primary)] tabular-nums">Pipeline: {formatBRL(panel18.PROJECAO.pipeline_ponderado_aberto_brl)}</div>
+              <div className="text-xs text-[var(--ug-text-muted)]">Abertas: {panel18.PROJECAO.negociacoes_abertas_count}</div>
             </div>
             <div className="p-3.5 space-y-0.5">
-              <div className="font-semibold text-indigo-300">Meta</div>
-              <div className="text-[var(--ug-text-primary)] tabular-nums">Meta Mensal: R$ {panel18.META.meta_mensal_total_brl}</div>
+              <div className="font-semibold text-[var(--ug-accent-fg)]">Meta</div>
+              <div className="text-[var(--ug-text-primary)] tabular-nums">Meta Mensal: {formatBRL(panel18.META.meta_mensal_total_brl)}</div>
             </div>
             <div className="p-3.5 space-y-0.5">
               <div className="font-semibold text-[var(--ug-text-secondary)]">Simulação / Sandbox</div>
               <div className="text-[var(--ug-text-primary)] tabular-nums">Sandbox: {panel18.SIMULACAO.cobrancas_sandbox_total} ({panel18.SIMULACAO.pagamentos_sandbox_aprovados} aprov.)</div>
-              <div className="text-[11px] text-[var(--ug-text-muted)] tabular-nums">Volume Sandbox: R$ {panel18.SIMULACAO.valor_transacionado_sandbox_brl}</div>
+              <div className="text-xs text-[var(--ug-text-muted)] tabular-nums">Volume Sandbox: {formatBRL(panel18.SIMULACAO.valor_transacionado_sandbox_brl)}</div>
             </div>
           </div>
           {showAllFunnelStages && funnelEntries.length > 0 && (
-            <div className="border-t border-[var(--ug-border-subtle)] grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-9 divide-x divide-y divide-white/[0.04] bg-white/[0.01]">
+            <div className="border-t border-[var(--ug-border-subtle)] grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-9 divide-x divide-y divide-[var(--ug-border-subtle)] bg-[var(--ug-surface-2)]">
               {funnelEntries.map(([stage, count]: [string, any]) => (
                 <div key={stage} className="p-2.5 text-center">
-                  <div className="text-[10px] text-[var(--ug-text-muted)] truncate">{stage}</div>
-                  <div className="text-sm font-semibold text-indigo-400 tabular-nums">{count}</div>
+                  <div className="text-xs text-[var(--ug-text-muted)] truncate">{translateEnumLabel(stage)}</div>
+                  <div className="text-sm font-semibold text-[var(--ug-accent-fg)] tabular-nums">{count}</div>
                 </div>
               ))}
             </div>
@@ -920,8 +967,8 @@ export function MultiBusinessAndProposalsWorkspace({
           <section className="lg:col-span-6 ug-card rounded-xl p-5 space-y-3.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">Gerador de Propostas Comerciais</h3>
-                <p className="text-[11px] text-[var(--ug-text-muted)] mt-0.5">
+                <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Gerador de Propostas Comerciais</h2>
+                <p className="text-xs text-[var(--ug-text-muted)] mt-0.5">
                   1. Gere a proposta → 2. Abra o PDF seguro → 3. Aprovar &amp; Fechar → 4. Acompanhe no Pipeline.
                 </p>
               </div>
@@ -1039,20 +1086,21 @@ export function MultiBusinessAndProposalsWorkspace({
 
           <section className="lg:col-span-6 ug-card rounded-xl overflow-hidden text-xs">
             <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex items-center justify-between">
-              <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+              <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
                 Propostas Emitidas ({(mbDashboard.proposals || []).length})
-              </h4>
-              <span className="text-[11px] text-[var(--ug-text-muted)]">Abertura segura via Blob</span>
+              </h2>
+              <span className="text-xs text-[var(--ug-text-muted)]">Abertura segura via Blob</span>
             </div>
             {(mbDashboard.proposals || []).length === 0 ? (
               <div className="p-4">
                 <EmptyState
+                  headingLevel={3}
                   title="Nenhuma proposta gerada ainda"
                   description="Preencha os campos ao lado para emitir sua primeira proposta em PDF."
                 />
               </div>
             ) : (
-              <div className="divide-y divide-white/[0.05] max-h-[420px] overflow-y-auto">
+              <div className="divide-y divide-[var(--ug-border-subtle)] max-h-[420px] overflow-y-auto">
                 {(mbDashboard.proposals || []).map((p: any) => (
                   <div key={p.id} className="px-5 py-3.5 flex justify-between items-center gap-3">
                     <div className="min-w-0">
@@ -1060,9 +1108,9 @@ export function MultiBusinessAndProposalsWorkspace({
                         {p.proposal_number} • {p.client_company}
                       </div>
                       <div className="text-[var(--ug-text-muted)] tabular-nums mt-0.5">
-                        Setup: R$ {p.setup_price_brl} • MRR: R$ {p.monthly_price_brl}/mês •{" "}
-                        <span className={p.status === "ACCEPTED" ? "text-emerald-400 font-medium" : "text-amber-300 font-medium"}>
-                          {p.status === "ACCEPTED" ? "Aprovada & Fechada" : p.status === "PENDING_APPROVAL" ? "Aguardando Aprovação" : p.status}
+                        Setup: {formatBRL(p.setup_price_brl)} • MRR: {formatBRL(p.monthly_price_brl)}/mês •{" "}
+                        <span className={p.status === "ACCEPTED" ? "text-[var(--ug-success-fg)] font-medium" : "text-[var(--ug-warning-fg)] font-medium"}>
+                          {translateEnumLabel(p.status)}
                         </span>
                       </div>
                     </div>
@@ -1192,32 +1240,50 @@ export function MultiBusinessAndProposalsWorkspace({
       {subSection === "unidades" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
           <section className="ug-card rounded-xl p-5 space-y-3">
-            <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+            <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
               UNION AGENCY — Contas de Clientes
-            </h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-              <input
-                value={agencyClientName}
-                onChange={(e) => setAgencyClientName(e.target.value)}
-                placeholder="Razão Social Cliente"
-                className="px-2.5 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
-              />
-              <input
-                value={agencyBrandName}
-                onChange={(e) => setAgencyBrandName(e.target.value)}
-                placeholder="Marca"
-                className="px-2.5 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
-              />
-              <select
-                value={agencyPlanTier}
-                onChange={(e) => setAgencyPlanTier(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
-              >
-                <option value="STARTER">STARTER</option>
-                <option value="PRO">PRO</option>
-                <option value="BUSINESS">BUSINESS</option>
-                <option value="ENTERPRISE">ENTERPRISE</option>
-              </select>
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2 items-end">
+              <div>
+                <label htmlFor="ug-agency-client-name" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
+                  Razão Social *
+                </label>
+                <input
+                  id="ug-agency-client-name"
+                  value={agencyClientName}
+                  onChange={(e) => setAgencyClientName(e.target.value)}
+                  placeholder="Razão Social Cliente"
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+                />
+              </div>
+              <div>
+                <label htmlFor="ug-agency-brand-name" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
+                  Marca *
+                </label>
+                <input
+                  id="ug-agency-brand-name"
+                  value={agencyBrandName}
+                  onChange={(e) => setAgencyBrandName(e.target.value)}
+                  placeholder="Marca"
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+                />
+              </div>
+              <div>
+                <label htmlFor="ug-agency-plan-tier" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
+                  Plano
+                </label>
+                <select
+                  id="ug-agency-plan-tier"
+                  value={agencyPlanTier}
+                  onChange={(e) => setAgencyPlanTier(e.target.value)}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+                >
+                  <option value="STARTER">STARTER</option>
+                  <option value="PRO">PRO</option>
+                  <option value="BUSINESS">BUSINESS</option>
+                  <option value="ENTERPRISE">ENTERPRISE</option>
+                </select>
+              </div>
               <button
                 type="button"
                 onClick={async () => {
@@ -1238,37 +1304,37 @@ export function MultiBusinessAndProposalsWorkspace({
                   setMbDashboard(res);
                   showNotice("Conta isolada adicionada na UNION AGENCY!");
                 }}
-                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium"
+                className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-medium h-[32px]"
               >
                 + Cliente
               </button>
             </div>
-            <div className="divide-y divide-white/[0.05] max-h-48 overflow-y-auto">
+            <div className="divide-y divide-[var(--ug-border-subtle)] max-h-48 overflow-y-auto">
               {(mbDashboard.agency_clients || []).map((c: any) => (
-                <div key={c.id} className="py-2.5 flex justify-between">
+                <div key={c.id} className="py-2.5 flex justify-between gap-2">
                   <span className="text-[var(--ug-text-primary)]">
                     <strong>{c.brand_name}</strong> ({c.client_name}) • {c.plan_tier}
                   </span>
-                  <span className="text-emerald-400 font-semibold tabular-nums">R$ {c.monthly_retainer_brl}/mês</span>
+                  <span className="text-[var(--ug-success-fg)] font-semibold tabular-nums whitespace-nowrap">{formatBRL(c.monthly_retainer_brl)}/mês</span>
                 </div>
               ))}
             </div>
           </section>
 
           <section className="ug-card rounded-xl p-5 space-y-3">
-            <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+            <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
               UNION PARTNERS — Programas de Afiliados
-            </h3>
-            <div className="divide-y divide-white/[0.05] max-h-56 overflow-y-auto">
+            </h2>
+            <div className="divide-y divide-[var(--ug-border-subtle)] max-h-56 overflow-y-auto">
               {(mbDashboard.affiliate_operation?.programs || []).map((prog: any) => (
                 <div key={prog.id} className="py-2.5 flex justify-between items-center gap-2">
                   <div>
                     <div className="font-medium text-[var(--ug-text-primary)]">{prog.name}</div>
-                    <div className="text-[11px] text-[var(--ug-text-muted)]">
-                      Comissão Ref: {prog.default_commission_pct}% • Janela: {prog.attribution_window_days}d • {prog.official_api_status}
+                    <div className="text-xs text-[var(--ug-text-muted)]">
+                      Comissão Ref: {formatPercentBR(prog.default_commission_pct)} • Janela: {prog.attribution_window_days}d • {translateEnumLabel(prog.official_api_status)}
                     </div>
                   </div>
-                  <StatusPill status={prog.approval_status === "ACTIVE" ? "EXECUTED" : "PENDING"} label={prog.approval_status} />
+                  <StatusPill status={prog.approval_status === "ACTIVE" ? "EXECUTED" : "PENDING"} label={translateEnumLabel(prog.approval_status)} />
                 </div>
               ))}
             </div>
@@ -1280,9 +1346,9 @@ export function MultiBusinessAndProposalsWorkspace({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
           <section className="ug-card rounded-xl p-5 space-y-3">
             <div className="flex flex-wrap justify-between items-center gap-2">
-              <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+              <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
                 Pagamentos (Sandbox Verificado / Webhook HMAC)
-              </h3>
+              </h2>
               <button
                 type="button"
                 onClick={async () => {
@@ -1309,10 +1375,10 @@ export function MultiBusinessAndProposalsWorkspace({
                 + Emitir Cobrança Sandbox
               </button>
             </div>
-            <p className="text-[11px] text-[var(--ug-text-muted)]">
-              Cobrança PENDING nunca entra como receita real; somente confirmação por Webhook HMAC-SHA256 concilia no Financeiro.
+            <p className="text-xs text-[var(--ug-text-muted)]">
+              Cobrança pendente nunca entra como receita real; somente confirmação por Webhook HMAC-SHA256 concilia no Financeiro.
             </p>
-            <div className="divide-y divide-white/[0.05] max-h-56 overflow-y-auto">
+            <div className="divide-y divide-[var(--ug-border-subtle)] max-h-56 overflow-y-auto">
               {(mbDashboard.payments || []).map((pt: any) => (
                 <div key={pt.id} className="py-2.5 flex justify-between items-center gap-2">
                   <div>
@@ -1320,7 +1386,7 @@ export function MultiBusinessAndProposalsWorkspace({
                       {pt.external_reference} • {pt.client_company || pt.client_name}
                     </div>
                     <div className="text-[var(--ug-text-muted)] tabular-nums">
-                      R$ {pt.amount_brl} ({pt.payment_method} • {pt.execution_mode}) • {pt.status}
+                      {formatBRL(pt.amount_brl)} ({pt.payment_method} • {translateEnumLabel(pt.execution_mode)}) • {translateEnumLabel(pt.status)}
                     </div>
                   </div>
                   <OriginBadge origin={pt.execution_mode === "SANDBOX" ? "SANDBOX" : "REAL"} />
@@ -1331,21 +1397,21 @@ export function MultiBusinessAndProposalsWorkspace({
 
           <section className="ug-card rounded-xl p-5 space-y-3">
             <div className="flex justify-between items-center">
-              <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+              <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
                 Projetos &amp; Entregas ({(mbDashboard.delivery_projects || []).length})
-              </h3>
+              </h2>
             </div>
-            <div className="divide-y divide-white/[0.05] max-h-64 overflow-y-auto">
+            <div className="divide-y divide-[var(--ug-border-subtle)] max-h-64 overflow-y-auto">
               {(mbDashboard.delivery_projects || []).map((dp: any) => (
                 <div key={dp.id} className="py-2.5 space-y-1.5">
                   <div className="flex justify-between items-center gap-2">
                     <span className="font-medium text-[var(--ug-text-primary)]">
                       {dp.project_code} • {dp.client_company} ({dp.service_code})
                     </span>
-                    <StatusPill status={dp.status === "COMPLETED" ? "EXECUTED" : "PENDING"} label={`${dp.status} (${dp.progress_pct}%)`} />
+                    <StatusPill status={dp.status === "COMPLETED" ? "EXECUTED" : "PENDING"} label={`${translateEnumLabel(dp.status)} (${dp.progress_pct}%)`} />
                   </div>
-                  <div className="flex justify-between items-center text-[11px] text-[var(--ug-text-muted)]">
-                    <span>Prazo: {dp.due_date} • Validação: {dp.client_validation_status}</span>
+                  <div className="flex justify-between items-center text-xs text-[var(--ug-text-muted)]">
+                    <span>Prazo: {formatDateBR(dp.due_date)} • Validação: {translateEnumLabel(dp.client_validation_status)}</span>
                     {dp.status !== "COMPLETED" && (
                       <button
                         type="button"
@@ -1362,7 +1428,7 @@ export function MultiBusinessAndProposalsWorkspace({
                           setMbDashboard(res);
                           showNotice(`Projeto ${dp.project_code} concluído e validado!`);
                         }}
-                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium"
+                        className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-medium"
                       >
                         Concluir Entrega
                       </button>
@@ -1402,10 +1468,10 @@ export function CompetitorsIntelligenceWorkspace({
       <section className="ug-card rounded-xl p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
-              <Radar className="w-4 h-4 text-indigo-400" aria-hidden="true" />
-              <span>AI Competitive Intelligence — Análise Ética de Sites Públicos</span>
-            </h3>
+            <h1 className="text-base font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
+              <Radar className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
+              <span>Inteligência Competitiva — Análise Ética de Sites Públicos</span>
+            </h1>
             <p className="text-xs text-[var(--ug-text-muted)]">
               Respeita robots.txt, bloqueia SSRF e extrai títulos, propostas, headings e sinais públicos reais de preço.
             </p>
@@ -1452,17 +1518,18 @@ export function CompetitorsIntelligenceWorkspace({
 
       {competitorsData.length === 0 ? (
         <EmptyState
+          headingLevel={2}
           title="Nenhum concorrente monitorado ainda"
           description="Adicione o domínio público de um concorrente acima para extrair posicionamento e diferenciais."
         />
       ) : (
-        <div className="ug-card rounded-xl divide-y divide-white/[0.05] text-xs">
+        <div className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)] text-xs">
           {competitorsData.map((c: any) => (
             <div key={c.id} className="p-5 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-sm text-[var(--ug-text-primary)]">{c.name}</span>
-                  <span className="text-indigo-400">{c.website_url}</span>
+                  <span className="text-[var(--ug-accent-fg)]">{c.website_url}</span>
                 </div>
                 <StatusPill status="EXECUTED" label="robots.txt respeitado" />
               </div>
@@ -1471,7 +1538,7 @@ export function CompetitorsIntelligenceWorkspace({
                 <strong>Sinais Públicos de Preço:</strong> {c.public_pricing_summary}
               </p>
               <div className="pt-2 border-t border-[var(--ug-border-subtle)] space-y-1">
-                <div className="font-medium text-emerald-400">Oportunidades de Diferenciação:</div>
+                <div className="font-medium text-[var(--ug-success-fg)]">Oportunidades de Diferenciação:</div>
                 {(c.differentiation_opportunities || []).map((op: string, idx: number) => (
                   <div key={idx} className="text-[var(--ug-text-secondary)]">
                     • {op}

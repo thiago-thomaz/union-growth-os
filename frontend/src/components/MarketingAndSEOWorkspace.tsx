@@ -3,6 +3,8 @@
 import React from "react";
 import { EmptyState, MetricStrip, OriginBadge, PlainOrientationBar, StatusPill } from "@/components/DesignSystem";
 import { GrowthExecutionCenter } from "@/components/GrowthExecutionCenter";
+import { decodeLegacyHtml, formatBRL, formatDateBR, formatPercentBR } from "@/lib/formatters";
+import { translateEnumLabel } from "@/lib/plainLanguage";
 
 export function MarketingCampaignsWorkspace({
   marketingData,
@@ -35,7 +37,7 @@ export function MarketingCampaignsWorkspace({
     <div className="space-y-5 max-w-7xl mx-auto ug-fade-in">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--ug-border)]">
         <div>
-          <h3 className="text-base font-semibold text-[var(--ug-text-primary)]">Campanhas &amp; Público Ideal</h3>
+          <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">Campanhas &amp; Público Ideal</h1>
           <p className="text-xs text-[var(--ug-text-muted)] mt-0.5">
             Defina seu público-alvo, crie campanhas multicanal e gere conteúdo contextual na Fábrica.
           </p>
@@ -62,7 +64,7 @@ export function MarketingCampaignsWorkspace({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="ug-card rounded-xl p-5 space-y-4">
-          <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">Personas &amp; Público-Alvo</h4>
+          <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Personas &amp; Público-Alvo</h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2 items-end text-xs">
             <div>
               <label htmlFor="ug-persona-name" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
@@ -112,26 +114,27 @@ export function MarketingCampaignsWorkspace({
                   showNotice(err?.message || "Erro ao cadastrar persona.");
                 }
               }}
-              className="py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold h-[30px]"
+              className="py-1.5 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold h-[32px]"
             >
               Criar Persona
             </button>
           </div>
           {marketingData.personas.length === 0 ? (
             <EmptyState
+              headingLevel={3}
               title="Nenhuma persona cadastrada ainda"
               description="Cadastre quem é o seu cliente ideal acima para a IA personalizar copies e campanhas."
             />
           ) : (
-            <div className="divide-y divide-white/[0.05]">
+            <div className="divide-y divide-[var(--ug-border-subtle)]">
               {marketingData.personas.map((p: any) => (
                 <div key={p.id} className="py-3 space-y-0.5 text-xs">
-                  <div className="font-semibold text-indigo-400">{p.name}</div>
+                  <div className="font-semibold text-[var(--ug-accent-fg)]">{decodeLegacyHtml(p.name)}</div>
                   <div className="text-[var(--ug-text-muted)]">
                     {p.role_segment} • {p.demographics}
                   </div>
                   <div className="text-[var(--ug-text-secondary)]">
-                    <strong>Proposta de Valor:</strong> {p.value_proposition}
+                    <strong>Proposta de Valor:</strong> {decodeLegacyHtml(p.value_proposition)}
                   </div>
                 </div>
               ))}
@@ -141,9 +144,9 @@ export function MarketingCampaignsWorkspace({
 
         <div className="ug-card rounded-xl p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+            <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
               Campanhas Ativas &amp; ROI ({marketingData.campaigns.length})
-            </h4>
+            </h2>
             <input
               value={campFilter}
               onChange={(e) => setCampFilter(e.target.value)}
@@ -242,22 +245,23 @@ export function MarketingCampaignsWorkspace({
           </div>
           {visibleCamps.length === 0 ? (
             <EmptyState
+              headingLevel={3}
               title={marketingData.campaigns.length === 0 ? "Nenhuma campanha criada" : "Nenhuma campanha corresponde à busca"}
               description="Preencha o Nome da Campanha acima e clique em Criar Campanha para começar a mensurar ROI."
             />
           ) : (
-            <div className="divide-y divide-white/[0.05] max-h-96 overflow-y-auto">
+            <div className="divide-y divide-[var(--ug-border-subtle)] max-h-96 overflow-y-auto">
               {visibleCamps.map((c: any) => (
                 <div key={c.id} className="py-3 space-y-1 text-xs tabular-nums">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[var(--ug-text-primary)]">{c.name}</span>
+                    <span className="font-semibold text-[var(--ug-text-primary)]">{decodeLegacyHtml(c.name)}</span>
                     <OriginBadge origin={c.data_origin} />
                   </div>
                   <div className="text-[var(--ug-text-muted)]">
-                    Canal: {c.channel} • Tipo: {c.campaign_type} • ROI: <strong className="text-emerald-400">{c.roi_pct}%</strong>
+                    Canal: {c.channel} • Tipo: {translateEnumLabel(c.campaign_type)} • ROI: <strong className="text-[var(--ug-success-fg)]">{formatPercentBR(c.roi_pct)}</strong>
                   </div>
                   <div className="text-[var(--ug-text-secondary)]">
-                    Orçamento: R$ {c.budget_planned} | Gasto Real: R$ {c.spend_real} | Receita Atribuída: R$ {c.revenue_attributed}
+                    Orçamento: {formatBRL(c.budget_planned)} | Gasto Real: {formatBRL(c.spend_real)} | Receita Atribuída: {formatBRL(c.revenue_attributed)}
                   </div>
                 </div>
               ))}
@@ -283,13 +287,22 @@ export function SEOWorkspace({
 }: any) {
   return (
     <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
-      <div className="px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-200 text-xs">
-        <strong>Transparência SEO:</strong> {seoData.gsc_ranking_status?.notice}
+      <div>
+        <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
+          Auditoria &amp; Inteligência SEO
+        </h1>
+        <p className="text-xs text-[var(--ug-text-muted)]">
+          Auditoria técnica HTTP ao vivo, clusters de busca e produção de artigos estruturados.
+        </p>
       </div>
 
-      <div className="ug-card rounded-xl grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-white/[0.06] overflow-hidden">
+      <div className="px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[var(--ug-text-primary)] text-xs">
+        <strong className="text-[var(--ug-warning-fg)]">Transparência SEO:</strong> {seoData.gsc_ranking_status?.notice}
+      </div>
+
+      <div className="ug-card rounded-xl grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-[var(--ug-border-subtle)] overflow-hidden">
         <div className="p-4 space-y-3">
-          <h4 className="text-xs font-semibold text-[var(--ug-text-primary)]">1. Auditoria Técnica (Live HTTP)</h4>
+          <h2 className="text-xs font-semibold text-[var(--ug-text-primary)]">1. Auditoria Técnica (Live HTTP)</h2>
           <input
             value={seoUrlInput}
             onChange={(e) => setSeoUrlInput(e.target.value)}
@@ -314,7 +327,7 @@ export function SEOWorkspace({
         </div>
 
         <div className="p-4 space-y-3">
-          <h4 className="text-xs font-semibold text-[var(--ug-text-primary)]">2. Pesquisa de Palavras-Chave &amp; Clusters</h4>
+          <h2 className="text-xs font-semibold text-[var(--ug-text-primary)]">2. Pesquisa de Palavras-Chave &amp; Clusters</h2>
           <input
             value={seoKwInput}
             onChange={(e) => setSeoKwInput(e.target.value)}
@@ -339,7 +352,7 @@ export function SEOWorkspace({
         </div>
 
         <div className="p-4 space-y-3">
-          <h4 className="text-xs font-semibold text-[var(--ug-text-primary)]">3. SEO Content Factory (Gerar Artigo)</h4>
+          <h2 className="text-xs font-semibold text-[var(--ug-text-primary)]">3. SEO Content Factory (Gerar Artigo)</h2>
           <input
             value={seoTopicInput}
             onChange={(e) => setSeoTopicInput(e.target.value)}
@@ -361,7 +374,7 @@ export function SEOWorkspace({
               await onReload();
               showNotice("Artigo otimizado com Schema.org gerado pela SEO Content Factory!");
             }}
-            className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+            className="w-full py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold"
           >
             Produzir Artigo Otimizado
           </button>
@@ -373,13 +386,13 @@ export function SEOWorkspace({
           <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
             Clusters de Conteúdo &amp; Cauda Longa ({seoData.keyword_clusters.length})
           </div>
-          <div className="divide-y divide-white/[0.05] text-xs">
+          <div className="divide-y divide-[var(--ug-border-subtle)] text-xs">
             {seoData.keyword_clusters.map((kc: any) => (
               <div key={kc.id} className="px-5 py-3 space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-indigo-400">{kc.seed_keyword}</span>
-                  <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 text-[10px]">
-                    Intenção: {kc.search_intent}
+                  <span className="font-semibold text-[var(--ug-accent-fg)]">{decodeLegacyHtml(kc.seed_keyword)}</span>
+                  <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] text-xs">
+                    Intenção: {translateEnumLabel(kc.search_intent)}
                   </span>
                 </div>
                 <div className="text-[var(--ug-text-secondary)]">
@@ -396,48 +409,48 @@ export function SEOWorkspace({
           <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
             Últimas Auditorias Técnicas ({seoData.audits.length})
           </div>
-          <div className="divide-y divide-white/[0.05]">
+          <div className="divide-y divide-[var(--ug-border-subtle)]">
             {seoData.audits.map((a: any) => {
               const sig = a.technical_signals || a.generated_schema?.technical_signals || {};
               const prioRecs = a.prioritized_recommendations || a.generated_schema?.prioritized_recommendations || [];
               return (
                 <div key={a.id} className="px-5 py-3.5 text-xs space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-indigo-400 truncate">{a.target_url}</span>
+                    <span className="font-semibold text-[var(--ug-accent-fg)] truncate">{a.target_url}</span>
                     <OriginBadge origin={a.data_origin} />
                   </div>
                   <div className="tabular-nums text-[var(--ug-text-secondary)]">
-                    Score: <strong className="text-emerald-400">{a.overall_score}/100</strong> • {a.response_time_ms}ms • robots:{" "}
+                    Score: <strong className="text-[var(--ug-success-fg)]">{a.overall_score}/100</strong> • {a.response_time_ms}ms • robots:{" "}
                     {a.has_robots_txt ? "Sim" : "Não"} • sitemap: {a.has_sitemap_xml ? "Sim" : "Não"}
                   </div>
                   {Object.keys(sig).length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 text-[10px]">
-                      <span className="px-1.5 py-0.5 rounded bg-white/[0.05] text-[var(--ug-text-secondary)]">
+                    <div className="flex flex-wrap gap-1.5 text-xs">
+                      <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
                         Canonical: {sig.has_canonical ? "OK" : "Ausente"}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded bg-white/[0.05] text-[var(--ug-text-secondary)]">
+                      <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
                         Mobile Viewport: {sig.has_viewport_mobile ? "OK" : "Ausente"}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded bg-white/[0.05] text-[var(--ug-text-secondary)]">
+                      <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
                         OpenGraph: {sig.has_open_graph ? "OK" : "Incompleto"}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded bg-white/[0.05] text-[var(--ug-text-secondary)] tabular-nums">
+                      <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)] tabular-nums">
                         {sig.body_word_count || 0} palavras • H1: {sig.h1_count ?? "-"}
                       </span>
                     </div>
                   )}
                   {prioRecs.length > 0 && (
                     <div className="pt-1 space-y-1">
-                      <div className="text-[10px] font-semibold text-amber-300">Correções Priorizadas por Impacto:</div>
+                      <div className="text-xs font-semibold text-[var(--ug-warning-fg)]">Correções Priorizadas por Impacto:</div>
                       {prioRecs.slice(0, 3).map((rec: any) => (
-                        <div key={rec.id} className="text-[11px] text-[var(--ug-text-muted)]">
+                        <div key={rec.id} className="text-xs text-[var(--ug-text-muted)]">
                           • [{rec.priority} | Impacto {rec.impact_score}/10] {rec.recommendation}
                         </div>
                       ))}
                     </div>
                   )}
                   <div className="text-[var(--ug-text-muted)]">
-                    Sugestão Title: <span className="text-[var(--ug-text-primary)]">{a.suggested_title}</span>
+                    Sugestão Title: <span className="text-[var(--ug-text-primary)]">{decodeLegacyHtml(a.suggested_title)}</span>
                   </div>
                 </div>
               );
@@ -449,16 +462,16 @@ export function SEOWorkspace({
           <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
             Artigos da SEO Content Factory ({seoData.articles.length})
           </div>
-          <div className="divide-y divide-white/[0.05]">
+          <div className="divide-y divide-[var(--ug-border-subtle)]">
             {seoData.articles.map((art: any) => (
               <div key={art.id} className="px-5 py-3.5 text-xs space-y-1.5">
-                <div className="font-semibold text-[var(--ug-text-primary)]">{art.title}</div>
+                <div className="font-semibold text-[var(--ug-text-primary)]">{decodeLegacyHtml(art.title)}</div>
                 <div className="text-[var(--ug-text-muted)] tabular-nums">
                   Keyword: {art.target_keyword} • {art.word_count} palavras • Densidade: {art.keyword_density_pct}%
                 </div>
-                <pre className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] text-[11px] text-[var(--ug-text-secondary)] max-h-40 overflow-y-auto whitespace-pre-wrap">
-                  {art.content_markdown}
-                </pre>
+                <div className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] text-xs text-[var(--ug-text-secondary)] max-h-40 overflow-y-auto whitespace-pre-wrap">
+                  {decodeLegacyHtml(art.content_markdown)}
+                </div>
               </div>
             ))}
           </div>
@@ -507,19 +520,19 @@ export function SocialAndContentWorkspace({
       <div className="space-y-5 max-w-7xl mx-auto ug-fade-in">
         <div className="ug-card rounded-xl p-5 space-y-4">
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-            <div>
-              <h3 className="text-base font-semibold text-[var(--ug-text-primary)]">
+            <div className="min-w-0">
+              <h1 className="text-lg font-semibold text-[var(--ug-text-primary)]">
                 Fábrica de Conteúdo — Produção Mensal (30 Publicações Prontas)
-              </h3>
+              </h1>
               <p className="text-xs text-[var(--ug-text-muted)] mt-1">
                 Gera 30 peças multicanal alinhadas à sua marca e nicho. Sem conta social OAuth, use <strong>Pacote 1-Clique</strong> para distribuir manualmente sem risco.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => navigateTo("calendar")}
-                className="px-3.5 py-2 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.05] text-[var(--ug-text-primary)] text-xs font-semibold"
+                className="px-3.5 py-2 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] text-xs font-semibold"
               >
                 Criar 1 Post Manual →
               </button>
@@ -538,7 +551,7 @@ export function SocialAndContentWorkspace({
                       setLoading(false);
                     }
                   }}
-                  className="px-3.5 py-2 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.05] text-[var(--ug-text-secondary)] text-xs font-semibold"
+                  className="px-3.5 py-2 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] text-xs font-semibold"
                 >
                   Limpar Rascunhos ({cfDraftCount})
                 </button>
@@ -577,7 +590,7 @@ export function SocialAndContentWorkspace({
           </div>
 
           <div className="space-y-1.5">
-            <div className="text-[11px] font-semibold text-[var(--ug-text-secondary)]">
+            <div className="text-xs font-semibold text-[var(--ug-text-secondary)]">
               Contexto usado na criação dos conteúdos:
             </div>
             <MetricStrip
@@ -593,7 +606,7 @@ export function SocialAndContentWorkspace({
 
           <div className="flex flex-col md:flex-row md:items-center gap-3">
             <div className="flex-1">
-              <label htmlFor="ug-cf-focus-input" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">
+              <label htmlFor="ug-cf-focus-input" className="block text-xs text-[var(--ug-text-secondary)] mb-1">
                 Oferta / Chamada Principal que aparecerá nos posts (opcional):
               </label>
               <input
@@ -604,15 +617,18 @@ export function SocialAndContentWorkspace({
                 className="w-full px-3 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
               />
             </div>
-            <label className="inline-flex items-center gap-2 text-[11px] text-[var(--ug-text-secondary)] cursor-pointer pt-4">
+            <div className="inline-flex items-center gap-2 pt-4">
               <input
+                id="ug-cf-replace-drafts"
                 type="checkbox"
                 checked={cfReplaceDrafts}
                 onChange={(e) => setCfReplaceDrafts(e.target.checked)}
                 className="rounded border-[var(--ug-border)] bg-[var(--ug-bg)] text-indigo-600"
               />
-              <span>Substituir rascunhos não publicados ao gerar novo lote</span>
-            </label>
+              <label htmlFor="ug-cf-replace-drafts" className="text-xs text-[var(--ug-text-secondary)] cursor-pointer">
+                Substituir rascunhos não publicados ao gerar novo lote
+              </label>
+            </div>
           </div>
         </div>
 
@@ -625,7 +641,7 @@ export function SocialAndContentWorkspace({
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
                 cfFilter === ch
                   ? "bg-indigo-600 text-white"
-                  : "border border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-white/[0.04]"
+                  : "border border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
               }`}
             >
               {ch === "ALL" ? "Todos os Canais" : ch.toUpperCase()}
@@ -635,6 +651,7 @@ export function SocialAndContentWorkspace({
 
         {visibleCf.length === 0 ? (
           <EmptyState
+            headingLevel={2}
             title="Nenhum conteúdo encontrado neste canal"
             description="Clique em 'Gerar Lote de 30 Publicações' acima para preencher automaticamente todos os canais."
             actionLabel={cfFilter !== "ALL" ? "Ver Todos os Canais" : undefined}
@@ -643,24 +660,28 @@ export function SocialAndContentWorkspace({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {visibleCf.map((it: any) => (
-              <div key={it.id} className="ug-card rounded-xl p-4 space-y-3 text-xs flex flex-col justify-between">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 font-semibold uppercase text-[10px]">
-                      {it.channel} • {it.content_type}
+              <div key={it.id} className="ug-card rounded-xl p-4 space-y-3 text-xs flex flex-col justify-between min-w-0">
+                <div className="space-y-2 min-w-0">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] font-semibold uppercase text-xs break-words">
+                      {it.channel} • {translateEnumLabel(it.content_type)}
                     </span>
                     <StatusPill status="EXECUTED" label={`Nota ${it.quality_score}/100`} />
                   </div>
-                  <div className="font-semibold text-[var(--ug-text-primary)] text-sm line-clamp-2">{it.title}</div>
-                  <p className="text-[var(--ug-text-secondary)] line-clamp-4 whitespace-pre-line text-[11px]">{it.body_text}</p>
-                  <div className="p-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] text-[11px] text-indigo-400">
-                    <strong>CTA:</strong> {it.cta}
+                  <div className="font-semibold text-[var(--ug-text-primary)] text-sm line-clamp-2 break-words">
+                    {decodeLegacyHtml(it.title)}
+                  </div>
+                  <p className="text-[var(--ug-text-secondary)] line-clamp-4 whitespace-pre-line text-xs break-words">
+                    {decodeLegacyHtml(it.body_text)}
+                  </p>
+                  <div className="p-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] text-xs text-[var(--ug-accent-fg)] break-words">
+                    <strong>CTA:</strong> {decodeLegacyHtml(it.cta)}
                   </div>
                 </div>
                 <div className="pt-3 border-t border-[var(--ug-border-subtle)] space-y-2">
-                  <div className="flex items-center justify-between text-[10px] text-[var(--ug-text-muted)]">
-                    <span>Data: <strong>{it.scheduled_for?.split("T")[0]}</strong></span>
-                    <span>Status: <strong className="text-amber-300">{it.status === "PUBLISHED" ? "Publicado" : "Pronto para uso"}</strong></span>
+                  <div className="flex items-center justify-between text-xs text-[var(--ug-text-muted)]">
+                    <span>Data: <strong>{formatDateBR(it.scheduled_for?.split("T")[0])}</strong></span>
+                    <span>Status: <strong className={it.status === "PUBLISHED" ? "text-[var(--ug-success-fg)]" : "text-[var(--ug-warning-fg)]"}>{it.status === "PUBLISHED" ? "Publicado" : "Pronto para uso"}</strong></span>
                   </div>
                   <div className="flex gap-2">
                     <button
@@ -673,7 +694,7 @@ export function SocialAndContentWorkspace({
                           showNotice(e.message || "Erro ao exportar");
                         }
                       }}
-                      className="flex-1 py-1.5 rounded-lg border border-indigo-500/30 hover:bg-white/[0.05] text-indigo-400 text-[11px] font-medium"
+                      className="flex-1 py-1.5 rounded-lg border border-indigo-500/35 hover:bg-[var(--ug-surface-hover)] text-[var(--ug-accent-fg)] text-xs font-medium"
                     >
                       Pacote 1-Clique
                     </button>
@@ -689,7 +710,7 @@ export function SocialAndContentWorkspace({
                           showNotice(e.message || "Erro ao publicar");
                         }
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-medium"
+                      className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium"
                     >
                       ✓
                     </button>
@@ -708,9 +729,9 @@ export function SocialAndContentWorkspace({
       <div className="ug-card rounded-xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+            <h1 className="text-lg font-semibold text-[var(--ug-text-primary)]">
               Calendário Editorial &amp; Publicações (Modo Assistido + Aprovação)
-            </h3>
+            </h1>
             <p className="text-xs text-[var(--ug-text-muted)]">
               Sem conta social conectada via OAuth, gera pacote em 1 clique sem simular publicação externa.
             </p>
@@ -719,7 +740,7 @@ export function SocialAndContentWorkspace({
             <button
               type="button"
               onClick={() => navigateTo("content_factory")}
-              className="px-3.5 py-2 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.05] text-indigo-400 text-xs font-semibold"
+              className="px-3.5 py-2 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-accent-fg)] text-xs font-semibold"
             >
               Ir para Fábrica (30 peças) →
             </button>
@@ -824,7 +845,7 @@ export function SocialAndContentWorkspace({
                 showNotice(err?.message || "Erro ao agendar publicação.");
               }
             }}
-            className="py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold h-[34px]"
+            className="py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold h-[34px]"
           >
             Agendar no Calendário
           </button>
@@ -833,6 +854,7 @@ export function SocialAndContentWorkspace({
 
       {calendarData.length === 0 ? (
         <EmptyState
+          headingLevel={2}
           title="Nenhuma publicação no calendário ainda"
           description="Agende um post acima ou gere 30 peças na Fábrica de Conteúdo."
           actionLabel="Abrir Fábrica de Conteúdo"
@@ -843,17 +865,17 @@ export function SocialAndContentWorkspace({
           {calendarData.map((item: any) => (
             <div key={item.id} className="ug-card rounded-xl p-4 space-y-2 text-xs">
               <div className="flex items-center justify-between">
-                <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 font-semibold uppercase text-[10px]">
-                  {item.platform} • {item.content_format}
+                <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] font-semibold uppercase text-xs">
+                  {item.platform} • {translateEnumLabel(item.content_format)}
                 </span>
-                <span className="text-[var(--ug-text-muted)] tabular-nums">{item.scheduled_for}</span>
+                <span className="text-[var(--ug-text-muted)] tabular-nums">{formatDateBR(item.scheduled_for)}</span>
               </div>
-              <div className="font-semibold text-[var(--ug-text-primary)] text-sm">{item.title}</div>
-              <p className="text-[var(--ug-text-secondary)] whitespace-pre-line">{item.caption}</p>
+              <div className="font-semibold text-[var(--ug-text-primary)] text-sm">{decodeLegacyHtml(item.title)}</div>
+              <p className="text-[var(--ug-text-secondary)] whitespace-pre-line">{decodeLegacyHtml(item.caption)}</p>
               <div className="flex items-center justify-between pt-2 border-t border-[var(--ug-border-subtle)] gap-2">
-                <span className="text-[11px] text-amber-300">
+                <span className="text-xs text-[var(--ug-warning-fg)]">
                   Aprovação: <strong>{item.approval_status === "APPROVED" ? "Aprovado" : "Aguardando"}</strong> • Envio:{" "}
-                  <strong>{item.publish_status}</strong>
+                  <strong>{translateEnumLabel(item.publish_status)}</strong>
                 </span>
                 <button
                   type="button"
@@ -866,12 +888,12 @@ export function SocialAndContentWorkspace({
                       showNotice(err?.message || "Erro ao publicar.");
                     }
                   }}
-                  className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] shrink-0"
+                  className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs shrink-0"
                 >
                   Aprovar &amp; Verificar Envio
                 </button>
               </div>
-              {item.last_error && <div className="text-[11px] text-amber-400">{item.last_error}</div>}
+              {item.last_error && <div className="text-xs text-[var(--ug-warning-fg)]">{item.last_error}</div>}
             </div>
           ))}
         </div>
@@ -918,6 +940,14 @@ export function CreativeCopyAndGrowthLabWorkspace({
   if (mode === "creative") {
     return (
       <div className="space-y-5 max-w-7xl mx-auto ug-fade-in">
+        <div>
+          <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
+            Estúdio Criativo Programático (PNG &amp; Roteiros)
+          </h1>
+          <p className="text-xs text-[var(--ug-text-muted)]">
+            Renderiza artes e materiais visuais com sua marca sem depender de APIs externas pagas.
+          </p>
+        </div>
         <PlainOrientationBar
           whatIsIt="Estúdio Criativo Programático (PNG & Roteiros)"
           whyUseIt="Renderiza artes com sua marca via Pillow sem depender de APIs externas pagas"
@@ -983,13 +1013,13 @@ export function CreativeCopyAndGrowthLabWorkspace({
               )}
               <div className="p-4 space-y-2 text-xs flex-1">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-indigo-400">{asset.asset_type}</span>
+                  <span className="font-semibold text-[var(--ug-accent-fg)]">{translateEnumLabel(asset.asset_type)}</span>
                   <span className="text-[var(--ug-text-muted)]">{asset.dimensions}</span>
                 </div>
-                <div className="font-semibold text-[var(--ug-text-primary)] text-sm">{asset.title}</div>
-                <div className="text-[10px] text-emerald-400">{asset.license_info}</div>
+                <div className="font-semibold text-[var(--ug-text-primary)] text-sm">{decodeLegacyHtml(asset.title)}</div>
+                <div className="text-xs text-[var(--ug-success-fg)]">{asset.license_info}</div>
                 {asset.preview_data_uri && (
-                  <a href={asset.preview_data_uri} download={`${asset.title}.png`} className="inline-block mt-2 px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.05] text-[var(--ug-text-primary)] text-[11px]">
+                  <a href={asset.preview_data_uri} download={`${asset.title}.png`} className="inline-block mt-2 px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] text-xs">
                     Baixar PNG Original
                   </a>
                 )}
@@ -1002,12 +1032,21 @@ export function CreativeCopyAndGrowthLabWorkspace({
   }
 
   if (mode === "copywriter") {
+    const groupedCopies = Object.values(
+      (copyData || []).reduce((acc: Record<string, any>, c: any) => {
+        const key = `${c.title || ""}::${c.copy_type || ""}::${c.framework || ""}::${c.variant_a || ""}`;
+        if (!acc[key]) acc[key] = { ...c, _dupCount: 1 };
+        else acc[key]._dupCount += 1;
+        return acc;
+      }, {})
+    ) as any[];
+
     return (
       <div className="space-y-5 max-w-7xl mx-auto ug-fade-in">
         <div className="ug-card rounded-xl p-5 space-y-4">
-          <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+          <h1 className="text-lg font-semibold text-[var(--ug-text-primary)]">
             Copywriter &amp; Testes A/B (Frameworks AIDA / PAS / FAB)
-          </h3>
+          </h1>
           <div className="grid grid-cols-1 md:grid-cols-6 gap-3 text-xs">
             <input value={copyTitle} onChange={(e) => setCopyTitle(e.target.value)} aria-label="Título da Copy" className="px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
             <select value={copyType} onChange={(e) => setCopyType(e.target.value)} aria-label="Tipo de Copy" className="px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]">
@@ -1049,20 +1088,51 @@ export function CreativeCopyAndGrowthLabWorkspace({
           </div>
         </div>
         <div className="space-y-4">
-          {copyData.map((c: any) => (
+          {groupedCopies.map((c: any) => (
             <div key={c.id} className="ug-card rounded-xl p-5 space-y-3 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-[var(--ug-text-primary)] text-sm">{c.title} ({c.copy_type} • {c.framework})</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-[var(--ug-text-primary)] text-sm flex items-center gap-2">
+                  <span>{decodeLegacyHtml(c.title)} ({translateEnumLabel(c.copy_type)} • {c.framework})</span>
+                  {c._dupCount > 1 && (
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-xs text-[var(--ug-text-secondary)]">
+                      {c._dupCount} variações idênticas
+                    </span>
+                  )}
+                </span>
                 <StatusPill status="EXECUTED" label="Compliance Ético" />
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] whitespace-pre-line">
-                  <div className="font-semibold text-indigo-400 mb-1">Variante A (Controle)</div>
-                  {c.variant_a}
+                <div className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] whitespace-pre-line space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-[var(--ug-accent-fg)]">Variante A (Controle)</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(decodeLegacyHtml(c.variant_a));
+                        showNotice("Variante A copiada para a área de transferência!");
+                      }}
+                      className="px-2 py-0.5 rounded border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-xs text-[var(--ug-text-secondary)]"
+                    >
+                      Copiar A
+                    </button>
+                  </div>
+                  <div>{decodeLegacyHtml(c.variant_a)}</div>
                 </div>
-                <div className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] whitespace-pre-line">
-                  <div className="font-semibold text-emerald-400 mb-1">Variante B (Teste)</div>
-                  {c.variant_b}
+                <div className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] whitespace-pre-line space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-[var(--ug-success-fg)]">Variante B (Teste)</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(decodeLegacyHtml(c.variant_b));
+                        showNotice("Variante B copiada para a área de transferência!");
+                      }}
+                      className="px-2 py-0.5 rounded border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-xs text-[var(--ug-text-secondary)]"
+                    >
+                      Copiar B
+                    </button>
+                  </div>
+                  <div>{decodeLegacyHtml(c.variant_b)}</div>
                 </div>
               </div>
             </div>
@@ -1078,7 +1148,7 @@ export function CreativeCopyAndGrowthLabWorkspace({
 
       <div className="ug-card rounded-xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">Growth Lab — Experimentos ICE &amp; Conversão</h3>
+          <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Growth Lab — Experimentos ICE &amp; Conversão</h2>
           <button
             type="button"
             onClick={async () => {
@@ -1108,7 +1178,7 @@ export function CreativeCopyAndGrowthLabWorkspace({
               await onReload();
               showNotice("Experimento registrado!");
             }}
-            className="py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+            className="py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
           >
             Registrar Experimento
           </button>
@@ -1122,13 +1192,13 @@ export function CreativeCopyAndGrowthLabWorkspace({
               <span className="font-semibold text-[var(--ug-text-primary)] text-sm">{exp.title}</span>
               <OriginBadge origin={exp.data_origin} />
             </div>
-            <div className="text-indigo-400 font-medium tabular-nums">
-              {exp.channel} • ICE {exp.ice_score}/10 • {exp.status}
+            <div className="text-[var(--ug-accent-fg)] font-medium tabular-nums">
+              {exp.channel} • ICE {exp.ice_score}/10 • {translateEnumLabel(exp.status)}
             </div>
             <p className="text-[var(--ug-text-secondary)]"><strong>Hipótese:</strong> {exp.hypothesis}</p>
             <p className="text-[var(--ug-text-muted)] tabular-nums">
-              Base: {exp.baseline_conversion_pct}% • Resultado Real:{" "}
-              {exp.real_result_conversion_pct !== null ? `${exp.real_result_conversion_pct}%` : "Aguardando coleta"}
+              Base: {formatPercentBR(exp.baseline_conversion_pct)} • Resultado Real:{" "}
+              {exp.real_result_conversion_pct !== null ? formatPercentBR(exp.real_result_conversion_pct) : "Aguardando coleta"}
             </p>
             {exp.status !== "COMPLETED" && (
               <button
@@ -1146,7 +1216,7 @@ export function CreativeCopyAndGrowthLabWorkspace({
                   await onReload();
                   showNotice("Resultado real aferido!");
                 }}
-                className="px-3 py-1 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.05] text-[var(--ug-text-primary)] text-[11px]"
+                className="px-3 py-1 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] text-xs"
               >
                 Registrar Resultado Real Aferido
               </button>

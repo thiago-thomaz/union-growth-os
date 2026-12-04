@@ -202,8 +202,10 @@ def run_complete_system_audit_service(
     sched = get_scheduler_status()
     ai_status = MultiProviderAIAdapter.resolve_provider_status()
 
+    from app.services.integrations_and_social_engine import resolve_canonical_connector_state
+
     integrations = db.query(IntegrationConnection).filter(IntegrationConnection.tenant_id == tid).all()
-    conn_count = sum(1 for i in integrations if i.status == "CONNECTED")
+    conn_count = sum(1 for i in integrations if resolve_canonical_connector_state(i)[0] == "CONNECTED")
     total_intg = max(18, len(integrations))
 
     ai_execs = db.query(AIEngineExecutionRecord).filter(AIEngineExecutionRecord.tenant_id == tid).all()

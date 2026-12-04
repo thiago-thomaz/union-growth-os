@@ -177,7 +177,12 @@ def get_tenant_plan_usage_summary(db: Session, tenant: Tenant, owner_email: str 
     owner = owner_email or tenant.owner_email or ""
 
     companies_count = db.query(Tenant).filter(Tenant.owner_email == owner).count() if owner else 1
-    users_count = db.query(User).filter(User.tenant_id == tid).count()
+    users_query = db.query(User).filter(User.is_active == True)
+    if owner:
+        users_count = users_query.filter((User.tenant_id == tid) | (User.email == owner)).distinct().count()
+    else:
+        users_count = users_query.filter(User.tenant_id == tid).count()
+    users_count = max(1, users_count) if owner else users_count
     leads_count = db.query(CRMLead).filter(CRMLead.tenant_id == tid).count()
     active_automations = db.query(AutomationRule).filter(AutomationRule.tenant_id == tid, AutomationRule.is_active == True).count()
     ai_runs_count = db.query(AIEngineExecutionRecord).filter(AIEngineExecutionRecord.tenant_id == tid).count()

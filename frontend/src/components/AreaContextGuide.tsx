@@ -107,7 +107,12 @@ export function AreaContextGuide({
   const guide = AREA_GUIDES[areaId];
   if (!guide) return null;
 
-  const connectedCount = (integrationsData || []).filter((i: any) => i.status === "CONNECTED").length;
+  const connectedCount = (integrationsData || []).filter(
+    (i: any) => (i.unified_status || (i.status === "CONNECTED" ? "CONNECTED" : "UNCONFIGURED")) === "CONNECTED"
+  ).length;
+  const configuredCount = (integrationsData || []).filter((i: any) =>
+    ["CONNECTED", "AUTHENTICATED", "PARTIAL"].includes(i.unified_status || "")
+  ).length;
 
   return (
     <>
@@ -116,11 +121,13 @@ export function AreaContextGuide({
           type="button"
           onClick={() => setOpen(true)}
           aria-label={`Abrir guia rápido: ${guide.title}`}
-          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] transition py-0.5"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] transition py-1"
         >
-          <HelpCircle className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
+          <HelpCircle className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
           <span>Como funciona esta área</span>
-          <span className="text-emerald-400 font-semibold">• {connectedCount} conexão(ões)</span>
+          <span className="text-[var(--ug-success-fg)] font-semibold">
+            • {connectedCount} conectada(s){configuredCount > connectedCount ? ` (${configuredCount - connectedCount} parcial)` : ""}
+          </span>
         </button>
       </div>
 
@@ -137,33 +144,33 @@ export function AreaContextGuide({
           </div>
 
           <div className="space-y-1">
-            <div className="font-semibold text-emerald-400">Como começar</div>
+            <div className="font-semibold text-[var(--ug-success-fg)]">Como começar</div>
             <p className="text-[var(--ug-text-secondary)]">{guide.howToStart}</p>
           </div>
 
           <div className="space-y-1">
-            <div className="font-semibold text-sky-400">O que acontece depois</div>
+            <div className="font-semibold text-[var(--ug-info-fg)]">O que acontece depois</div>
             <p className="text-[var(--ug-text-secondary)]">{guide.whatHappensNext}</p>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-white/[0.03] border border-[var(--ug-border)] space-y-1.5">
-            <div className="font-semibold text-indigo-300 flex items-center gap-1.5">
+          <div className="p-3.5 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border)] space-y-1.5">
+            <div className="font-semibold text-[var(--ug-accent-fg)] flex items-center gap-1.5">
               <Bot className="w-3.5 h-3.5" aria-hidden="true" /> O que a IA faz automaticamente
             </div>
             <p className="text-[var(--ug-text-secondary)]">{guide.whatAiDoes}</p>
           </div>
 
           <div className="p-3.5 rounded-xl bg-amber-500/8 border border-amber-500/20 space-y-1.5">
-            <div className="font-semibold text-amber-300 flex items-center gap-1.5">
+            <div className="font-semibold text-[var(--ug-warning-fg)] flex items-center gap-1.5">
               <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" /> Segurança e Aprovação
             </div>
             <p className="text-[var(--ug-text-secondary)]">{guide.needsApprovalOrCreds}</p>
           </div>
 
           <div className="flex items-center justify-between pt-2 border-t border-[var(--ug-border)]">
-            <span className="inline-flex items-center gap-1.5 text-emerald-400 text-[11px] font-medium">
+            <span className="inline-flex items-center gap-1.5 text-[var(--ug-success-fg)] text-xs font-medium">
               <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-              {connectedCount} integração(ões) ativa(s)
+              {connectedCount} integração(ões) autenticada(s)
             </span>
             <button
               type="button"

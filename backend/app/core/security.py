@@ -27,8 +27,13 @@ _RATE_LOCK = threading.Lock()
 _rate_buckets: dict[str, list[float]] = defaultdict(list)
 _MAX_RATE_TRACKED_KEYS = 5000
 
+_INVALIDATED_PASSWORD_SHA256 = {
+    # Legacy weak/exposed default credentials stored strictly as SHA-256 digests (zero plaintext in source)
+    "f6b5053348a8a4a00989623c0431df20302e2f9df19fd589140493ab11c8ac9b",
+    "2b343aeea14549aa8059941bd4214de842c54575bbacc869636e3f4e73580492",
+}
+
 INVALIDATED_WEAK_PASSWORDS = {
-    "uniongrowth@2026",
     "admin123",
     "admin123456",
     "1234567890",
@@ -37,15 +42,27 @@ INVALIDATED_WEAK_PASSWORDS = {
 }
 
 
+def is_invalidated_password_candidate(password: str) -> bool:
+    """Checks both exact weak defaults and compromised historical passwords via SHA-256 digest."""
+    raw = (password or "").strip()
+    if not raw:
+        return True
+    if raw.lower() in INVALIDATED_WEAK_PASSWORDS:
+        return True
+    digest_exact = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    digest_lower = hashlib.sha256(raw.lower().encode("utf-8")).hexdigest()
+    return digest_exact in _INVALIDATED_PASSWORD_SHA256 or digest_lower in _INVALIDATED_PASSWORD_SHA256
+
+
 def validate_strong_password(password: str) -> tuple[bool, str]:
     """
     Validates that a password meets enterprise security requirements and is NOT
-    the invalidated initial default password.
+    an invalidated default or previously exposed credential.
     """
     if not password or len(password) < 10:
         return False, "A senha deve ter no mínimo 10 caracteres."
-    if password.strip().lower() in INVALIDATED_WEAK_PASSWORDS:
-        return False, "Esta senha padrão/fraca foi invalidada por política de segurança. Escolha uma senha forte exclusiva."
+    if is_invalidated_password_candidate(password):
+        return False, "Esta senha padrão/comprometida foi invalidada por política de segurança. Escolha uma senha forte exclusiva."
     if not re.search(r"[A-Z]", password):
         return False, "A senha deve conter pelo menos uma letra maiúscula."
     if not re.search(r"[a-z]", password):
@@ -118,10 +135,25 @@ def mask_secret(plain_text: str) -> str:
 def sanitize_text(value: str | None) -> str:
     if not value:
         return ""
-    cleaned = re.sub(r"<script.*?>.*?</script>", "", value, flags=re.IGNORECASE | re.DOTALL)
+    cleaned = str(value).strip()
+    # Unescape any previously double-escaped entities first before stripping unsafe HTML
+    for _ in range(2):
+        cleaned = html.unescape(cleaned)
+    cleaned = re.sub(r"<script.*?>.*?</script>", "", cleaned, flags=re.IGNORECASE | re.DOTALL)
     cleaned = re.sub(r"javascript:", "", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"on\w+\s*=", "", cleaned, flags=re.IGNORECASE)
-    return html.escape(cleaned.strip(), quote=False)
+    # Neutralize raw HTML angle brackets without turning '&' into '&amp;' (React escapes JSX text natively)
+    return cleaned.replace("<", "&lt;").replace(">", "&gt;").strip()
+
+
+def decode_legacy_html_entities(value: str | None) -> str:
+    """Normalizes legacy double-escaped HTML entities (&amp;amp; -> &) while keeping angle brackets safe."""
+    if not value:
+        return ""
+    out = str(value)
+    for _ in range(3):
+        out = out.replace("&amp;", "&").replace("&#x27;", "'").replace("&quot;", '"')
+    return out
 
 
 def generate_high_impact_token(user_id: int, tenant_id: int, action_type: str) -> str:
@@ -219,6 +251,29 @@ def enforce_rate_limit(request: Request) -> None:
         _rate_buckets[client_ip] = bucket
 
 
+def get_user_token_version(user) -> int:
+    import json as _json
+
+    try:
+        return int(_json.loads(user.preferences_json or "{}").get("token_version", 1) or 1)
+    except Exception:
+        return 1
+
+
+def bump_user_token_version(user) -> int:
+    import json as _json
+
+    try:
+        prefs = _json.loads(user.preferences_json or "{}")
+    except Exception:
+        prefs = {}
+    new_ver = int(prefs.get("token_version", 1) or 1) + 1
+    prefs["token_version"] = new_ver
+    prefs["sessions_revoked_at"] = datetime.now(timezone.utc).isoformat()
+    user.preferences_json = _json.dumps(prefs, ensure_ascii=False)
+    return new_ver
+
+
 def user_must_change_password(user) -> bool:
     import json as _json
 
@@ -248,6 +303,13 @@ def get_current_user(
     user = db.query(User).filter(User.id == int(user_id), User.is_active == True).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuário não encontrado ou inativo.")
+
+    token_ver = int(payload.get("tv", 1) or 1)
+    if token_ver != get_user_token_version(user):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sessão revogada após alteração de senha ou encerramento global. Faça login novamente.",
+        )
 
     if user_must_change_password(user) and request.url.path not in ("/api/v1/auth/change-password", "/api/v1/auth/me"):
         raise HTTPException(

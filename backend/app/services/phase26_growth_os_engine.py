@@ -26,6 +26,7 @@ from app.agents.orchestrator import (
     get_effective_autonomy_level,
 )
 from app.core.security import sanitize_text, validate_public_http_url
+from app.services.integrations_and_social_engine import resolve_canonical_connector_state
 from app.models.entities import (
     AgentExecutionLog,
     ApprovalRequest,
@@ -211,7 +212,7 @@ def generate_growth_execution_plan_service(
             "horizon": "NEXT_90_DAYS",
             "horizon_label": "Próximos 90 dias",
             "title": "Conectar canais oficiais (Google Search Console, Meta, LinkedIn) para escala direta",
-            "why": f"{18 - sum(1 for i in snap.get('integrations', []) if i.status == 'CONNECTED')} de 18 integrações aguardam credenciais OAuth do proprietário.",
+            "why": f"{18 - sum(1 for i in snap.get('integrations', []) if resolve_canonical_connector_state(i)[0] == 'CONNECTED')} de 18 integrações aguardam credenciais OAuth do proprietário.",
             "action_type": "CONNECT_OAUTH",
             "impact_score": 9,
             "effort_score": 6,
@@ -257,7 +258,9 @@ def generate_growth_execution_plan_service(
             "campaigns_count": campaigns_count,
             "content_items_count": content_count,
             "seo_audits_count": len(seo_reports),
-            "connected_integrations_count": sum(1 for i in snap.get("integrations", []) if i.status == "CONNECTED"),
+            "connected_integrations_count": sum(
+                1 for i in snap.get("integrations", []) if resolve_canonical_connector_state(i)[0] == "CONNECTED"
+            ),
         },
         "horizons": {
             "TODAY": [a for a in actions if a["horizon"] == "TODAY"],

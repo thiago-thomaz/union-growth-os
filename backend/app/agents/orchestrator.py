@@ -657,10 +657,95 @@ def compute_lead_score(lead: CRMLead) -> tuple[int, str]:
     return final_score, qual
 
 
+NON_REAL_ORIGINS = {"TEST", "SIMULATION", "DEMO"}
+
+
+def format_brl_ptbr(value: float | int | None, decimals: int = 2) -> str:
+    """Formata valores monetários estritamente no padrão brasileiro (R$ 48.500,00)."""
+    num = float(value or 0.0)
+    formatted = f"{num:,.{decimals}f}"
+    # Swap US (, / .) separators to Brazilian (. / ,)
+    formatted = formatted.replace(",", "__TMP__").replace(".", ",").replace("__TMP__", ".")
+    return f"R$ {formatted}"
+
+
+def calculate_crm_commercial_summary(
+    db: Session,
+    tenant_id: int,
+    origin_filter: str | None = None,
+    include_test: bool = False,
+) -> dict[str, Any]:
+    """
+    Fonte única da verdade comercial do CRM e Pipeline:
+    - Separa estritamente registros REAL/IMPORTED de TEST/SIMULATION/DEMO.
+    - Calcula win_rate_pct de forma única entre CRM, Pipeline e Revenue Intelligence.
+    """
+    all_leads = db.query(CRMLead).filter(CRMLead.tenant_id == tenant_id).order_by(CRMLead.lead_score.desc()).all()
+    all_deals = db.query(CRMDeal).filter(CRMDeal.tenant_id == tenant_id).order_by(CRMDeal.id.desc()).all()
+
+    origin_breakdown = {
+        "REAL": sum(1 for l in all_leads if (l.data_origin or "REAL").upper() == "REAL"),
+        "TEST": sum(1 for l in all_leads if (l.data_origin or "").upper() == "TEST"),
+        "IMPORTED": sum(1 for l in all_leads if (l.data_origin or "").upper() == "IMPORTED"),
+        "DEMO": sum(1 for l in all_leads if (l.data_origin or "").upper() == "DEMO"),
+    }
+
+    real_leads = [l for l in all_leads if (getattr(l, "data_origin", "REAL") or "REAL").upper() not in NON_REAL_ORIGINS]
+    real_deals = [d for d in all_deals if (getattr(d, "data_origin", "REAL") or "REAL").upper() not in NON_REAL_ORIGINS]
+
+    test_leads = [l for l in all_leads if (getattr(l, "data_origin", "REAL") or "REAL").upper() in NON_REAL_ORIGINS]
+    test_deals = [d for d in all_deals if (getattr(d, "data_origin", "REAL") or "REAL").upper() in NON_REAL_ORIGINS]
+
+    scoped_leads = all_leads if include_test else real_leads
+    scoped_deals = all_deals if include_test else real_deals
+    if origin_filter:
+        scoped_leads = [l for l in all_leads if (l.data_origin or "REAL").upper() == origin_filter.upper()]
+
+    def _is_won(d: CRMDeal) -> bool:
+        return (d.status or "").upper() == "WON" or (d.stage or "").upper() == "CLOSED_WON"
+
+    def _is_lost(d: CRMDeal) -> bool:
+        return (d.status or "").upper() == "LOST" or (d.stage or "").upper() == "CLOSED_LOST"
+
+    open_deals = [d for d in scoped_deals if not _is_won(d) and not _is_lost(d)]
+    won_deals = [d for d in scoped_deals if _is_won(d)]
+    lost_deals = [d for d in scoped_deals if _is_lost(d)]
+
+    closed_total = len(won_deals) + len(lost_deals)
+    if closed_total > 0:
+        win_rate_pct = round((len(won_deals) / closed_total) * 100.0, 1)
+    elif scoped_deals:
+        win_rate_pct = round((len(won_deals) / len(scoped_deals)) * 100.0, 1)
+    else:
+        win_rate_pct = 0.0
+
+    test_won_deals = [d for d in test_deals if _is_won(d)]
+
+    return {
+        "data_scope": "ALL_ORIGINS" if include_test else "REAL_ONLY",
+        "calculated_at": datetime.now(timezone.utc).isoformat(),
+        "total_leads": len(scoped_leads),
+        "total_leads_real": len(real_leads),
+        "total_leads_all_origins": len(all_leads),
+        "excluded_test_leads_count": len(test_leads),
+        "qualified_leads": sum(1 for l in scoped_leads if l.qualification_status == "QUALIFIED"),
+        "open_deals_count": len(open_deals),
+        "won_deals_count": len(won_deals),
+        "lost_deals_count": len(lost_deals),
+        "won_revenue_brl": round(sum(float(d.value or 0.0) for d in won_deals), 2),
+        "weighted_forecast_brl": round(sum(float(d.value or 0.0) * (float(d.probability_pct or 0.0) / 100.0) for d in open_deals), 2),
+        "win_rate_pct": win_rate_pct,
+        "test_deals_count": len(test_deals),
+        "test_won_deals_count": len(test_won_deals),
+        "test_won_revenue_brl": round(sum(float(d.value or 0.0) for d in test_won_deals), 2),
+        "data_origin_breakdown": origin_breakdown,
+    }
+
+
 def calculate_tenant_financial_kpis(db: Session, tenant_id: int) -> dict[str, Any]:
     """
     Agent 10 — AI Finance & Performance:
-    Strictly separates REAL/IMPORTED records from ESTIMATED/GOAL values.
+    Strictly separates REAL/IMPORTED records from ESTIMATED/GOAL/TEST values.
     Never invents financial numbers.
     """
     records = db.query(FinancialRecord).filter(FinancialRecord.tenant_id == tenant_id).all()
@@ -668,9 +753,8 @@ def calculate_tenant_financial_kpis(db: Session, tenant_id: int) -> dict[str, An
     all_deals = db.query(CRMDeal).filter(CRMDeal.tenant_id == tenant_id).all()
     feedbacks = db.query(CustomerFeedback).filter(CustomerFeedback.tenant_id == tenant_id).all()
 
-    non_real_origins = {"TEST", "SIMULATION", "DEMO"}
-    leads = [l for l in all_leads if (getattr(l, "data_origin", "REAL") or "REAL").upper() not in non_real_origins]
-    deals = [d for d in all_deals if (getattr(d, "data_origin", "REAL") or "REAL").upper() not in non_real_origins]
+    leads = [l for l in all_leads if (getattr(l, "data_origin", "REAL") or "REAL").upper() not in NON_REAL_ORIGINS]
+    deals = [d for d in all_deals if (getattr(d, "data_origin", "REAL") or "REAL").upper() not in NON_REAL_ORIGINS]
     excluded_test_leads_count = len(all_leads) - len(leads)
 
     real_revenue = sum(r.amount for r in records if r.record_type == "REVENUE" and r.data_origin in ("REAL", "IMPORTED"))
@@ -683,10 +767,18 @@ def calculate_tenant_financial_kpis(db: Session, tenant_id: int) -> dict[str, An
     real_profit = real_revenue - total_real_costs
     margin_pct = round((real_profit / real_revenue) * 100, 2) if real_revenue > 0 else 0.0
 
-    won_deals = [d for d in deals if d.status == "WON" or d.stage == "CLOSED_WON"]
+    won_deals = [d for d in deals if (d.status or "").upper() == "WON" or (d.stage or "").upper() == "CLOSED_WON"]
+    lost_deals = [d for d in deals if (d.status or "").upper() == "LOST" or (d.stage or "").upper() == "CLOSED_LOST"]
+    open_deals = [d for d in deals if d not in won_deals and d not in lost_deals]
     conversions_count = len(won_deals)
     leads_count = len(leads)
     conversion_rate_pct = round((conversions_count / leads_count) * 100, 2) if leads_count > 0 else 0.0
+    closed_deals_total = conversions_count + len(lost_deals)
+    win_rate_pct = (
+        round((conversions_count / closed_deals_total) * 100.0, 1)
+        if closed_deals_total > 0
+        else (round((conversions_count / len(deals)) * 100.0, 1) if deals else 0.0)
+    )
 
     avg_ticket = round(real_revenue / conversions_count, 2) if conversions_count > 0 and real_revenue > 0 else (
         round(sum(d.value for d in won_deals) / conversions_count, 2) if conversions_count > 0 else 0.0
@@ -704,6 +796,8 @@ def calculate_tenant_financial_kpis(db: Session, tenant_id: int) -> dict[str, An
 
     channel_breakdown: dict[str, dict[str, float]] = {}
     for r in records:
+        if (r.data_origin or "REAL").upper() in NON_REAL_ORIGINS:
+            continue
         ch = r.channel or "Direct"
         if ch not in channel_breakdown:
             channel_breakdown[ch] = {"revenue": 0.0, "spend": 0.0}
@@ -716,13 +810,16 @@ def calculate_tenant_financial_kpis(db: Session, tenant_id: int) -> dict[str, An
         "real_revenue": round(real_revenue, 2),
         "real_expenses": round(real_expenses, 2),
         "real_ad_spend": round(real_ad_spend, 2),
+        "real_total_costs": round(total_real_costs, 2),
         "real_profit": round(real_profit, 2),
         "margin_pct": margin_pct,
         "estimated_or_goal_revenue": round(estimated_revenue, 2),
         "leads_total": leads_count,
         "excluded_test_leads_count": excluded_test_leads_count,
+        "open_deals_count": len(open_deals),
         "conversions_total": conversions_count,
         "conversion_rate_pct": conversion_rate_pct,
+        "win_rate_pct": win_rate_pct,
         "average_ticket_brl": avg_ticket,
         "cac_brl": cac,
         "ltv_estimated_brl": ltv,
@@ -732,6 +829,8 @@ def calculate_tenant_financial_kpis(db: Session, tenant_id: int) -> dict[str, An
         "churn_risk_pct": churn_risk_pct,
         "channel_performance": channel_breakdown,
         "data_origin": "REAL" if records else "REAL_EMPTY",
+        "data_scope": "REAL_ONLY",
+        "calculated_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -756,15 +855,17 @@ def generate_ceo_daily_briefing_service(db: Session, tenant: Tenant) -> CEODaily
         .filter(ApprovalRequest.tenant_id == tenant.id, ApprovalRequest.status == "PENDING")
         .count()
     )
+    from app.services.integrations_and_social_engine import resolve_canonical_connector_state
+
     integrations = db.query(IntegrationConnection).filter(IntegrationConnection.tenant_id == tenant.id).all()
-    connected_count = sum(1 for i in integrations if i.status == "CONNECTED")
+    connected_count = sum(1 for i in integrations if resolve_canonical_connector_state(i)[0] == "CONNECTED")
 
     today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     what_happened = [
-        f"Receita Real acumulada registrada no banco: R$ {kpis['real_revenue']:,.2f} | Despesas + Ads Reais: R$ {(kpis['real_expenses'] + kpis['real_ad_spend']):,.2f}.",
-        f"Lucro Real apurado: R$ {kpis['real_profit']:,.2f} (Margem: {kpis['margin_pct']}%) | Origem do dado: {kpis['data_origin']}.",
-        f"Funil Comercial: {kpis['leads_total']} leads registrados no CRM e {kpis['conversions_total']} negociações fechadas (Taxa de Conversão: {kpis['conversion_rate_pct']}%).",
+        f"Receita Real acumulada registrada no banco: {format_brl_ptbr(kpis['real_revenue'])} | Despesas + Ads Reais: {format_brl_ptbr(kpis['real_expenses'] + kpis['real_ad_spend'])}.",
+        f"Lucro Real apurado: {format_brl_ptbr(kpis['real_profit'])} (Margem: {str(kpis['margin_pct']).replace('.', ',')}%) | Origem do dado: {kpis['data_origin']}.",
+        f"Funil Comercial: {kpis['leads_total']} leads reais registrados no CRM e {kpis['conversions_total']} negociações fechadas (Taxa de Conversão: {str(kpis['conversion_rate_pct']).replace('.', ',')}%).",
         f"Operação de Conteúdo & Social: {len(calendar_items)} publicações no calendário editorial e {len(campaigns)} campanhas ativas.",
     ]
 
@@ -823,7 +924,7 @@ def generate_ceo_daily_briefing_service(db: Session, tenant: Tenant) -> CEODaily
 
     headline = (
         f"Briefing Executivo {tenant.brand_name} ({today_str}): "
-        f"Receita Real R$ {kpis['real_revenue']:,.2f} | Margem {kpis['margin_pct']}% | {kpis['leads_total']} Leads no CRM"
+        f"Receita Real {format_brl_ptbr(kpis['real_revenue'])} | Margem {str(kpis['margin_pct']).replace('.', ',')}% | {kpis['leads_total']} Leads reais no CRM"
     )
 
     briefing = CEODailyBriefing(

@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
+import { translateEnumLabel } from "@/lib/plainLanguage";
+import { formatBRL } from "@/lib/formatters";
 import {
   Activity,
   ArrowRight,
@@ -100,17 +102,29 @@ export function HomeWorkspace({
   const realLeads = (crmData?.leads || []).filter(
     (l: any) => !["TEST", "SIMULATION", "DEMO"].includes((l.data_origin || "REAL").toUpperCase())
   );
-  const openDealsCount = (crmData?.deals || []).filter(
-    (d: any) => !["CLOSED_WON", "CLOSED_LOST"].includes((d.stage || d.status || "").toUpperCase())
-  ).length;
+  const openDealsCount =
+    crmData?.deals !== undefined
+      ? (crmData.deals || []).filter(
+          (d: any) =>
+            !["TEST", "SIMULATION", "DEMO"].includes((d.data_origin || "REAL").toUpperCase()) &&
+            !["CLOSED_WON", "CLOSED_LOST"].includes((d.stage || d.status || "").toUpperCase())
+        ).length
+      : Number(overviewData?.kpis?.open_deals_count ?? crmData?.open_deals_count ?? 0);
   const campaignsCount = (marketingData?.campaigns || []).length;
   const pendingApprovals = (approvalsData || []).filter((a: any) => a.status === "PENDING");
   const openAlerts = (systemAlerts || []).filter((a: any) => !a.is_resolved && a.status !== "RESOLVED");
   const recentLogs: any[] = overviewData?.recent_agent_logs || [];
 
-  // Progresso discreto de Onboarding (6 Etapas)
-  const currentObStep = Math.min(6, Math.max(1, Number(meData?.active_tenant?.onboarding_step || 1)));
-  const obPct = Math.round((currentObStep / 6) * 100);
+  // Progresso unificado de Onboarding & Ativação (Single Source of Truth)
+  const totalObSteps = Number(activationData?.total_milestones || 6);
+  const currentObStep = Math.min(
+    totalObSteps,
+    Math.max(1, Number(activationData?.completed_milestones ?? meData?.active_tenant?.onboarding_step ?? 1))
+  );
+  const obPct =
+    activationData?.activation_pct !== undefined && activationData?.activation_pct !== null
+      ? Math.round(Number(activationData.activation_pct))
+      : Math.round((currentObStep / totalObSteps) * 100);
 
   // Consolidar "Prioridades de hoje" (fonte única: Executive Action Center + pendências reais críticas)
   interface UnifiedPriority {
@@ -155,7 +169,7 @@ export function HomeWorkspace({
       actionLabel: "Executar",
       targetView: act.target_view || "overview",
       canDecide: true,
-      meta: `${act.estimated_time || "Rápido"} • Custo R$ ${act.cost_brl ?? 0}`,
+      meta: `${act.estimated_time || "Rápido"} • Custo ${formatBRL(act.cost_brl ?? 0)}`,
     });
   }
   if (realLeads.length > 0 && prioritiesList.length < 4) {
@@ -290,9 +304,9 @@ export function HomeWorkspace({
       {/* ÁREA 1 — CABEÇALHO CONTEXTUAL + CHECKLIST DISCRETO DE ONBOARDING */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
-          <h3 className="text-xl font-semibold tracking-tight text-[var(--ug-text-primary)]">
+          <h1 className="text-xl font-semibold tracking-tight text-[var(--ug-text-primary)]">
             {greeting}, {firstName}.
-          </h3>
+          </h1>
           <p className="text-xs text-[var(--ug-text-muted)]">
             Visão executiva de <strong className="text-[var(--ug-text-secondary)] font-medium">{tenantName}</strong>{" "}
             • dados reais, sem métricas simuladas.
@@ -312,9 +326,9 @@ export function HomeWorkspace({
             <button
               type="button"
               onClick={onRestoreOnboarding}
-              className="px-2.5 py-1.5 rounded-lg border border-[var(--ug-border)] text-xs text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] hover:bg-white/[0.04] transition inline-flex items-center gap-1.5"
+              className="px-2.5 py-1.5 rounded-lg border border-[var(--ug-border)] text-xs text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] transition inline-flex items-center gap-1.5"
             >
-              <Compass className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
+              <Compass className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
               <span>Configuração ({currentObStep}/6)</span>
             </button>
           ) : (
@@ -324,9 +338,9 @@ export function HomeWorkspace({
                 onClick={() => setShowOnboardingWizard((v) => !v)}
                 className="inline-flex items-center gap-2 text-xs text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] transition"
               >
-                <Compass className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
+                <Compass className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
                 <span>Onboarding 6 Etapas</span>
-                <span className="text-[11px] font-medium text-indigo-400 tabular-nums">
+                <span className="text-xs font-medium text-[var(--ug-accent-fg)] tabular-nums">
                   {currentObStep}/6 ({obPct}%)
                 </span>
               </button>
@@ -335,7 +349,7 @@ export function HomeWorkspace({
                 onClick={onDismissOnboarding}
                 aria-label="Dispensar checklist de onboarding"
                 title="Ocultar barra de onboarding"
-                className="p-0.5 rounded text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-white/[0.06]"
+                className="p-0.5 rounded text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)]"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -345,18 +359,18 @@ export function HomeWorkspace({
           <button
             type="button"
             onClick={() => setHealthDrawerOpen(true)}
-            className="px-2.5 py-1.5 rounded-lg border border-[var(--ug-border)] text-xs font-medium text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] hover:bg-white/[0.04] transition inline-flex items-center gap-1.5"
+            className="px-2.5 py-1.5 rounded-lg border border-[var(--ug-border)] text-xs font-medium text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] transition inline-flex items-center gap-1.5"
           >
-            <Activity className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+            <Activity className="w-3.5 h-3.5 text-[var(--ug-success-fg)]" aria-hidden="true" />
             <span>Saúde ({health.length || 12} pilares)</span>
           </button>
 
           <button
             type="button"
             onClick={onRunOrchestrator}
-            className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] border border-[var(--ug-border)] text-xs font-medium text-[var(--ug-text-primary)] transition inline-flex items-center gap-1.5"
+            className="px-3 py-1.5 rounded-lg bg-[var(--ug-surface-2)] hover:bg-[var(--ug-surface-hover)] border border-[var(--ug-border)] text-xs font-medium text-[var(--ug-text-primary)] transition inline-flex items-center gap-1.5"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
+            <RefreshCw className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
             <span>Analisar Agora</span>
           </button>
         </div>
@@ -375,8 +389,8 @@ export function HomeWorkspace({
 
       {/* ÁREA 6 (CENTRAL) — ASK UNION SPOTLIGHT STRIP */}
       <section aria-label="Ask Union — Assistente de Crescimento" className="ug-spotlight-strip rounded-2xl p-4 space-y-2.5">
-        <div className="flex items-center justify-between gap-2 text-[11px]">
-          <span className="font-semibold tracking-wider text-indigo-400 inline-flex items-center gap-1.5">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="font-semibold tracking-wider text-[var(--ug-accent-fg)] inline-flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             <span>ASK UNION</span>
           </span>
@@ -409,7 +423,7 @@ export function HomeWorkspace({
           </button>
         </form>
 
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-[var(--ug-text-muted)]">Sugestões rápidas:</span>
           {[
             "Quero vender mais",
@@ -420,7 +434,7 @@ export function HomeWorkspace({
               key={pill}
               type="button"
               onClick={() => submitAskUnion(pill)}
-              className="px-2.5 py-0.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] transition"
+              className="px-2.5 py-0.5 rounded-full bg-[var(--ug-surface-2)] hover:bg-[var(--ug-surface-hover)] border border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] transition"
             >
               {pill}
             </button>
@@ -450,7 +464,7 @@ export function HomeWorkspace({
                         type="button"
                         disabled={execBusyId === `${sa.id}:EXECUTE`}
                         onClick={() => handleActionDecision(sa.id, "EXECUTE")}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-medium inline-flex items-center gap-1"
+                        className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium inline-flex items-center gap-1"
                       >
                         <Play className="w-3 h-3" aria-hidden="true" />
                         <span>{execBusyId === `${sa.id}:EXECUTE` ? "Executando..." : sa.label}</span>
@@ -459,7 +473,7 @@ export function HomeWorkspace({
                     <button
                       type="button"
                       onClick={() => onNavigate(sa.target_view)}
-                      className="px-2.5 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.05] text-[var(--ug-text-secondary)] text-[11px]"
+                      className="px-2.5 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] text-xs"
                     >
                       Abrir tela →
                     </button>
@@ -482,13 +496,13 @@ export function HomeWorkspace({
         <div className="lg:col-span-7 space-y-6">
           <section aria-label="Prioridades de hoje" className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="text-[13px] font-semibold text-[var(--ug-text-primary)]">
+              <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
                 Prioridades de hoje
-              </h4>
+              </h2>
               <button
                 type="button"
                 onClick={() => onNavigate("my_work")}
-                className="text-xs font-medium text-indigo-400 hover:underline inline-flex items-center gap-1"
+                className="text-xs font-medium text-[var(--ug-accent-fg)] hover:underline inline-flex items-center gap-1"
               >
                 <span>Ver tudo em Meu Trabalho</span>
                 <ArrowRight className="w-3 h-3" aria-hidden="true" />
@@ -497,6 +511,7 @@ export function HomeWorkspace({
 
             {prioritiesList.length === 0 ? (
               <EmptyState
+                headingLevel={3}
                 icon={<CheckCircle2 className="w-5 h-5" />}
                 title="Sem pendências urgentes agora"
                 description="Use o ASK UNION acima ou os atalhos abaixo para iniciar campanhas ou cadastrar novos leads."
@@ -504,11 +519,11 @@ export function HomeWorkspace({
                 onAction={() => onNavigate("my_work")}
               />
             ) : (
-              <div className="ug-card rounded-xl divide-y divide-white/[0.05]">
+              <div className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)]">
                 {prioritiesList.map((item) => (
                   <div
                     key={item.id}
-                    className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/[0.02] transition"
+                    className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[var(--ug-surface-hover)] transition"
                   >
                     <div className="flex items-start gap-2.5 min-w-0">
                       <span
@@ -522,9 +537,9 @@ export function HomeWorkspace({
                       />
                       <div className="min-w-0 space-y-0.5">
                         <div className="text-xs font-medium text-[var(--ug-text-primary)]">{item.title}</div>
-                        <p className="text-[11px] text-[var(--ug-text-muted)] line-clamp-2">{item.reason}</p>
+                        <p className="text-xs text-[var(--ug-text-muted)] line-clamp-2">{item.reason}</p>
                         {item.meta && (
-                          <div className="text-[10px] text-[var(--ug-text-muted)]">{item.meta}</div>
+                          <div className="text-xs text-[var(--ug-text-muted)]">{item.meta}</div>
                         )}
                       </div>
                     </div>
@@ -536,7 +551,7 @@ export function HomeWorkspace({
                             type="button"
                             disabled={Boolean(execBusyId)}
                             onClick={() => handleActionDecision(item.id, "EXECUTE")}
-                            className="px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-medium inline-flex items-center gap-1"
+                            className="min-h-[34px] px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium inline-flex items-center gap-1"
                           >
                             <Play className="w-3 h-3" aria-hidden="true" />
                             <span>Executar</span>
@@ -547,7 +562,7 @@ export function HomeWorkspace({
                               disabled={Boolean(execBusyId)}
                               onClick={() => handleActionDecision(item.id, "SCHEDULE")}
                               aria-label={`Agendar ${item.title}`}
-                              className="p-1.5 rounded-md border border-[var(--ug-border)] hover:bg-white/[0.05] text-[var(--ug-text-secondary)]"
+                              className="min-h-[34px] min-w-[34px] p-1.5 rounded-md border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] flex items-center justify-center"
                             >
                               <Calendar className="w-3 h-3" />
                             </button>
@@ -557,7 +572,7 @@ export function HomeWorkspace({
                             disabled={Boolean(execBusyId)}
                             onClick={() => handleActionDecision(item.id, "REJECT")}
                             aria-label={`Ignorar ${item.title}`}
-                            className="p-1.5 rounded-md hover:bg-red-500/15 text-[var(--ug-text-muted)] hover:text-red-400"
+                            className="min-h-[34px] min-w-[34px] p-1.5 rounded-md hover:bg-red-500/15 text-[var(--ug-text-muted)] hover:text-[var(--ug-danger-fg)] flex items-center justify-center"
                           >
                             <XCircle className="w-3.5 h-3.5" />
                           </button>
@@ -566,7 +581,7 @@ export function HomeWorkspace({
                       <button
                         type="button"
                         onClick={() => onNavigate(item.targetView)}
-                        className="px-2.5 py-1 rounded-md border border-[var(--ug-border)] hover:bg-white/[0.05] text-[11px] font-medium text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)]"
+                        className="min-h-[34px] px-2.5 py-1 rounded-md border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)]"
                       >
                         {item.canDecide ? "Abrir →" : `${item.actionLabel} →`}
                       </button>
@@ -580,9 +595,9 @@ export function HomeWorkspace({
           {/* Atividade do sistema */}
           <section aria-label="Atividade do sistema" className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="text-[13px] font-semibold text-[var(--ug-text-primary)]">
+              <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
                 Atividade do sistema
-              </h4>
+              </h2>
               <button
                 type="button"
                 onClick={() => onNavigate(uiMode === "ADVANCED" ? "audit" : "my_work")}
@@ -597,20 +612,20 @@ export function HomeWorkspace({
                 Nenhuma atividade recente registrada nesta empresa ainda.
               </div>
             ) : (
-              <div className="ug-card rounded-xl divide-y divide-white/[0.05]">
+              <div className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)]">
                 {recentLogs.slice(0, 4).map((log: any, idx: number) => (
                   <div key={log.id || idx} className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
                     <div className="min-w-0">
                       <div className="font-medium text-[var(--ug-text-primary)] truncate">
                         {log.agent_name || log.agent_id} • {log.task_name || "Execução"}
                       </div>
-                      <div className="text-[11px] text-[var(--ug-text-muted)] truncate">
+                      <div className="text-xs text-[var(--ug-text-muted)] truncate">
                         {simplifyTechnicalText(log.summary || "Concluído sem pendências", uiMode)}
                       </div>
                     </div>
                     <StatusPill
                       status={log.status === "FAILED" ? "FAILED" : log.status === "PENDING_APPROVAL" ? "PENDING" : "EXECUTED"}
-                      label={log.status === "COMPLETED" ? "Executado" : log.status}
+                      label={translateEnumLabel(log.status)}
                     />
                   </div>
                 ))}
@@ -623,10 +638,10 @@ export function HomeWorkspace({
         <div className="lg:col-span-5 space-y-6">
           <section aria-label="AI CEO Briefing" className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="text-[13px] font-semibold text-[var(--ug-text-primary)] flex items-center gap-1.5">
-                <Bot className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
+              <h2 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-1.5">
+                <Bot className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
                 <span>AI CEO Briefing</span>
-              </h4>
+              </h2>
               <OriginBadge origin="REAL" />
             </div>
 
@@ -640,8 +655,8 @@ export function HomeWorkspace({
 
               {(briefing.day_plan || []).length > 0 && (
                 <div className="pt-2.5 border-t border-[var(--ug-border-subtle)] space-y-1">
-                  <div className="text-[11px] font-semibold text-indigo-300">Plano de Hoje</div>
-                  <ul className="space-y-1 text-[11px] text-[var(--ug-text-secondary)] list-disc pl-4">
+                  <div className="text-xs font-semibold text-[var(--ug-accent-fg)]">Plano de Hoje</div>
+                  <ul className="space-y-1 text-xs text-[var(--ug-text-secondary)] list-disc pl-4">
                     {briefing.day_plan.slice(0, 3).map((d: string, i: number) => (
                       <li key={i}>{simplifyTechnicalText(d, uiMode)}</li>
                     ))}
@@ -651,8 +666,8 @@ export function HomeWorkspace({
 
               {(briefing.week_plan || []).length > 0 && (
                 <div className="pt-2.5 border-t border-[var(--ug-border-subtle)] space-y-1">
-                  <div className="text-[11px] font-semibold text-emerald-400">Foco da Semana</div>
-                  <ul className="space-y-1 text-[11px] text-[var(--ug-text-secondary)] list-disc pl-4">
+                  <div className="text-xs font-semibold text-[var(--ug-success-fg)]">Foco da Semana</div>
+                  <ul className="space-y-1 text-xs text-[var(--ug-text-secondary)] list-disc pl-4">
                     {briefing.week_plan.slice(0, 3).map((w: string, i: number) => (
                       <li key={i}>{simplifyTechnicalText(w, uiMode)}</li>
                     ))}
@@ -664,11 +679,11 @@ export function HomeWorkspace({
 
           <section aria-label="Oportunidades" className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <h4 className="text-[13px] font-semibold text-[var(--ug-text-primary)] flex items-center gap-1.5">
-                <Radar className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+              <h2 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-1.5">
+                <Radar className="w-3.5 h-3.5 text-[var(--ug-warning-fg)]" aria-hidden="true" />
                 <span>Oportunidades ({opportunities.length})</span>
-              </h4>
-              <span className="text-[11px] text-[var(--ug-text-muted)]">Custo R$ 0,00</span>
+              </h2>
+              <span className="text-xs text-[var(--ug-text-muted)]">Custo {formatBRL(0)}</span>
             </div>
 
             {opportunities.length === 0 ? (
@@ -676,7 +691,7 @@ export function HomeWorkspace({
                 Nenhuma lacuna aberta nos pilares avaliados agora.
               </div>
             ) : (
-              <div className="ug-card rounded-xl divide-y divide-white/[0.05]">
+              <div className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)]">
                 {opportunities.slice(0, uiMode === "SIMPLE" ? 4 : 6).map((op: any) => (
                   <div key={op.id} className="px-4 py-3 space-y-1.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
@@ -684,25 +699,25 @@ export function HomeWorkspace({
                         {op.category}: {op.name}
                       </span>
                       <span
-                        className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${op.priority === "ALTA"
-                            ? "bg-amber-500/12 text-amber-300"
-                            : "bg-white/[0.05] text-[var(--ug-text-muted)]"
+                        className={`text-xs font-semibold px-1.5 py-0.5 rounded ${op.priority === "ALTA"
+                            ? "bg-amber-500/12 text-[var(--ug-warning-fg)]"
+                            : "bg-[var(--ug-surface-2)] text-[var(--ug-text-muted)]"
                           }`}
                       >
                         {op.priority}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[var(--ug-text-muted)]">
+                    <p className="text-xs text-[var(--ug-text-muted)]">
                       {simplifyTechnicalText(op.description, uiMode)}
                     </p>
-                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="text-[var(--ug-text-muted)]">
                         Impacto: <strong className="text-[var(--ug-text-secondary)]">{op.estimated_impact}</strong>
                       </span>
                       <button
                         type="button"
                         onClick={() => onNavigate(op.target_view)}
-                        className="text-indigo-400 hover:underline font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                        className="text-[var(--ug-accent-fg)] hover:underline font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                       >
                         <span>{op.next_action_label}</span>
                         <ArrowRight className="w-3 h-3" aria-hidden="true" />
@@ -720,7 +735,7 @@ export function HomeWorkspace({
       {activationData && !activationData.first_value_achieved && (
         <section aria-label="Marcos iniciais de ativação" className="ug-card rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+            <CheckCircle2 className="w-4 h-4 text-[var(--ug-success-fg)] shrink-0" aria-hidden="true" />
             <span className="font-medium text-[var(--ug-text-primary)]">
               Primeira entrega de valor ({activationData.completed_milestones}/{activationData.total_milestones} marcos)
             </span>
@@ -731,7 +746,7 @@ export function HomeWorkspace({
                 key={m.key}
                 type="button"
                 onClick={() => onNavigate(m.target_view)}
-                className="px-2.5 py-1 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.04] text-[11px] text-[var(--ug-text-secondary)]"
+                className="px-2.5 py-1 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-xs text-[var(--ug-text-secondary)]"
               >
                 {m.label} →
               </button>
@@ -743,18 +758,18 @@ export function HomeWorkspace({
       {/* ACESSOS RÁPIDOS DISCRETOS */}
       <section aria-label="Ações rápidas" className="pt-2 border-t border-[var(--ug-border-subtle)] flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] text-[var(--ug-text-muted)] mr-1">Ações rápidas:</span>
+          <span className="text-xs text-[var(--ug-text-muted)] mr-1">Ações rápidas:</span>
           {[
-            { label: "Novo Lead", target: "crm" as LegacyMenuId, icon: <UserPlus className="w-3.5 h-3.5 text-emerald-400" /> },
-            { label: "Criar Campanha", target: "marketing" as LegacyMenuId, icon: <Megaphone className="w-3.5 h-3.5 text-indigo-400" /> },
-            { label: "Auditoria SEO", target: "seo" as LegacyMenuId, icon: <SearchCheck className="w-3.5 h-3.5 text-sky-400" /> },
-            { label: "Nova Proposta", target: "multibusiness" as LegacyMenuId, icon: <FilePlus2 className="w-3.5 h-3.5 text-purple-400" /> },
+            { label: "Novo Lead", target: "crm" as LegacyMenuId, icon: <UserPlus className="w-3.5 h-3.5 text-[var(--ug-success-fg)]" /> },
+            { label: "Criar Campanha", target: "marketing" as LegacyMenuId, icon: <Megaphone className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" /> },
+            { label: "Auditoria SEO", target: "seo" as LegacyMenuId, icon: <SearchCheck className="w-3.5 h-3.5 text-[var(--ug-info-fg)]" /> },
+            { label: "Nova Proposta", target: "multibusiness" as LegacyMenuId, icon: <FilePlus2 className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" /> },
           ].map((qa) => (
             <button
               key={qa.target}
               type="button"
               onClick={() => onNavigate(qa.target)}
-              className="px-2.5 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.04] text-xs font-medium text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] inline-flex items-center gap-1.5 transition"
+              className="px-2.5 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] inline-flex items-center gap-1.5 transition"
             >
               {qa.icon}
               <span>{qa.label}</span>
@@ -763,8 +778,8 @@ export function HomeWorkspace({
         </div>
 
         {(favoriteIds.length > 0 || recentIds.length > 0) && (
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            <Star className="w-3 h-3 text-amber-400" aria-hidden="true" />
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <Star className="w-3 h-3 text-[var(--ug-warning-fg)]" aria-hidden="true" />
             {(favoriteIds.length > 0 ? favoriteIds : recentIds).slice(0, 3).map((id) => {
               const meta = getResourceMeta(id);
               if (!meta) return null;
@@ -773,7 +788,7 @@ export function HomeWorkspace({
                   key={id}
                   type="button"
                   onClick={() => onNavigate(id)}
-                  className="px-2 py-0.5 rounded bg-white/[0.04] hover:bg-white/[0.08] text-[var(--ug-text-secondary)]"
+                  className="px-2 py-0.5 rounded bg-[var(--ug-surface-2)] hover:bg-[var(--ug-surface-hover)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]"
                 >
                   {meta.name.split(" — ")[0]}
                 </button>

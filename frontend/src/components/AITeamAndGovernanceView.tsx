@@ -190,14 +190,23 @@ export function AITeamAndGovernanceView({
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto ug-fade-in">
+      <div>
+        <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
+          Equipe Digital de Agentes &amp; Inteligência Artificial
+        </h1>
+        <p className="text-xs text-[var(--ug-text-muted)]">
+          Configuração gratuita por padrão (FREE_ONLY), especialistas sob demanda e histórico transparente.
+        </p>
+      </div>
+
       {/* ASSISTENTE DE IA EM FAIXA ÚNICA (3 PASSOS HORIZONTAIS) */}
       <section aria-label="Assistente guiado de configuração de IA" className="ug-card rounded-2xl overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--ug-border-subtle)] flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
-              <Wrench className="w-4 h-4 text-indigo-400" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
+              <Wrench className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
               <span>Configuração Rápida dos Serviços de IA (3 Passos)</span>
-            </h3>
+            </h2>
             <p className="text-xs text-[var(--ug-text-muted)] mt-0.5">
               A trava gratuita (FREE_ONLY) bloqueia qualquer cobrança automática paga por padrão.
             </p>
@@ -367,10 +376,10 @@ export function AITeamAndGovernanceView({
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
-              <Bot className="w-4 h-4 text-indigo-400" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
+              <Bot className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
               <span>Equipe Digital de Agentes Especializados ({(agentsData?.agents || []).length})</span>
-            </h3>
+            </h2>
             <p className="text-xs text-[var(--ug-text-muted)]">
               Escolha um especialista pelo objetivo e execute sob demanda com 1 clique.
             </p>
@@ -386,9 +395,9 @@ export function AITeamAndGovernanceView({
             <button
               type="button"
               onClick={() => setShowTechnicalDetails((v) => !v)}
-              className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.04] text-[var(--ug-text-secondary)] text-xs inline-flex items-center gap-1.5"
+              className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] text-xs inline-flex items-center gap-1.5"
             >
-              <Info className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
+              <Info className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
               <span>{showTechnicalDetails ? "Ocultar detalhes técnicos" : "Detalhes técnicos"}</span>
               {showTechnicalDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
@@ -399,10 +408,10 @@ export function AITeamAndGovernanceView({
           <div className="ug-card rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold text-[var(--ug-text-primary)]">Classificação Técnica Auditada:</span>
-              <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 font-semibold">
+              <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] font-semibold">
                 {matrixData.classification_summary?.HYBRID || 0} Híbridos (LLM opcional + Fallback Nativo)
               </span>
-              <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-semibold">
+              <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-[var(--ug-success-fg)] font-semibold">
                 {matrixData.classification_summary?.DETERMINISTIC || 0} Determinísticos (Regras Python)
               </span>
               <span className="px-2 py-0.5 rounded bg-white/[0.06] text-[var(--ug-text-secondary)]">
@@ -506,10 +515,10 @@ export function AITeamAndGovernanceView({
       <section id="ai-recent-executions" className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-1.5">
-              <Cpu className="w-4 h-4 text-indigo-400" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-1.5">
+              <Cpu className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
               <span>Últimas Execuções dos Serviços de IA</span>
-            </h3>
+            </h2>
             <p className="text-xs text-[var(--ug-text-muted)]">
               Registra execuções reais gratuitas, bloqueios por limite e custo R$ 0,00.
             </p>
@@ -517,7 +526,7 @@ export function AITeamAndGovernanceView({
           <button
             type="button"
             onClick={() => onNavigate("ai_engines")}
-            className="text-xs font-medium text-indigo-400 hover:underline inline-flex items-center gap-1"
+            className="text-xs font-medium text-[var(--ug-accent-fg)] hover:underline inline-flex items-center gap-1"
           >
             <Sliders className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Central Avançada →</span>
@@ -526,13 +535,14 @@ export function AITeamAndGovernanceView({
 
         {recentExecs.length === 0 ? (
           <EmptyState
+            headingLevel={3}
             title="Nenhuma execução via serviço externo registrada"
             description="Quando testar sua chave ou gerar textos via Gemini/Groq, cada registro aparecerá aqui."
             actionLabel="Abrir Modelos & Provedores"
             onAction={() => onNavigate("ai_engines")}
           />
         ) : (
-          <div className="ug-card rounded-xl divide-y divide-white/[0.05]">
+          <div className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)]">
             {recentExecs.slice(0, 6).map((ex: any) => {
               const st = String(ex.status || "");
               const pill =

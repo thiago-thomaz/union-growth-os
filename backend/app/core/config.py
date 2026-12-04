@@ -21,7 +21,7 @@ def load_release_manifest() -> dict:
                 return json.loads(candidate.read_text(encoding="utf-8"))
             except Exception:
                 pass
-    return {"current_version": "2.5.1", "release_channel": "STABLE", "git_tag": "v2.5.1", "releases": []}
+    return {"current_version": "2.5.2", "release_channel": "STABLE", "git_tag": "v2.5.2", "releases": []}
 
 
 _MANIFEST = load_release_manifest()
@@ -29,7 +29,7 @@ _MANIFEST = load_release_manifest()
 
 class Settings(BaseSettings):
     APP_NAME: str = "UNION GROWTH OS"
-    APP_VERSION: str = str(_MANIFEST.get("current_version", "2.5.1"))
+    APP_VERSION: str = str(_MANIFEST.get("current_version", "2.5.2"))
     ENVIRONMENT: str = os.getenv("ENVIRONMENT") or (
         "production" if os.getenv("SOURCE_COMMIT", "local") not in ("", "local", "unknown") else "development"
     )
@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "https://automacao.projetosunion.cloud,https://uniongrowth.72.62.13.62.sslip.io,https://growth.projetosunion.cloud,http://localhost:3000,http://localhost:8000"
 
     ADMIN_INITIAL_EMAIL: str = "admin@projetosunion.cloud"
-    ADMIN_INITIAL_PASSWORD: str = "UnionGrowth#2026!"
+    ADMIN_INITIAL_PASSWORD: str = ""
 
     AI_DEFAULT_PROVIDER: str = "hybrid"
     OLLAMA_BASE_URL: str = "http://localhost:11434"

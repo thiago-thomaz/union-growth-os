@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { Calendar, CheckCircle2, Play, Rocket, Sparkles, Target } from "lucide-react";
 import { FilterTabBar, MetricStrip, OriginBadge, PlainOrientationBar, StatusPill } from "@/components/DesignSystem";
+import { formatBRL, formatDateBR } from "@/lib/formatters";
+import { translateEnumLabel } from "@/lib/plainLanguage";
 
 export function GrowthExecutionCenter({
   meData,
@@ -134,10 +136,10 @@ export function GrowthExecutionCenter({
       <section className="ug-card rounded-xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
-              <Rocket className="w-4 h-4 text-indigo-400" aria-hidden="true" />
+            <h1 className="text-base font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
+              <Rocket className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
               <span>Qual resultado você quer alcançar agora?</span>
-            </h3>
+            </h1>
             <p className="text-xs text-[var(--ug-text-muted)] mt-0.5">
               Os dados já cadastrados da marca <strong>{tenant.brand_name || "sua empresa"}</strong> são lidos automaticamente.
             </p>
@@ -265,8 +267,8 @@ export function GrowthExecutionCenter({
           <div className="ug-card rounded-xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <Target className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-                <h4 className="text-sm font-semibold text-[var(--ug-text-primary)]">Plano de Execução Priorizado</h4>
+                <Target className="w-4 h-4 text-[var(--ug-success-fg)]" aria-hidden="true" />
+                <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Plano de Execução Priorizado</h2>
                 <OriginBadge origin="ESTIMATED" />
               </div>
               <FilterTabBar
@@ -282,12 +284,12 @@ export function GrowthExecutionCenter({
               />
             </div>
 
-            <div className="divide-y divide-white/[0.05]">
+            <div className="divide-y divide-[var(--ug-border-subtle)]">
               {visibleActions.map((step: any) => (
                 <div key={step.step_id} className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 text-xs">
                   <div className="space-y-1.5 min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 font-semibold text-[10px]">
+                      <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] font-semibold text-xs">
                         <Calendar className="w-3 h-3 inline mr-1" aria-hidden="true" />
                         {step.horizon_label}
                       </span>
@@ -304,44 +306,34 @@ export function GrowthExecutionCenter({
                               ? "BLOCKED"
                               : "PENDING"
                           }
-                          label={
-                            step.status === "COMPLETED"
-                              ? "Concluído"
-                              : step.status === "IN_PROGRESS"
-                              ? "Em Execução"
-                              : step.status === "REPLANNED"
-                              ? "Replanejado"
-                              : step.status === "CANCELLED"
-                              ? "Cancelado"
-                              : "Planejado"
-                          }
+                          label={translateEnumLabel(step.status)}
                         />
                       )}
                       {typeof step.priority_score === "number" && (
-                        <span className="px-2 py-0.5 rounded bg-white/[0.06] text-[10px] font-mono text-[var(--ug-text-secondary)]">
+                        <span className="px-2 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-xs font-mono text-[var(--ug-text-secondary)]">
                           Prioridade: {step.priority_score}/100
                         </span>
                       )}
                     </div>
                     <p className="text-[var(--ug-text-secondary)]">{step.why}</p>
-                    <div className="flex flex-wrap gap-3 text-[11px] text-[var(--ug-text-muted)] tabular-nums">
+                    <div className="flex flex-wrap gap-3 text-xs text-[var(--ug-text-muted)] tabular-nums">
                       <span>Impacto: <strong>{step.impact_score}/10</strong></span>
                       <span>Esforço: <strong>{step.effort_score}/10</strong></span>
-                      <span>Custo: <strong>R$ {step.cost_brl}</strong></span>
+                      <span>Custo: <strong>{formatBRL(step.cost_brl)}</strong></span>
                       <span>Probabilidade (est.): <strong>{step.probability_pct}%</strong></span>
                       <span>Tempo: <strong>{step.time_estimate}</strong></span>
-                      <span>Risco: <strong>{step.risk_level}</strong></span>
+                      <span>Risco: <strong>{translateEnumLabel(step.risk_level)}</strong></span>
                       {step.owner_label && <span>Responsável: <strong>{step.owner_label}</strong></span>}
-                      {step.due_date && <span>Prazo: <strong>{step.due_date}</strong></span>}
+                      {step.due_date && <span>Prazo: <strong>{formatDateBR(step.due_date)}</strong></span>}
                     </div>
                     {step.success_metric && (
-                      <div className="text-[11px] text-emerald-400">Meta de sucesso: {step.success_metric}</div>
+                      <div className="text-xs text-[var(--ug-success-fg)]">Meta de sucesso: {step.success_metric}</div>
                     )}
                     {!step.success_metric && (
-                      <div className="text-[11px] text-emerald-400">Resultado esperado: {step.estimated_outcome}</div>
+                      <div className="text-xs text-[var(--ug-success-fg)]">Resultado esperado: {step.estimated_outcome}</div>
                     )}
                     {(step.evidence || step.next_action) && (
-                      <div className="text-[11px] text-[var(--ug-text-muted)]">
+                      <div className="text-xs text-[var(--ug-text-muted)]">
                         {[step.evidence && `Evidência: ${step.evidence}`, step.next_action && `Próxima ação: ${step.next_action}`]
                           .filter(Boolean)
                           .join(" • ")}
@@ -356,7 +348,7 @@ export function GrowthExecutionCenter({
                       type="button"
                       disabled={execBusyStep === step.step_id}
                       onClick={() => executeStep(step)}
-                      className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 transition"
+                      className="px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 transition"
                     >
                       <Play className="w-3 h-3" aria-hidden="true" />
                       <span>{execBusyStep === step.step_id ? "Executando..." : "Executar Agora"}</span>
@@ -366,7 +358,7 @@ export function GrowthExecutionCenter({
                         type="button"
                         disabled={execBusyStep === step.step_id}
                         onClick={() => updatePersistedStep(step, "COMPLETE")}
-                        className="px-2.5 py-2 rounded-lg border border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/10 text-[11px] font-medium"
+                        className="px-2.5 py-2 rounded-lg border border-emerald-500/35 text-[var(--ug-success-fg)] hover:bg-emerald-500/10 text-xs font-medium"
                       >
                         Concluir
                       </button>
@@ -376,7 +368,7 @@ export function GrowthExecutionCenter({
                         type="button"
                         disabled={execBusyStep === step.step_id}
                         onClick={() => updatePersistedStep(step, "REPLAN", "NEXT_30_DAYS")}
-                        className="px-2.5 py-2 rounded-lg border border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-white/[0.04] text-[11px]"
+                        className="px-2.5 py-2 rounded-lg border border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)] text-xs"
                       >
                         Replanejar
                       </button>
@@ -386,7 +378,7 @@ export function GrowthExecutionCenter({
                         type="button"
                         disabled={execBusyStep === step.step_id}
                         onClick={() => updatePersistedStep(step, "CANCEL")}
-                        className="px-2.5 py-2 rounded-lg border border-red-500/30 text-red-300 hover:bg-red-500/10 text-[11px]"
+                        className="px-2.5 py-2 rounded-lg border border-red-500/35 text-[var(--ug-danger-fg)] hover:bg-red-500/10 text-xs"
                       >
                         Cancelar
                       </button>
@@ -395,8 +387,8 @@ export function GrowthExecutionCenter({
                 </div>
               ))}
             </div>
-            <div className="px-5 py-2.5 bg-white/[0.02] border-t border-[var(--ug-border-subtle)] text-[11px] text-[var(--ug-text-muted)] flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
+            <div className="px-5 py-2.5 bg-[var(--ug-surface-2)] border-t border-[var(--ug-border-subtle)] text-xs text-[var(--ug-text-muted)] flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[var(--ug-warning-fg)] shrink-0" aria-hidden="true" />
               <span>{planData.estimates_disclaimer}</span>
             </div>
           </div>
