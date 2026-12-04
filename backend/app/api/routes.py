@@ -387,6 +387,7 @@ def change_password(
     except Exception:
         prefs = {}
     prefs["must_change_password"] = False
+    prefs["enforce_password_change_block"] = False
     prefs["token_version"] = new_tv
     prefs["password_changed_at"] = datetime.now(timezone.utc).isoformat()
     prefs["password_rotated_after_v251"] = True

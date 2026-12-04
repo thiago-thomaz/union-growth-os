@@ -283,6 +283,16 @@ def user_must_change_password(user) -> bool:
         return False
 
 
+def user_requires_blocking_password_change(user) -> bool:
+    import json as _json
+
+    try:
+        prefs = _json.loads(user.preferences_json or "{}")
+        return bool(prefs.get("must_change_password")) and bool(prefs.get("enforce_password_change_block", True))
+    except Exception:
+        return False
+
+
 def get_current_user(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
@@ -311,7 +321,7 @@ def get_current_user(
             detail="Sessão revogada após alteração de senha ou encerramento global. Faça login novamente.",
         )
 
-    if user_must_change_password(user) and request.url.path not in ("/api/v1/auth/change-password", "/api/v1/auth/me"):
+    if user_requires_blocking_password_change(user) and request.url.path not in ("/api/v1/auth/change-password", "/api/v1/auth/me"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="PASSWORD_CHANGE_REQUIRED: defina uma nova senha forte em /api/v1/auth/change-password antes de continuar.",

@@ -3379,6 +3379,51 @@ def test_56_onda0_security_kpi_parity_integrations_and_sanitization(client: Test
     assert "UnionGrowth#2026!" not in portal_src
 
 
+def test_57_existing_workspace_non_lockout_recovery_and_non_blocking_prompt(client: TestClient):
+    """Garante que conta admin existente em base sem SMTP não sofre lockout aleatório e mantém prompt não-bloqueante."""
+    import json
+    from app.core.database import SessionLocal
+    from app.core.config import settings
+    from app.core.security import hash_password, verify_password
+    from app.models.entities import User
+    from app.services.seed_service import ensure_initial_workspace_seeded
+
+    db = SessionLocal()
+    try:
+        admin_user = db.query(User).filter(User.email == ADMIN_EMAIL).first()
+        assert admin_user is not None
+        orig_hash = admin_user.hashed_password
+        orig_prefs = admin_user.preferences_json
+
+        # Simula cenário da v2.5.2 inicial sem SMTP em usuário não rotacionado
+        admin_user.hashed_password = hash_password("EphemeralLostToken#999!")
+        admin_user.preferences_json = json.dumps({"initial_default_password_invalidated": True, "must_change_password": True})
+        db.commit()
+
+        prev_smtp = settings.SMTP_HOST
+        settings.SMTP_HOST = ""
+        try:
+            ensure_initial_workspace_seeded(db)
+            db.refresh(admin_user)
+            prefs_after = json.loads(admin_user.preferences_json or "{}")
+            assert prefs_after.get("non_lockout_recovered_v252") is True
+            assert prefs_after.get("enforce_password_change_block") is False
+            assert prefs_after.get("must_change_password") is True
+            assert verify_password(settings.ADMIN_INITIAL_PASSWORD, admin_user.hashed_password)
+            rec_login = client.post("/api/v1/auth/login", json={"email": ADMIN_EMAIL, "password": settings.ADMIN_INITIAL_PASSWORD})
+            assert rec_login.status_code == 200
+            rec_tok = rec_login.json()["access_token"]
+            assert client.get("/api/v1/auth/me", headers=_auth_headers(rec_tok)).json()["user"]["must_change_password"] is True
+            assert client.get("/api/v1/dashboard/overview", headers=_auth_headers(rec_tok)).status_code == 200
+        finally:
+            settings.SMTP_HOST = prev_smtp
+            admin_user.hashed_password = orig_hash
+            admin_user.preferences_json = orig_prefs
+            db.commit()
+    finally:
+        db.close()
+
+
 
 
 

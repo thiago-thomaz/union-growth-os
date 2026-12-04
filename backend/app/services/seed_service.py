@@ -46,18 +46,39 @@ def ensure_initial_workspace_seeded(db: Session) -> Tenant:
     tenant = db.query(Tenant).filter(Tenant.slug == "union-growth-hq").first()
     if tenant:
         admin_user = db.query(User).filter(User.email == "admin@projetosunion.cloud").first()
-        if admin_user and settings.ADMIN_INITIAL_PASSWORD and is_invalidated_password_candidate(settings.ADMIN_INITIAL_PASSWORD):
-            admin_user.hashed_password = hash_password(effective_pwd)
-            prefs = {}
+        if admin_user:
             try:
                 prefs = json.loads(admin_user.preferences_json or "{}")
             except Exception:
                 prefs = {}
-            prefs["initial_default_password_invalidated"] = True
-            prefs["must_change_password"] = True
-            prefs["password_rotated_at"] = datetime.now(timezone.utc).isoformat()
-            admin_user.preferences_json = json.dumps(prefs, ensure_ascii=False)
-            db.commit()
+            already_rotated = bool(prefs.get("password_rotated_after_v251") or prefs.get("password_changed_at"))
+            env_pwd = (settings.ADMIN_INITIAL_PASSWORD or "").strip()
+            smtp_configured = bool((settings.SMTP_HOST or "").strip())
+            # Evita lockout irreversível sem SMTP em bases existentes quando v2.5.2 sobrescreveu admin não rotacionado
+            if (
+                not already_rotated
+                and not smtp_configured
+                and prefs.get("initial_default_password_invalidated")
+                and not prefs.get("non_lockout_recovered_v252")
+                and env_pwd
+                and len(env_pwd) >= 10
+            ):
+                admin_user.hashed_password = hash_password(env_pwd)
+                prefs["must_change_password"] = True
+                prefs["enforce_password_change_block"] = False
+                prefs["non_lockout_recovered_v252"] = True
+                prefs["password_rotation_recommended_at"] = datetime.now(timezone.utc).isoformat()
+                admin_user.preferences_json = json.dumps(prefs, ensure_ascii=False)
+                db.commit()
+            elif (
+                not already_rotated
+                and not smtp_configured
+                and prefs.get("must_change_password")
+                and prefs.get("enforce_password_change_block") is not False
+            ):
+                prefs["enforce_password_change_block"] = False
+                admin_user.preferences_json = json.dumps(prefs, ensure_ascii=False)
+                db.commit()
         ensure_tenant_integrations_seeded(db, tenant.id)
         ensure_tenant_automations_seeded(db, tenant.id)
         ensure_phase17_multibusiness_seeded(db, tenant)
@@ -95,6 +116,7 @@ def ensure_initial_workspace_seeded(db: Session) -> Tenant:
             {
                 "initial_default_password_invalidated": True,
                 "must_change_password": True,
+                "enforce_password_change_block": True,
                 "password_rotated_at": datetime.now(timezone.utc).isoformat(),
             },
             ensure_ascii=False,
