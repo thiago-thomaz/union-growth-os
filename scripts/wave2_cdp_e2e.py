@@ -113,17 +113,19 @@ class CDPClient:
 
     async def navigate_sidebar(self, label):
         ok = await self.js(f"""(() => {{
-          const btns = Array.from(document.querySelectorAll('aside button'));
+          const sel = 'aside button, nav[aria-label*="Submenus"] button';
+          let btns = Array.from(document.querySelectorAll(sel));
           let target = btns.find(b => b.innerText.trim().startsWith({json.dumps(label)}));
           if (target) {{ target.click(); return true; }}
-          for (const g of btns.filter(b => b.getAttribute('aria-expanded') === 'false')) {{
+          for (const g of Array.from(document.querySelectorAll('aside button[aria-expanded="false"]'))) {{
             g.click();
           }}
-          const btns2 = Array.from(document.querySelectorAll('aside button'));
-          target = btns2.find(b => b.innerText.trim().startsWith({json.dumps(label)}));
+          btns = Array.from(document.querySelectorAll(sel));
+          target = btns.find(b => b.innerText.trim().startsWith({json.dumps(label)}));
           if (target) {{ target.click(); return true; }}
           return false;
         }})()""")
+        assert ok, f"Navegação não encontrou item '{label}'"
         await asyncio.sleep(0.9)
         return ok
 
@@ -241,17 +243,27 @@ async def main():
             t_start = time.monotonic()
             await cdp.send("Page.navigate", {"url": f"{BASE_URL}/"})
             await cdp.wait_for_text("Acessar", 15)
+            for _ in range(30):
+                rs = await cdp.js("document.readyState === 'complete' && Boolean(document.querySelector('input[type=\"email\"]'))")
+                if rs:
+                    break
+                await asyncio.sleep(0.25)
+            await asyncio.sleep(1.5)
             await cdp.js(f"""(() => {{
               const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-              const e = document.getElementById('ug-login-email');
-              const p = document.getElementById('ug-login-password');
+              const e = document.querySelector('input[type="email"]');
+              const p = document.querySelector('input[type="password"]');
+              if (!e || !p) throw new Error('Campos de login nao encontrados');
               s.call(e, {json.dumps(email)}); e.dispatchEvent(new Event('input', {{ bubbles: true }}));
               s.call(p, {json.dumps(pwd)}); p.dispatchEvent(new Event('input', {{ bubbles: true }}));
-              document.querySelector('form button[type="submit"]').click();
+              document.querySelector('button[type="submit"]').click();
             }})()""")
-            ok_home = await cdp.wait_for_text("Growth Score", 20)
+            ok_home = await cdp.wait_for_text("Growth Score", 22)
+            if not ok_home:
+                await cdp.shot("login_failed_debug")
+                dbg = await cdp.js("document.body.innerText.slice(0, 300)")
+                raise AssertionError(f"Falha ao carregar Home após login. body={dbg!r} net={cdp.net_errors} exc={cdp.exceptions}")
             login_to_home_s = round(time.monotonic() - t_start, 2)
-            assert ok_home, "Falha ao carregar Home após login"
             await asyncio.sleep(1.0)
 
             # dismiss P0 banner if present so contrast check matches standard workspace
@@ -370,7 +382,7 @@ async def main():
             results["checks"]["seo_ux"] = seo_ux
             await cdp.shot("04_seo_tabs")
 
-            await cdp.navigate_sidebar("Calendário & Publicações")
+            await cdp.navigate_sidebar("Calendário & Redes")
             cal_cards = await cdp.js("""(() => {
               const txt = document.body.innerText;
               const cards = document.querySelectorAll('main .ug-card').length;
@@ -392,12 +404,13 @@ async def main():
             # 5. Finance Period Filter + Reports (unlblB=0, nest=0) + Integrations Groups + AI Team Simple
             await cdp.dispatch_key("g", "KeyG")
             await cdp.dispatch_key("f", "KeyF")
-            await asyncio.sleep(0.7)
+            await cdp.wait_for_text("Mês atual", 12)
             fin_ok = await cdp.js("document.body.innerText.includes('Mês atual') && document.body.innerText.includes('Últimos 30 dias')")
             assert fin_ok, "Filtro de período ausente no Financeiro"
             results["checks"]["finance_period_filter"] = fin_ok
 
             await cdp.navigate_sidebar("Relatórios")
+            await cdp.wait_for_text("Analytics, Funil", 12)
             rep_audit = await cdp.js("""(() => {
               const unlabeled = Array.from(document.querySelectorAll('button,a[href]')).filter(b => {
                 const s = getComputedStyle(b);
@@ -419,7 +432,8 @@ async def main():
             await cdp.shot("06_reports_clean")
 
             await cdp.navigate_sidebar("Integrações")
-            intg_ux = await cdp.js("""(() => {
+            await cdp.wait_for_text("Conectar Ferramentas Externas", 12)
+            intg_ux = await cdp.js(r"""(() => {
               const txt = document.body.innerText;
               const sc = (txt.match(/\b[A-Z0-9]+_[A-Z0-9_]+\b/g) || []).filter(t => !['FREE_ONLY','HMAC_SHA256','OAuth_2'].includes(t));
               return {
@@ -432,8 +446,8 @@ async def main():
 
             await cdp.dispatch_key("g", "KeyG")
             await cdp.dispatch_key("a", "KeyA")
-            await asyncio.sleep(0.8)
-            ai_ux = await cdp.js("""(() => {
+            await cdp.wait_for_text("Equipe Digital de Agentes", 12)
+            ai_ux = await cdp.js(r"""(() => {
               const txt = document.body.innerText;
               const rawLeaks = (txt.match(/\b(FREE_ONLY|HYBRID|DETERMINISTIC)\b/g) || []);
               return {
@@ -449,8 +463,9 @@ async def main():
             # 6. Light Mode WCAG 2.2 AA Contrast Check (UG Sidebar/Header + UN Swatch in Settings)
             await cdp.js("document.querySelector('button[aria-label*=\"Modo Claro\"]')?.click() || true")
             await asyncio.sleep(0.4)
-            await cdp.navigate_sidebar("Configurações")
-            await asyncio.sleep(0.8)
+            await cdp.navigate_sidebar("Configurações & Planos")
+            await cdp.wait_for_text("Identidade Visual", 12)
+            await asyncio.sleep(0.5)
             light_contrast = await cdp.js(CONTRAST_HELPER_JS)
             await cdp.shot("08_settings_light_contrast")
             results["checks"]["light_contrast"] = light_contrast

@@ -437,7 +437,7 @@ export function FinanceAndReportsWorkspace({
       </div>
 
       <AnalyticsAttributionPanel attribution={analyticsAttrData} />
-      <div className="ug-card rounded-2xl overflow-hidden">
+      <section aria-label="Relatório Executivo Consolidado" className="ug-panel rounded-2xl overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--ug-border-subtle)] flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Relatório Executivo Consolidado</h2>
@@ -575,7 +575,7 @@ export function FinanceAndReportsWorkspace({
             </div>
           </div>
         </details>
-      </div>
+      </section>
     </div>
   );
 }

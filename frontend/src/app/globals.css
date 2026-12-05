@@ -381,26 +381,25 @@ html.light .border-slate-800\/60,
 html.light .border-slate-700 {
   border-color: var(--ug-border) !important;
 }
-html.light main .text-white:not(.ug-contrast-lock),
-html.light header .text-white:not(.ug-contrast-lock),
-html.light aside .text-white:not(.ug-contrast-lock),
-html.light [role="dialog"] .text-white:not(.ug-contrast-lock) {
+html.light :where(main, header, aside, [role="dialog"]) .text-white:where(:not(.ug-contrast-lock):not([class*="bg-indigo-"]):not([class*="bg-emerald-"]):not([class*="bg-purple-"]):not([class*="bg-sky-"]):not([class*="bg-amber-7"]):not([class*="bg-red-"])) {
   color: #0f172a !important;
 }
 /* Garantir texto branco >= 4.5:1 em botões sólidos em Light e Dark */
-html.light button.bg-indigo-600,
-html.light button.bg-indigo-600 *,
-html.light button.bg-emerald-600,
-html.light button.bg-emerald-600 *,
-html.light button.bg-emerald-700,
-html.light button.bg-emerald-700 *,
-html.light button.bg-purple-600,
-html.light button.bg-purple-600 *,
-html.light button.bg-sky-700,
-html.light button.bg-amber-700,
-html.light button.bg-red-600,
-html.light button.bg-red-700,
-html.light button.bg-red-600\/80,
+html.light :where(button, a).bg-indigo-600,
+html.light :where(button, a).bg-indigo-600 *,
+html.light :where(button, a).bg-indigo-500,
+html.light :where(button, a).bg-indigo-500 *,
+html.light :where(button, a).bg-emerald-600,
+html.light :where(button, a).bg-emerald-600 *,
+html.light :where(button, a).bg-emerald-700,
+html.light :where(button, a).bg-emerald-700 *,
+html.light :where(button, a).bg-purple-600,
+html.light :where(button, a).bg-purple-600 *,
+html.light :where(button, a).bg-sky-700,
+html.light :where(button, a).bg-amber-700,
+html.light :where(button, a).bg-red-600,
+html.light :where(button, a).bg-red-700,
+html.light :where(button, a).bg-red-600\/80,
 html.light .ug-btn-primary,
 html.light .ug-btn-primary * {
   color: #ffffff !important;
