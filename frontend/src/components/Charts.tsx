@@ -116,34 +116,12 @@ export function ExecutiveBarChart({
         </div>
       )}
 
-      {/* Visual SVG Axis Header for crisp executive read */}
-      <svg
-        viewBox={`0 0 360 ${Math.max(110, valid.length * 36 + 10)}`}
-        className="w-full h-auto overflow-visible"
-        role="img"
-        aria-label={ariaLabel || title || "Distribuição por categoria"}
-      >
-        {/* Subtle vertical gridlines */}
-        {[0.25, 0.5, 0.75, 1].map((tick) => {
-          const x = 118 + tick * 172;
-          return (
-            <line
-              key={tick}
-              x1={x}
-              y1={4}
-              x2={x}
-              y2={valid.length * 36 + 4}
-              stroke="var(--ug-border-subtle)"
-              strokeDasharray="2 3"
-              strokeWidth={1}
-            />
-          );
-        })}
+      {/* Visual SVG Bars with crisp responsive HTML typography (>=12px) */}
+      <div className="space-y-2.5" role="group" aria-label={ariaLabel || title || "Distribuição por categoria"}>
         {valid.map((d, i) => {
           const v = Math.max(0, Number(d.value || 0));
-          const ratio = allZero ? 0 : v / maxVal;
-          const barW = Math.max(v > 0 ? 6 : 2, Math.round(ratio * 172));
-          const y = i * 36 + 10;
+          const ratio = allZero ? 0 : Math.min(1, v / maxVal);
+          const barW = Math.max(v > 0 ? 6 : 2, Math.round(ratio * 200));
           const palette = [
             "var(--ug-chart-1)",
             "var(--ug-chart-2)",
@@ -153,48 +131,45 @@ export function ExecutiveBarChart({
           ];
           const fill = d.color || palette[i % palette.length];
           return (
-            <g key={d.key}>
-              <text
-                x={0}
-                y={y + 13}
-                fill="var(--ug-text-secondary)"
-                fontSize="11"
-                fontWeight="500"
+            <div key={d.key} className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3">
+              <div
+                className="sm:w-44 shrink-0 text-xs font-medium text-[var(--ug-text-secondary)] truncate"
+                title={d.label}
               >
-                {d.label.length > 18 ? `${d.label.slice(0, 17)}…` : d.label}
-              </text>
-              <rect
-                x={118}
-                y={y + 2}
-                width={172}
-                height={14}
-                rx={7}
-                fill="var(--ug-surface-2)"
-              />
-              <rect
-                x={118}
-                y={y + 2}
-                width={barW}
-                height={14}
-                rx={7}
-                fill={fill}
-              >
-                <title>{`${d.label}: ${d.displayValue ?? v}`}</title>
-              </rect>
-              <text
-                x={298}
-                y={y + 13}
-                fill="var(--ug-text-primary)"
-                fontSize="11"
-                fontWeight="600"
-                style={{ fontVariantNumeric: "tabular-nums" }}
-              >
-                {d.displayValue ?? v}
-              </text>
-            </g>
+                {d.label}
+              </div>
+              <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                <svg
+                  viewBox="0 0 200 12"
+                  preserveAspectRatio="none"
+                  className="flex-1 h-3 rounded-full overflow-hidden"
+                  role="img"
+                  aria-label={`${d.label}: ${d.displayValue ?? v}`}
+                >
+                  <rect x={0} y={0} width={200} height={12} rx={6} fill="var(--ug-surface-2)" />
+                  {[50, 100, 150].map((tickX) => (
+                    <line
+                      key={tickX}
+                      x1={tickX}
+                      y1={0}
+                      x2={tickX}
+                      y2={12}
+                      stroke="var(--ug-border-subtle)"
+                      strokeWidth={1}
+                    />
+                  ))}
+                  <rect x={0} y={0} width={barW} height={12} rx={6} fill={fill}>
+                    <title>{`${d.label}: ${d.displayValue ?? v}`}</title>
+                  </rect>
+                </svg>
+                <span className="min-w-[78px] text-right text-xs font-semibold text-[var(--ug-text-primary)] tabular-nums shrink-0">
+                  {d.displayValue ?? v}
+                </span>
+              </div>
+            </div>
           );
         })}
-      </svg>
+      </div>
       {allZero && (
         <div className="text-xs text-[var(--ug-text-muted)]">
           Valores atualmente zerados neste tenant — barras serão preenchidas automaticamente com movimentação real.

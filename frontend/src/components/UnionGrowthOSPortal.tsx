@@ -1413,7 +1413,7 @@ export default function UnionGrowthOSPortal() {
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
                 <span className="font-mono font-semibold">v{versionInfo?.version || "2.6.0"}</span>
                 <span className="hidden xl:inline">
-                  • {translateEnumLabel(versionInfo?.environment || "PRODUCTION")}
+                  • {versionInfo?.environment_label || "PRODUCTION"}
                 </span>
                 {versionInfo?.short_commit && (
                   <span className="hidden 2xl:inline font-mono text-xs">

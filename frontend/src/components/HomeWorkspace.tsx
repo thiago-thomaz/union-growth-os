@@ -243,25 +243,26 @@ export function HomeWorkspace({
 
   // Dados financeiros reais consolidados (fonte única com Financeiro e Relatórios)
   const realRevenueBrl = Number(
-    financeData?.real_revenue_brl ?? overviewData?.kpis?.real_revenue_brl ?? 0
+    financeData?.kpis?.real_revenue ?? financeData?.real_revenue_brl ?? overviewData?.kpis?.real_revenue ?? 0
   );
   const realCostBrl = Number(
-    financeData?.real_cost_brl ?? overviewData?.kpis?.real_cost_brl ?? 0
+    financeData?.kpis?.real_total_costs ?? financeData?.real_cost_brl ?? overviewData?.kpis?.real_cost_brl ?? 0
   );
   const realProfitBrl = Number(
-    financeData?.real_net_profit_brl ?? (realRevenueBrl - realCostBrl)
+    financeData?.kpis?.real_profit ?? financeData?.real_net_profit_brl ?? (realRevenueBrl - realCostBrl)
   );
-  const revenueOrigin = financeData?.has_imported_revenue
+  const revenueOrigin = financeData?.has_imported_revenue || realRevenueBrl > 0
     ? "IMPORTED"
-    : realRevenueBrl > 0
-      ? "REAL"
-      : "REAL";
+    : "REAL";
 
-  const todayFormatted = new Intl.DateTimeFormat("pt-BR", {
+  const rawTodayFormatted = new Intl.DateTimeFormat("pt-BR", {
     weekday: "long",
     day: "2-digit",
     month: "long",
   }).format(new Date());
+  const todayFormatted = rawTodayFormatted
+    ? rawTodayFormatted.charAt(0).toUpperCase() + rawTodayFormatted.slice(1)
+    : "";
 
   // Dados reais do Funil para visualização executiva SVG
   const realDeals = (crmData?.deals || []).filter(
@@ -361,7 +362,7 @@ export function HomeWorkspace({
       {/* ÁREA 1 — CABEÇALHO CONTEXTUAL + CHECKLIST DISCRETO DE ONBOARDING */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
-          <div className="text-xs font-medium text-[var(--ug-accent-fg)] capitalize">
+          <div className="text-xs font-medium text-[var(--ug-accent-fg)]">
             {todayFormatted}
           </div>
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--ug-text-primary)]">
@@ -548,56 +549,6 @@ export function HomeWorkspace({
       {/* ÁREA 2 — RESUMO INTELIGENTE (4 KPIs EQUILIBRADOS) */}
       <section aria-label="Resumo inteligente do negócio">
         <MetricStrip items={summaryMetrics} />
-      </section>
-
-      {/* ÁREA 2B — COCKPIT VISUAL EXECUTIVO (GRÁFICOS REAIS SVG) */}
-      <section aria-label="Visualização executiva de funil e financeiro" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <SectionCard
-          className="lg:col-span-6"
-          title="Funil Comercial & Pipeline Ativo"
-          subtitle="Distribuição real de oportunidades por estágio"
-          icon={<TrendingUp className="w-4 h-4" aria-hidden="true" />}
-          badge={<OriginBadge origin="REAL" />}
-          action={
-            <button
-              type="button"
-              onClick={() => onNavigate("commercial")}
-              className="text-xs font-medium text-[var(--ug-accent-fg)] hover:underline inline-flex items-center gap-1"
-            >
-              <span>Abrir Pipeline</span>
-              <ArrowRight className="w-3 h-3" aria-hidden="true" />
-            </button>
-          }
-        >
-          <ExecutiveFunnelChart
-            stages={funnelChartData}
-            ariaLabel="Funil comercial real por etapa"
-          />
-        </SectionCard>
-
-        <SectionCard
-          className="lg:col-span-6"
-          title={realRevenueBrl > 0 || realCostBrl > 0 ? "Receita, Custos & Lucro Real" : "Pilares do Growth Score"}
-          subtitle={realRevenueBrl > 0 || realCostBrl > 0 ? "Consolidado financeiro sem simulações QA" : "Desempenho ponderado em tempo real"}
-          icon={<BarChart2 className="w-4 h-4" aria-hidden="true" />}
-          badge={<OriginBadge origin={realRevenueBrl > 0 || realCostBrl > 0 ? revenueOrigin : "REAL"} />}
-          action={
-            <button
-              type="button"
-              onClick={() => onNavigate(realRevenueBrl > 0 || realCostBrl > 0 ? "finance" : "audit")}
-              className="text-xs font-medium text-[var(--ug-accent-fg)] hover:underline inline-flex items-center gap-1"
-            >
-              <span>{realRevenueBrl > 0 || realCostBrl > 0 ? "Ver Financeiro" : "Abrir Auditoria"}</span>
-              <ArrowRight className="w-3 h-3" aria-hidden="true" />
-            </button>
-          }
-        >
-          <ExecutiveBarChart
-            data={financialChartData}
-            unitLabel={realRevenueBrl > 0 || realCostBrl > 0 ? "BRL (R$)" : "Pontos"}
-            ariaLabel={realRevenueBrl > 0 || realCostBrl > 0 ? "Comparativo de receita, custos e lucro real" : "Pontuação por pilar do Growth Score"}
-          />
-        </SectionCard>
       </section>
 
       {/* ÁREAS 3, 4 & 5 — FOCO DO DIA (PRIORIDADES + ATIVIDADE) E INTELIGÊNCIA (AI CEO + OPORTUNIDADES) */}
@@ -840,6 +791,56 @@ export function HomeWorkspace({
           </section>
         </div>
       </div>
+
+      {/* ÁREA 2B — COCKPIT VISUAL EXECUTIVO (GRÁFICOS REAIS SVG) */}
+      <section aria-label="Visualização executiva de funil e financeiro" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <SectionCard
+          className="lg:col-span-6"
+          title="Funil Comercial & Pipeline Ativo"
+          subtitle="Distribuição real de oportunidades por estágio"
+          icon={<TrendingUp className="w-4 h-4" aria-hidden="true" />}
+          badge={<OriginBadge origin="REAL" />}
+          action={
+            <button
+              type="button"
+              onClick={() => onNavigate("commercial")}
+              className="text-xs font-medium text-[var(--ug-accent-fg)] hover:underline inline-flex items-center gap-1"
+            >
+              <span>Abrir Pipeline</span>
+              <ArrowRight className="w-3 h-3" aria-hidden="true" />
+            </button>
+          }
+        >
+          <ExecutiveFunnelChart
+            stages={funnelChartData}
+            ariaLabel="Funil comercial real por etapa"
+          />
+        </SectionCard>
+
+        <SectionCard
+          className="lg:col-span-6"
+          title={realRevenueBrl > 0 || realCostBrl > 0 ? "Receita, Custos & Lucro Real" : "Pilares do Growth Score"}
+          subtitle={realRevenueBrl > 0 || realCostBrl > 0 ? "Consolidado financeiro sem simulações QA" : "Desempenho ponderado em tempo real"}
+          icon={<BarChart2 className="w-4 h-4" aria-hidden="true" />}
+          badge={<OriginBadge origin={realRevenueBrl > 0 || realCostBrl > 0 ? revenueOrigin : "REAL"} />}
+          action={
+            <button
+              type="button"
+              onClick={() => onNavigate(realRevenueBrl > 0 || realCostBrl > 0 ? "finance" : "audit")}
+              className="text-xs font-medium text-[var(--ug-accent-fg)] hover:underline inline-flex items-center gap-1"
+            >
+              <span>{realRevenueBrl > 0 || realCostBrl > 0 ? "Ver Financeiro" : "Abrir Auditoria"}</span>
+              <ArrowRight className="w-3 h-3" aria-hidden="true" />
+            </button>
+          }
+        >
+          <ExecutiveBarChart
+            data={financialChartData}
+            unitLabel={realRevenueBrl > 0 || realCostBrl > 0 ? "BRL (R$)" : "Pontos"}
+            ariaLabel={realRevenueBrl > 0 || realCostBrl > 0 ? "Comparativo de receita, custos e lucro real" : "Pontuação por pilar do Growth Score"}
+          />
+        </SectionCard>
+      </section>
 
       {/* ACESSOS RÁPIDOS + MARCOS DE ATIVAÇÃO (TTFV) */}
       {activationData && !activationData.first_value_achieved && (
