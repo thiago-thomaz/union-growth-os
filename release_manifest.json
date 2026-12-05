@@ -1,16 +1,39 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.7.2",
+  "current_version": "2.8.0",
   "semver": {
     "major": 2,
-    "minor": 7,
-    "patch": 2
+    "minor": 8,
+    "patch": 0
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.7.2",
-  "phase": "ONDA 3 — PREMIUM POLISH",
+  "git_tag": "v2.8.0",
+  "phase": "UNION LOCAL LEADS AI",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.8.0",
+      "git_tag": "v2.8.0",
+      "release_date": "2026-12-05",
+      "phase": "UNION LOCAL LEADS AI",
+      "title": "Módulo Completo Union Local Leads AI: Prospecção Local Ética, Telefone E.164, Qualificação Verificável, Consentimento LGPD & WhatsApp Oficial/Manual",
+      "environment_default": "production",
+      "deploy_status": "PUBLISHED",
+      "features": [
+        "Motor de descoberta responsável em fontes públicas oficiais (OpenStreetMap/Overpass ODbL, sites institucionais respeitando robots.txt/JSON-LD e diretório autorizado opcional) com cache persistente, rate limit e bloqueio explícito de Google Maps/CAPTCHA/antispam",
+        "Normalização telefônica brasileira via phonenumbers em E.164, deduplicação multi-tenant (tenant_id, phone_e164 e fingerprint) e qualificação objetiva 0-100 baseada exclusivamente em completude e atualidade verificável",
+        "Governança LGPD completa (consentimento verificável, revogação automática com cancelamento da fila, lista de supressão opt-out permanente, retenção configurável e exclusão) mais 5 modelos comerciais com aprovação humana",
+        "Camada WhatsApp desacoplada para Cloud API Oficial (status PENDING_CONFIGURATION sem credenciais, oferecendo link manual individual wa.me e cópia sem envios automáticos não autorizados), 8 rotinas nativas APScheduler e UI executiva responsiva"
+      ],
+      "fixes": [
+        "Proteção de fórmulas CSV e auditoria obrigatória em exportações e ações LGPD",
+        "Preservação integral do Minimalismo da Home e dos projetos vizinhos da VPS (incluindo Arena Play)"
+      ],
+      "security_improvements": [
+        "Proteção SSRF nas coletas HTTP, proteção RBAC impedindo ações mutáveis/exportações por perfis sem permissão, rate limit nas buscas/contatos e backup PostgreSQL SHA-256 pré-deploy"
+      ],
+      "tests_summary": "pytest (78+ testes backend incluindo 20+ casos Union Local Leads AI) + teste real ao vivo OpenStreetMap + npx tsc --noEmit + npm run build + CDP E2E v2.8.0 (Desktop/Mobile, Dark/Light, WCAG 2.2 AA)"
+    },
     {
       "version": "2.7.2",
       "git_tag": "v2.7.2",

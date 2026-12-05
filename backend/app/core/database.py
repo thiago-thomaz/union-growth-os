@@ -249,6 +249,15 @@ def create_database_backup(db: Session, tenant_id: int | None = None) -> dict:
         PendencyResolutionRecord,
         ReleaseRecord,
         SystemAuditSnapshot,
+        LocalLead,
+        LocalLeadConsent,
+        LocalLeadInteraction,
+        LocalLeadSuppression,
+        LocalProspectingConfig,
+        LocalProspectingSearch,
+        LocalMessageTemplate,
+        LocalCommunicationQueue,
+        LocalSchedulerRun,
     )
 
     backup_dir = Path(settings.BACKUP_DIR)
@@ -321,6 +330,15 @@ def create_database_backup(db: Session, tenant_id: int | None = None) -> dict:
             "ai_engine_configs": _serialize_rows(AIEngineConfigurationRecord),
             "monitoring_incidents": _serialize_rows(MonitoringIncidentRecord) if tenant_id is None else [],
             "release_records": _serialize_rows(ReleaseRecord) if tenant_id is None else [],
+            "local_leads": _serialize_rows(LocalLead),
+            "lead_consents": _serialize_rows(LocalLeadConsent),
+            "lead_interactions": _serialize_rows(LocalLeadInteraction),
+            "lead_suppression": _serialize_rows(LocalLeadSuppression),
+            "local_prospecting_configs": _serialize_rows(LocalProspectingConfig),
+            "local_prospecting_searches": _serialize_rows(LocalProspectingSearch),
+            "local_message_templates": _serialize_rows(LocalMessageTemplate),
+            "local_communication_queue": _serialize_rows(LocalCommunicationQueue),
+            "local_scheduler_runs": _serialize_rows(LocalSchedulerRun) if tenant_id is None else [],
             "audit_logs_count": len(_serialize_rows(AuditLog)),
             "integrations_count": len(_serialize_rows(IntegrationConnection)),
         },
@@ -537,6 +555,15 @@ def restore_database_from_backup(
         PendencyResolutionRecord,
         ReleaseRecord,
         SystemAuditSnapshot,
+        LocalLead,
+        LocalLeadConsent,
+        LocalLeadInteraction,
+        LocalLeadSuppression,
+        LocalProspectingConfig,
+        LocalProspectingSearch,
+        LocalMessageTemplate,
+        LocalCommunicationQueue,
+        LocalSchedulerRun,
     )
 
     path = Path(backup_path)

@@ -643,6 +643,39 @@ def _boot_recovery_task() -> None:
         db.close()
 
 
+def _local_leads_queue_tick() -> None:
+    from app.services.local_leads.scheduler_jobs import run_scheduler_tick_group
+
+    run_scheduler_tick_group(["local_leads_responsible_refresh"], "tick15m")
+
+
+def _local_leads_maintenance_tick() -> None:
+    from app.services.local_leads.scheduler_jobs import run_scheduler_tick_group
+
+    run_scheduler_tick_group(
+        [
+            "local_leads_deduplication",
+            "local_leads_requalification",
+            "local_leads_consistency_check",
+            "local_leads_cache_cleanup",
+        ],
+        "tick1h",
+    )
+
+
+def _local_leads_periodic_reports_tick() -> None:
+    from app.services.local_leads.scheduler_jobs import run_scheduler_tick_group
+
+    run_scheduler_tick_group(
+        [
+            "local_leads_scheduled_searches",
+            "local_leads_prospecting_report",
+            "local_leads_consent_audit",
+        ],
+        "tick6h",
+    )
+
+
 def start_native_scheduler() -> dict[str, Any]:
     if not settings.SCHEDULER_ENABLED:
         return {"running": False, "reason": "DISABLED_BY_CONFIG"}
@@ -659,6 +692,27 @@ def start_native_scheduler() -> dict[str, Any]:
             "interval",
             minutes=10,
             id="union_growth_os_monitoring",
+            replace_existing=True,
+        )
+        scheduler.add_job(
+            _local_leads_queue_tick,
+            "interval",
+            minutes=15,
+            id="local_leads_queue_and_refresh_15m",
+            replace_existing=True,
+        )
+        scheduler.add_job(
+            _local_leads_maintenance_tick,
+            "interval",
+            minutes=60,
+            id="local_leads_maintenance_1h",
+            replace_existing=True,
+        )
+        scheduler.add_job(
+            _local_leads_periodic_reports_tick,
+            "interval",
+            hours=6,
+            id="local_leads_scheduled_and_lgpd_6h",
             replace_existing=True,
         )
         scheduler.start()

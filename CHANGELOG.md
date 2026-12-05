@@ -1,5 +1,13 @@
 # Changelog — UNION GROWTH OS
 
+## [2.8.0 — UNION LOCAL LEADS AI] — 2026-12-05
+
+### Módulo Completo de Prospecção Local, Inteligência Comercial & WhatsApp com Consentimento LGPD
+- **Descoberta Responsável Multi-Fonte (`backend/app/services/local_leads/connectors.py`)**: Conectores oficiais/éticos para **OpenStreetMap/Nominatim/Overpass (ODbL)**, **sites públicos institucionais** (com checagem prévia de `robots.txt` + extração JSON-LD/schema.org/`tel:`) e **diretório público aberto configurável**, protegidos por bloqueio anti-SSRF, cache persistente no banco (`LocalDiscoveryCache`), rate limit por fonte e recusa explícita a Google Maps/bypass de CAPTCHA.
+- **Normalização Telefônica E.164 & Qualificação Objetiva (`phone_and_scoring.py`, `engine.py`)**: Validação estrutural de telefones brasileiros via `phonenumbers==8.13.52` sem inferir existência de WhatsApp, deduplicação multi-tenant `(tenant_id, phone_e164)` e `dedupe_fingerprint`, e score verificável `0–100` auditável.
+- **Governança LGPD, Consentimento, Opt-out & Modelos Comerciais (`engine.py`, `local_leads_routes.py`)**: Registro e revogação auditável de consentimentos (`lead_consents`) com cancelamento automático da fila, lista permanente de supressão (`lead_suppression`), exclusão LGPD, exportação CSV com proteção contra formula injection e 5 modelos comerciais com controle de variáveis permitidas e aprovação do operador.
+- **Comunicação WhatsApp & Automações Nativas APScheduler (`whatsapp_provider.py`, `scheduler_jobs.py`)**: Camada `OfficialMetaWhatsAppProvider` desacoplada sem APIs não oficiais (`PENDING_CONFIGURATION` quando ausentes credenciais, oferecendo link individual `wa.me` + cópia manual), 8 rotinas nativas no único APScheduler (zero n8n) e workspace executivo responsivo em Dark/Light (`LocalLeadsAIWorkspace.tsx`).
+
 ## [2.7.2 — ONDA 3 — PREMIUM POLISH] — 2026-12-05
 
 ### Refinamento Visual Final da Experiência Executiva

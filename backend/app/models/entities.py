@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from app.core.database import Base
 
 
@@ -1523,6 +1523,220 @@ class BackupAuditRecord(Base):
     restore_target = Column(String(120), default="")
     error_message = Column(Text, default="")
     created_at = Column(DateTime, default=utcnow, index=True)
+
+
+# ==============================================================================
+# v2.8.0 — UNION LOCAL LEADS AI (Prospecção Local, Consentimento LGPD & Fila)
+# ==============================================================================
+class LocalLead(Base):
+    __tablename__ = "local_leads"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "phone_e164", name="uq_local_leads_tenant_phone"),
+        Index("ix_local_leads_tenant_city_cat", "tenant_id", "city", "category"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), index=True, nullable=False)
+    business_name = Column(String(220), nullable=False)
+    category = Column(String(120), index=True, nullable=False)
+    subcategory = Column(String(120), default="")
+    phone_original = Column(String(80), default="")
+    phone_e164 = Column(String(32), nullable=True, index=True)
+    phone_country = Column(String(10), default="")
+    phone_type = Column(String(40), default="UNKNOWN")
+    phone_valid = Column(Boolean, default=False)
+    whatsapp_status = Column(String(40), default="UNVERIFIED", index=True)  # UNVERIFIED, SELF_REPORTED, CONSENT_RECORDED, OPT_OUT, BLOCKED
+    address = Column(String(350), default="")
+    city = Column(String(120), index=True, nullable=False)
+    state = Column(String(40), default="", index=True)
+    postal_code = Column(String(24), default="")
+    website = Column(String(500), default="")
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
+    source_url = Column(String(600), default="")
+    source_name = Column(String(100), index=True, nullable=False)
+    discovered_at = Column(DateTime, default=utcnow, index=True)
+    qualification_score = Column(Integer, default=0, index=True)
+    score_breakdown_json = Column(Text, default="{}")
+    status = Column(String(40), default="NEW", index=True)  # NEW, INCOMPLETE, QUALIFIED, AWAITING_CONSENT, AUTHORIZED, CONTACTED, NEGOTIATING, CONVERTED, NOT_INTERESTED, OPT_OUT
+    legal_basis = Column(String(80), default="INTERESSE_LEGITIMO_B2B_AVALIADO")
+    purpose = Column(String(255), default="Prospecção comercial B2B sujeita a consentimento prévio para mensageria")
+    retention_until = Column(DateTime, nullable=True)
+    data_origin = Column(String(40), default="REAL_PUBLIC_DISCOVERY")
+    dedupe_fingerprint = Column(String(160), nullable=True, index=True)
+    crm_lead_id = Column(Integer, ForeignKey("crm_leads.id", ondelete="SET NULL"), nullable=True)
+    search_job_id = Column(Integer, nullable=True, index=True)
+    notes = Column(Text, default="")
+    created_at = Column(DateTime, default=utcnow)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class LocalLeadConsent(Base):
+    __tablename__ = "lead_consents"
+
+    id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), index=True, nullable=False)
+    lead_id = Column(Integer, ForeignKey("local_leads.id", ondelete="CASCADE"), index=True, nullable=False)
+    consent_status = Column(String(40), nullable=False, index=True)  # GRANTED, REVOKED, PENDING
+    consent_source = Column(String(160), nullable=False)
+    consent_timestamp = Column(DateTime, default=utcnow, nullable=False)
+    consent_evidence = Column(Text, default="")
+    purpose = Column(String(255), nullable=False)
+    legal_basis = Column(String(80), default="CONSENTIMENTO_TITULAR")
+    recorded_by = Column(String(255), default="")
+    revoked_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=utcnow)
+
+
+class LocalLeadInteraction(Base):
+    __tablename__ = "lead_interactions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), index=True, nullable=False)
+    lead_id = Column(Integer, ForeignKey("local_leads.id", ondelete="CASCADE"), index=True, nullable=False)
+    channel = Column(String(50), nullable=False)  # WHATSAPP_OFFICIAL, WHATSAPP_MANUAL_LINK, PHONE_CALL, EMAIL, INTERNAL_NOTE
+    interaction_type = Column(String(60), nullable=False)
+    template_id = Column(Integer, nullable=True)
+    message_reference = Column(String(180), default="")
+    message_preview = Column(Text, default="")
+    status = Column(String(50), nullable=False, index=True)  # QUEUED, BLOCKED, PENDING_CONFIGURATION, PREPARED_MANUAL, SENT, FAILED, CANCELLED
+    idempotency_key = Column(String(120), default="", index=True)
+    error_detail = Column(Text, default="")
+    created_by = Column(String(255), default="")
+    created_at = Column(DateTime, default=utcnow, index=True)
+
+
+class LocalLeadSuppression(Base):
+    __tablename__ = "lead_suppression"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "phone_e164", name="uq_lead_suppression_tenant_phone"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), index=True, nullable=False)
+    phone_e164 = Column(String(32), index=True, nullable=False)
+    reason = Column(String(255), nullable=False)
+    source = Column(String(120), default="OPERATOR_OPT_OUT")
+    created_by = Column(String(255), default="")
+    created_at = Column(DateTime, default=utcnow)
+
+
+class LocalProspectingConfig(Base):
+    __tablename__ = "local_prospecting_configs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), unique=True, index=True, nullable=False)
+    default_city = Column(String(120), default="São Paulo")
+    default_state = Column(String(40), default="SP")
+    default_radius_km = Column(Float, default=15.0)
+    operator_phone_e164 = Column(String(32), default="")
+    business_hours_start = Column(String(8), default="08:00")
+    business_hours_end = Column(String(8), default="18:00")
+    business_days_json = Column(Text, default="[0, 1, 2, 3, 4]")  # 0=Mon..4=Fri
+    timezone_name = Column(String(60), default="America/Sao_Paulo")
+    daily_message_limit = Column(Integer, default=30)
+    hourly_message_limit = Column(Integer, default=10)
+    global_messaging_paused = Column(Boolean, default=False)
+    retention_days = Column(Integer, default=180)
+    legal_basis_default = Column(String(80), default="INTERESSE_LEGITIMO_B2B_AVALIADO")
+    purpose_default = Column(String(255), default="Prospecção comercial B2B e atendimento autorizado com consentimento LGPD")
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class LocalProspectingSearch(Base):
+    __tablename__ = "local_prospecting_searches"
+
+    id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), index=True, nullable=False)
+    city = Column(String(120), nullable=False)
+    state = Column(String(40), default="")
+    category = Column(String(120), nullable=False)
+    subcategory = Column(String(120), default="")
+    radius_km = Column(Float, nullable=True)
+    max_results = Column(Integer, default=20)
+    sources_json = Column(Text, default='["openstreetmap", "website", "directory"]')
+    status = Column(String(40), default="ACTIVE", index=True)  # ACTIVE, PAUSED, COMPLETED, FAILED
+    schedule_cron = Column(String(60), default="")
+    found_count = Column(Integer, default=0)
+    new_count = Column(Integer, default=0)
+    duplicate_count = Column(Integer, default=0)
+    valid_phone_count = Column(Integer, default=0)
+    error_message = Column(Text, default="")
+    last_run_at = Column(DateTime, nullable=True)
+    next_run_at = Column(DateTime, nullable=True)
+    created_by = Column(String(255), default="")
+    created_at = Column(DateTime, default=utcnow)
+
+
+class LocalMessageTemplate(Base):
+    __tablename__ = "local_message_templates"
+
+    id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), index=True, nullable=False)
+    name = Column(String(160), nullable=False)
+    objective = Column(String(255), nullable=False)
+    category_key = Column(String(60), default="PRESENTATION")  # PRESENTATION, OFFER, FIRST_CONTACT, AUTHORIZED_RETURN, CONFIRMATION
+    body_text = Column(Text, nullable=False)
+    allowed_variables_json = Column(Text, default='["nome_empresa", "categoria", "cidade", "nome_operador"]')
+    approved_by_operator = Column(Boolean, default=False)
+    approved_by_email = Column(String(255), default="")
+    approved_at = Column(DateTime, nullable=True)
+    version = Column(Integer, default=1)
+    change_history_json = Column(Text, default="[]")
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=utcnow)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class LocalCommunicationQueue(Base):
+    __tablename__ = "local_communication_queue"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "idempotency_key", name="uq_local_comm_queue_tenant_idemp"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), index=True, nullable=False)
+    lead_id = Column(Integer, ForeignKey("local_leads.id", ondelete="CASCADE"), index=True, nullable=False)
+    template_id = Column(Integer, ForeignKey("local_message_templates.id", ondelete="SET NULL"), nullable=True)
+    channel = Column(String(50), default="WHATSAPP_OFFICIAL")
+    rendered_message = Column(Text, nullable=False)
+    status = Column(String(50), default="QUEUED", index=True)  # QUEUED, PROCESSING, SENT, BLOCKED, PENDING_CONFIGURATION, FAILED, CANCELLED
+    idempotency_key = Column(String(120), nullable=False)
+    attempts = Column(Integer, default=0)
+    max_attempts = Column(Integer, default=3)
+    next_attempt_at = Column(DateTime, nullable=True, index=True)
+    scheduled_for = Column(DateTime, nullable=True)
+    last_error = Column(Text, default="")
+    created_by = Column(String(255), default="")
+    created_at = Column(DateTime, default=utcnow)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class LocalDiscoveryCache(Base):
+    __tablename__ = "local_discovery_cache"
+
+    id = Column(Integer, primary_key=True, index=True)
+    cache_key = Column(String(200), unique=True, index=True, nullable=False)
+    source_name = Column(String(80), nullable=False, index=True)
+    payload_json = Column(Text, nullable=False)
+    expires_at = Column(DateTime, nullable=False, index=True)
+    created_at = Column(DateTime, default=utcnow)
+
+
+class LocalSchedulerRun(Base):
+    __tablename__ = "local_scheduler_runs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    routine_key = Column(String(100), index=True, nullable=False)
+    status = Column(String(40), nullable=False, default="COMPLETED")  # RUNNING, COMPLETED, FAILED, SKIPPED
+    duration_ms = Column(Float, default=0.0)
+    records_processed = Column(Integer, default=0)
+    error_count = Column(Integer, default=0)
+    retries_used = Column(Integer, default=0)
+    idempotency_key = Column(String(120), default="", index=True)
+    summary = Column(Text, default="")
+    started_at = Column(DateTime, default=utcnow)
+    finished_at = Column(DateTime, nullable=True)
 
 
 
