@@ -908,7 +908,7 @@ export default function UnionGrowthOSPortal() {
               <div className="text-sm font-semibold tracking-tight text-[var(--ug-text-primary)]">
                 UNION GROWTH OS
               </div>
-              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.7.0"} • Workspace Executivo</div>
+              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.6.0"} • Workspace Executivo</div>
             </div>
           </div>
           <button
@@ -1119,7 +1119,7 @@ export default function UnionGrowthOSPortal() {
                     UNION GROWTH OS
                   </div>
                   <div className="text-xs text-[var(--ug-text-muted)] truncate">
-                    v{versionInfo?.version || "2.7.0"}
+                    v{versionInfo?.version || "2.6.0"}
                   </div>
                 </div>
               )}
@@ -1339,7 +1339,7 @@ export default function UnionGrowthOSPortal() {
                 }}
                 className="min-h-[34px] px-2 py-1 rounded-md bg-[var(--ug-success-bg)] text-[var(--ug-success-fg)] font-mono font-semibold text-xs"
               >
-                v{versionInfo?.version || "2.7.0"}
+                v{versionInfo?.version || "2.6.0"}
               </button>
               <button
                 type="button"
@@ -1383,7 +1383,7 @@ export default function UnionGrowthOSPortal() {
                     }}
                     className="font-mono text-[var(--ug-success-fg)] hover:underline"
                   >
-                    v{versionInfo?.version || "2.7.0"}
+                    v{versionInfo?.version || "2.6.0"}
                   </button>
                 </div>
               </div>
@@ -1446,11 +1446,11 @@ export default function UnionGrowthOSPortal() {
                   closeAllOverlays("release");
                   setReleaseDrawerOpen(true);
                 }}
-                aria-label={`Versão ${versionInfo?.version || "2.7.0"} — Abrir histórico de releases e ambiente`}
+                aria-label={`Versão ${versionInfo?.version || "2.6.0"} — Abrir histórico de releases e ambiente`}
                 className="hidden sm:inline-flex min-h-[36px] px-2.5 py-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 hover:bg-emerald-500/20 text-[var(--ug-success-fg)] text-xs font-medium items-center gap-1.5 transition"
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
-                <span className="font-mono font-semibold">v{versionInfo?.version || "2.7.0"}</span>
+                <span className="font-mono font-semibold">v{versionInfo?.version || "2.6.0"}</span>
                 <span className="hidden xl:inline">
                   • {versionInfo?.environment_label || "PRODUCTION"}
                 </span>
@@ -1543,11 +1543,10 @@ export default function UnionGrowthOSPortal() {
                 className="hidden md:inline-flex min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] items-center justify-center transition"
               >
                 <Star
-                  className={`w-4 h-4 ${
-                    favoriteIds.includes(activeMenu)
-                      ? "text-[var(--ug-warning-fg)] fill-amber-400"
-                      : "text-[var(--ug-text-muted)]"
-                  }`}
+                  className={`w-4 h-4 ${favoriteIds.includes(activeMenu)
+                    ? "text-[var(--ug-warning-fg)] fill-amber-400"
+                    : "text-[var(--ug-text-muted)]"
+                    }`}
                   aria-hidden="true"
                 />
               </button>
@@ -1659,7 +1658,7 @@ export default function UnionGrowthOSPortal() {
                     Ação de Segurança P0 recomendada: atualize sua senha administrativa
                   </div>
                   <p className="text-[var(--ug-text-secondary)]">
-                    Defina uma nova senha exclusiva para revogar sessões antigas e concluir o hardening v{versionInfo?.version || "2.7.0"}.
+                    Defina uma nova senha exclusiva para revogar sessões antigas e concluir o hardening v{versionInfo?.version || "2.6.0"}.
                   </p>
                 </div>
               </div>

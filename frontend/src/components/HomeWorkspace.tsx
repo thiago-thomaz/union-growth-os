@@ -377,10 +377,10 @@ export function HomeWorkspace({
   ];
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
+    <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto ug-fade-in">
       {/* ÁREA 1 — CABEÇALHO CONTEXTUAL + CHECKLIST DISCRETO DE ONBOARDING */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1">
+      <div className="flex flex-wrap items-end justify-between gap-2.5 sm:gap-4">
+        <div className="space-y-0.5 sm:space-y-1">
           <div className="text-xs font-medium text-[var(--ug-accent-fg)]">
             {todayFormatted}
           </div>
@@ -417,11 +417,11 @@ export function HomeWorkspace({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => onNavigate("growth")}
-            className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            className="min-h-[36px] px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
           >
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Centro de Crescimento (0–90d)</span>
@@ -430,20 +430,21 @@ export function HomeWorkspace({
             <button
               type="button"
               onClick={onRestoreOnboarding}
-              className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] text-xs text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] transition inline-flex items-center gap-1.5"
+              className="min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-lg border border-[var(--ug-border)] text-xs text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] transition inline-flex items-center gap-1.5"
             >
               <Compass className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
               <span>Configuração ({currentObStep}/6)</span>
             </button>
           ) : (
-            <div className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-[var(--ug-border)] bg-[var(--ug-surface)] px-3 py-1">
+            <div className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-[var(--ug-border)] bg-[var(--ug-surface)] px-2.5 sm:px-3 py-1">
               <button
                 type="button"
                 onClick={() => setShowOnboardingWizard((v) => !v)}
-                className="inline-flex items-center gap-2 text-xs text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] transition"
+                className="inline-flex items-center gap-1.5 sm:gap-2 text-xs text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] transition"
               >
                 <Compass className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
-                <span>Onboarding 6 Etapas</span>
+                <span className="hidden sm:inline">Onboarding 6 Etapas</span>
+                <span className="sm:hidden">Onboarding</span>
                 <span className="text-xs font-medium text-[var(--ug-accent-fg)] tabular-nums">
                   {currentObStep}/6 ({obPct}%)
                 </span>
@@ -492,7 +493,7 @@ export function HomeWorkspace({
       )}
 
       {/* ÁREA 6 (CENTRAL) — ASK UNION SPOTLIGHT STRIP */}
-      <section aria-label="Ask Union — Assistente de Crescimento" className="ug-spotlight-strip rounded-2xl p-4 space-y-2.5">
+      <section aria-label="Ask Union — Assistente de Crescimento" className="ug-spotlight-strip rounded-2xl p-3 sm:p-4 space-y-2 sm:space-y-2.5">
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="font-semibold tracking-wider text-[var(--ug-accent-fg)] inline-flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
