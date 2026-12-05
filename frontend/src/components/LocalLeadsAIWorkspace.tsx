@@ -1553,18 +1553,25 @@ export function LocalLeadsAIWorkspace({
                   className="w-full p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
                 />
               </div>
+              {!selectedLead.phone_e164 && (
+                <p className="text-[var(--ug-warning-fg)] bg-[var(--ug-warning-bg)] px-3 py-2 rounded-lg">
+                  Este cadastro não possui telefone E.164 válido. Utilize registro de ligação/nota ou aguarde enriquecimento antes de abrir contato via WhatsApp.
+                </p>
+              )}
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
+                  disabled={!selectedLead.phone_e164}
                   onClick={() => handlePrepareInteraction("WHATSAPP_MANUAL_LINK")}
-                  className="px-3 py-2 min-h-[36px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+                  className="px-3 py-2 min-h-[36px] rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold"
                 >
                   Preparar Link WhatsApp Manual
                 </button>
                 <button
                   type="button"
+                  disabled={!selectedLead.phone_e164}
                   onClick={() => handlePrepareInteraction("WHATSAPP_OFFICIAL")}
-                  className="px-3 py-2 min-h-[36px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
+                  className="px-3 py-2 min-h-[36px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] disabled:opacity-50 disabled:cursor-not-allowed text-[var(--ug-text-primary)] font-medium"
                 >
                   Enfileirar WhatsApp Cloud API
                 </button>

@@ -331,7 +331,10 @@ class OpenStreetMapConnector(BaseConnector):
                     props = feat.get("properties") or {}
                     coords = (feat.get("geometry") or {}).get("coordinates") or []
                     name = (props.get("name") or "").strip()
-                    if not name:
+                    osm_key_tag = str(props.get("osm_key") or "").lower()
+                    if not name or osm_key_tag in ("highway", "boundary", "place", "landuse", "natural", "waterway", "railway"):
+                        continue
+                    if name.lower().startswith(("rua ", "avenida ", "av. ", "estrada ", "rodovia ", "praça ", "travessa ")):
                         continue
                     osm_t = osm_type_map.get(str(props.get("osm_type") or "").upper(), "node")
                     osm_id = props.get("osm_id")
@@ -384,8 +387,13 @@ class OpenStreetMapConnector(BaseConnector):
                             break
                         ext = item.get("extratags") or {}
                         addr = item.get("address") or {}
+                        cat_cls = str(item.get("class") or item.get("category") or "").lower()
                         name = (item.get("name") or (item.get("display_name") or "").split(",")[0]).strip()
                         if not name or name.lower() == city.lower():
+                            continue
+                        if cat_cls in ("highway", "boundary", "place", "landuse", "natural", "waterway", "railway"):
+                            continue
+                        if name.lower().startswith(("rua ", "avenida ", "av. ", "estrada ", "rodovia ", "praça ", "travessa ")):
                             continue
                         osm_t = str(item.get("osm_type") or "node")
                         osm_id = item.get("osm_id")

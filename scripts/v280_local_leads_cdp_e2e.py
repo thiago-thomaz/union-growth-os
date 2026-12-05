@@ -208,15 +208,16 @@ def check_live_apis_and_real_osm_discovery(admin_email, admin_pwd):
         qa_tok = reg.json()["access_token"]
         qh = {"Authorization": f"Bearer {qa_tok}"}
 
-        # Executar coleta REAL ao vivo em OpenStreetMap (São Paulo - SP - Mecânicos)
+        # Executar coleta REAL ao vivo em OpenStreetMap (Campinas - SP - Mecânicos)
         live_search = client.post(
             f"{PRIMARY_URL}/api/v1/local-leads/search",
             headers=qh,
             json={
-                "city": "São Paulo",
+                "city": "Campinas",
                 "state": "SP",
                 "category": "Mecânicos",
-                "max_results": 8,
+                "radius_km": 12,
+                "max_results": 20,
                 "sources": ["openstreetmap"],
             },
         )
