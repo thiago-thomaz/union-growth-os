@@ -24,6 +24,14 @@ function pluralizePt(count: number, singular: string, plural: string): string {
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
+function polishBackendPt(text: string): string {
+  if (!text) return "";
+  return text
+    .replace(/(\d+)\s+([a-zA-ZÀ-ÿ]+)\(s\)/g, (_, n, w) => `${n} ${Number(n) === 1 ? w : `${w}s`}`)
+    .replace(/(\d+)\s+decisão\(ões\)/g, (_, n) => pluralizePt(Number(n), "decisão", "decisões"))
+    .replace(/(\d+)\s+negociação\(ões\)/g, (_, n) => pluralizePt(Number(n), "negociação", "negociações"));
+}
+
 export function HomeWorkspace({
   meData,
   overviewData,
@@ -165,7 +173,7 @@ export function HomeWorkspace({
       let cost = 0;
       let hasImported = false;
       for (const r of rows) {
-        const amt = Number(r.amount_brl || 0);
+        const amt = Number(r.amount ?? r.amount_brl ?? 0);
         const kind = String(r.record_type || r.type || "").toUpperCase();
         if (kind === "REVENUE" || kind === "INCOME" || kind === "ENTRADA") {
           rev += amt;
@@ -177,7 +185,6 @@ export function HomeWorkspace({
       return { rev, cost, profit: rev - cost, hasImported };
     };
 
-    const useBackendTotal = period === "ALL" && allRealFinRecords.length === 0;
     const baseRev = Number(financeData?.kpis?.real_revenue ?? financeData?.real_revenue_brl ?? overviewData?.kpis?.real_revenue ?? 0);
     const baseCost = Number(financeData?.kpis?.real_total_costs ?? financeData?.real_cost_brl ?? overviewData?.kpis?.real_cost_brl ?? 0);
     const baseProfit = Number(financeData?.kpis?.real_profit ?? financeData?.real_net_profit_brl ?? (baseRev - baseCost));
@@ -185,13 +192,13 @@ export function HomeWorkspace({
     const curFinTotals =
       period === "ALL"
         ? {
-            rev: curFin.length > 0 ? calcFin(curFin).rev : baseRev,
-            cost: curFin.length > 0 ? calcFin(curFin).cost : baseCost,
-            profit: curFin.length > 0 ? calcFin(curFin).profit : baseProfit,
+            rev: baseRev > 0 ? baseRev : calcFin(curFin).rev,
+            cost: baseCost > 0 ? baseCost : calcFin(curFin).cost,
+            profit: baseRev > 0 || baseCost > 0 ? baseProfit : calcFin(curFin).profit,
             hasImported: Boolean(financeData?.has_imported_revenue) || calcFin(curFin).hasImported || baseRev > 0,
           }
-        : useBackendTotal
-          ? { rev: baseRev, cost: baseCost, profit: baseProfit, hasImported: Boolean(financeData?.has_imported_revenue) || baseRev > 0 }
+        : allRealFinRecords.length === 0
+          ? { rev: 0, cost: 0, profit: 0, hasImported: false }
           : calcFin(curFin);
 
     const prevFinTotals = calcFin(prevFin);
@@ -224,7 +231,7 @@ export function HomeWorkspace({
       crmData?.deals !== undefined
         ? activeDeals.length
         : Number(overviewData?.kpis?.open_deals_count ?? crmData?.open_deals_count ?? 0);
-    const pipelineValue = activeDeals.reduce((sum: number, d: any) => sum + Number(d.value_brl || 0), 0);
+    const pipelineValue = activeDeals.reduce((sum: number, d: any) => sum + Number(d.value ?? d.value_brl ?? 0), 0);
 
     return {
       revenueBrl: curFinTotals.rev,
@@ -378,8 +385,8 @@ export function HomeWorkspace({
       if (list.length >= 3) break;
       list.push({
         id: act.id,
-        what: act.what_to_do,
-        why: simplifyTechnicalText(act.why_do_it || act.expected_result || "Recomendação prioritária de crescimento.", uiMode),
+        what: polishBackendPt(act.what_to_do || ""),
+        why: polishBackendPt(simplifyTechnicalText(act.why_do_it || act.expected_result || "Recomendação prioritária de crescimento.", uiMode)),
         actionLabel: "Executar",
         urgency: act.risk === "ALTO" ? "HIGH" : "MEDIUM",
         targetView: act.target_view || "overview",
@@ -426,7 +433,7 @@ export function HomeWorkspace({
     return defs.map((st) => {
       const stLeads = windowStats.curLeads.filter((l: any) => (l.pipeline_stage || "").toUpperCase() === st.key).length;
       const stDeals = windowStats.curDeals.filter((d: any) => (d.stage || d.status || "").toUpperCase() === st.key);
-      const stVal = stDeals.reduce((acc: number, d: any) => acc + Number(d.value_brl || 0), 0);
+      const stVal = stDeals.reduce((acc: number, d: any) => acc + Number(d.value ?? d.value_brl ?? 0), 0);
       return {
         key: st.key,
         label: st.label,
@@ -520,7 +527,7 @@ export function HomeWorkspace({
   const periodLabel = period === "7D" ? "Últimos 7 dias" : period === "30D" ? "Últimos 30 dias" : "Todo período";
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 sm:space-y-8 ug-fade-in">
+    <div className="max-w-5xl mx-auto space-y-5 sm:space-y-6 ug-fade-in">
       {/* 1. ÁREA SUPERIOR — Título objetivo, Saudação, Data e Período */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
@@ -597,17 +604,22 @@ export function HomeWorkspace({
                 key={kpi.key}
                 type="button"
                 onClick={kpi.onClick}
-                className="min-w-0 px-4 py-3.5 sm:px-5 sm:py-5 text-left space-y-1.5 sm:space-y-2 hover:bg-[var(--ug-surface-hover)]/60 transition cursor-pointer"
+                className="min-w-0 px-4 py-3 md:px-5 md:py-5 text-left flex md:block items-center justify-between gap-3 md:space-y-2 hover:bg-[var(--ug-surface-hover)]/60 transition cursor-pointer"
               >
-                <div className="flex items-center justify-between gap-2 min-w-0">
-                  <span className="text-xs font-medium text-[var(--ug-text-muted)] truncate">
+                <div className="min-w-0 space-y-0.5 md:space-y-0 md:flex md:items-center md:justify-between md:gap-2">
+                  <span className="text-xs font-medium text-[var(--ug-text-muted)] block truncate">
                     {kpi.label}
                   </span>
-                  {kpi.origin === "IMPORTED" && <OriginBadge origin="IMPORTED" />}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {kpi.origin === "IMPORTED" && <OriginBadge origin="IMPORTED" />}
+                    <span className="text-xs text-[var(--ug-text-muted)] truncate md:hidden">
+                      {kpi.context}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-baseline gap-2.5">
-                  <span className="text-2xl sm:text-[26px] font-semibold tracking-tight text-[var(--ug-text-primary)] tabular-nums">
+                <div className="flex flex-col items-end md:items-baseline md:flex-row md:flex-wrap gap-1 md:gap-2.5 shrink-0">
+                  <span className="text-lg sm:text-2xl md:text-[26px] font-semibold tracking-tight text-[var(--ug-text-primary)] tabular-nums">
                     {kpi.value}
                   </span>
                   {kpi.delta && (
@@ -617,7 +629,7 @@ export function HomeWorkspace({
                   )}
                 </div>
 
-                <div className="text-xs text-[var(--ug-text-muted)] truncate">
+                <div className="hidden md:block text-xs text-[var(--ug-text-muted)] truncate">
                   {kpi.context}
                 </div>
               </button>

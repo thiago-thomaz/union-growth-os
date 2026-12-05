@@ -1445,7 +1445,7 @@ export default function UnionGrowthOSPortal() {
                   id="ug-header-view-title"
                   className="text-sm font-medium text-[var(--ug-text-secondary)] truncate"
                 >
-                  {meData?.active_tenant?.brand_name || "Início"}
+                  Início
                 </div>
               ) : (
                 <div className="min-w-0 flex items-center gap-2">
@@ -1768,12 +1768,12 @@ export default function UnionGrowthOSPortal() {
           {meData?.user?.must_change_password && !rotationDismissed && (
             <div
               role="status"
-              className="max-w-6xl mx-auto px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 flex flex-wrap items-center justify-between gap-2 text-xs"
+              className="max-w-5xl mx-auto px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-2 text-xs"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <ShieldAlert className="w-3.5 h-3.5 text-[var(--ug-warning-fg)] shrink-0" aria-hidden="true" />
-                <span className="text-[var(--ug-text-secondary)] truncate">
-                  Recomendado atualizar sua senha administrativa para revogar sessões antigas.
+                <span className="text-[var(--ug-text-secondary)]">
+                  Segurança P0: atualize sua senha administrativa.
                 </span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
