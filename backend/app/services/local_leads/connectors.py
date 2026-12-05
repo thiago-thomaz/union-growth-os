@@ -253,7 +253,9 @@ class OpenStreetMapConnector(BaseConnector):
     collection_method = "OSM_NOMINATIM_OVERPASS_ODBL"
     rate_limit_seconds = 1.2
     NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+    PHOTON_URL = "https://photon.komoot.io/api/"
     OVERPASS_URLS = (
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
         "https://overpass-api.de/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter",
     )
@@ -291,6 +293,131 @@ class OpenStreetMapConnector(BaseConnector):
         self._cache_set(ck, geo, ttl_hours=168)
         return geo
 
+    def _fallback_photon_and_nominatim(
+        self,
+        *,
+        area: dict[str, Any],
+        city: str,
+        state: str,
+        category: str,
+        subcategory: str,
+        limit: int,
+    ) -> list[DiscoveredBusiness]:
+        """Fallback oficial OpenStreetMap (Photon ODbL + Nominatim extratags) caso espelhos Overpass estejam congestionados."""
+        results: list[DiscoveredBusiness] = []
+        seen_ids: set[str] = set()
+        now = datetime.now(timezone.utc)
+        osm_type_map = {"N": "node", "W": "way", "R": "relation"}
+
+        # 1. Photon Komoot (OpenStreetMap ODbL)
+        p_resp = self._responsible_request(
+            "GET",
+            self.PHOTON_URL,
+            params={
+                "q": f"{category} {city}".strip(),
+                "lat": area["lat"],
+                "lon": area["lon"],
+                "limit": min(25, limit * 2),
+            },
+            timeout=12.0,
+            max_retries=1,
+        )
+        if p_resp:
+            try:
+                features = (p_resp.json() or {}).get("features", [])
+                for feat in features:
+                    if len(results) >= limit:
+                        break
+                    props = feat.get("properties") or {}
+                    coords = (feat.get("geometry") or {}).get("coordinates") or []
+                    name = (props.get("name") or "").strip()
+                    if not name:
+                        continue
+                    osm_t = osm_type_map.get(str(props.get("osm_type") or "").upper(), "node")
+                    osm_id = props.get("osm_id")
+                    osm_key = f"{osm_t}/{osm_id}" if osm_id else f"photon/{name.lower()}"
+                    if osm_key in seen_ids:
+                        continue
+                    seen_ids.add(osm_key)
+                    addr_parts = [p for p in [props.get("street") or "", props.get("housenumber") or "", props.get("district") or ""] if p]
+                    results.append(
+                        DiscoveredBusiness(
+                            business_name=name[:220],
+                            category=category,
+                            subcategory=subcategory or str(props.get("osm_value") or ""),
+                            phone_original="",
+                            address=", ".join(addr_parts)[:350],
+                            city=str(props.get("city") or city)[:120],
+                            state=str(props.get("state") or state)[:40],
+                            postal_code=str(props.get("postcode") or "")[:24],
+                            website="",
+                            latitude=float(coords[1]) if len(coords) >= 2 else None,
+                            longitude=float(coords[0]) if len(coords) >= 2 else None,
+                            source_url=f"https://www.openstreetmap.org/{osm_key}" if osm_id else "https://www.openstreetmap.org",
+                            source_name=self.source_name,
+                            discovered_at=now,
+                            raw_extra={"osm_id": osm_key, "provider": "photon_odbl"},
+                        )
+                    )
+            except Exception:
+                pass
+
+        # 2. Nominatim POI Search com extratags (telefone/site quando disponíveis no OSM)
+        if len(results) < limit:
+            n_resp = self._responsible_request(
+                "GET",
+                self.NOMINATIM_URL,
+                params={
+                    "q": f"{category} {city} {state} Brasil".strip(),
+                    "format": "jsonv2",
+                    "extratags": 1,
+                    "addressdetails": 1,
+                    "limit": min(20, limit),
+                },
+                timeout=12.0,
+                max_retries=0,
+            )
+            if n_resp:
+                try:
+                    for item in n_resp.json() or []:
+                        if len(results) >= limit:
+                            break
+                        ext = item.get("extratags") or {}
+                        addr = item.get("address") or {}
+                        name = (item.get("name") or (item.get("display_name") or "").split(",")[0]).strip()
+                        if not name or name.lower() == city.lower():
+                            continue
+                        osm_t = str(item.get("osm_type") or "node")
+                        osm_id = item.get("osm_id")
+                        osm_key = f"{osm_t}/{osm_id}" if osm_id else f"nom/{name.lower()}"
+                        if osm_key in seen_ids:
+                            continue
+                        seen_ids.add(osm_key)
+                        phone = (ext.get("contact:phone") or ext.get("phone") or ext.get("contact:mobile") or "").strip()
+                        website = (ext.get("contact:website") or ext.get("website") or "").strip()
+                        results.append(
+                            DiscoveredBusiness(
+                                business_name=name[:220],
+                                category=category,
+                                subcategory=subcategory or str(item.get("type") or ""),
+                                phone_original=phone[:80],
+                                address=", ".join(p for p in [addr.get("road") or "", addr.get("house_number") or "", addr.get("suburb") or ""] if p)[:350],
+                                city=str(addr.get("city") or addr.get("town") or addr.get("municipality") or city)[:120],
+                                state=str(addr.get("state") or state)[:40],
+                                postal_code=str(addr.get("postcode") or "")[:24],
+                                website=website[:500],
+                                latitude=float(item["lat"]) if item.get("lat") else None,
+                                longitude=float(item["lon"]) if item.get("lon") else None,
+                                source_url=f"https://www.openstreetmap.org/{osm_key}" if osm_id else "https://www.openstreetmap.org",
+                                source_name=self.source_name,
+                                discovered_at=now,
+                                raw_extra={"osm_id": osm_key, "provider": "nominatim_extratags"},
+                            )
+                        )
+                except Exception:
+                    pass
+        return results
+
     def discover(
         self,
         *,
@@ -306,7 +433,7 @@ class OpenStreetMapConnector(BaseConnector):
         cache_raw = f"{city}|{state}|{category}|{subcategory}|{radius_km}|{limit}".lower()
         ck = f"osm:search:{hashlib.sha256(cache_raw.encode()).hexdigest()[:28]}"
         cached = self._cache_get(ck)
-        if isinstance(cached, list):
+        if isinstance(cached, list) and cached:
             return [
                 DiscoveredBusiness(
                     **{**item, "discovered_at": datetime.fromisoformat(item["discovered_at"])}
@@ -324,38 +451,62 @@ class OpenStreetMapConnector(BaseConnector):
         rx = spec["regex"] if spec else re.escape((subcategory or category).strip())
 
         if radius_km and radius_km > 0:
-            radius_m = int(min(50000, max(1000, radius_km * 1000)))
+            radius_m = int(min(25000, max(1000, radius_km * 1000)))
             area_filter = f"(around:{radius_m},{area['lat']},{area['lon']})"
         elif area.get("bbox"):
             s, w, n, e = area["bbox"]
-            # Limitar janela para cidades muito extensas evitando timeout no Overpass público
-            if abs(n - s) > 0.6 or abs(e - w) > 0.6:
-                area_filter = f"(around:25000,{area['lat']},{area['lon']})"
+            if abs(n - s) > 0.25 or abs(e - w) > 0.25:
+                area_filter = f"(around:6000,{area['lat']},{area['lon']})"
             else:
                 area_filter = f"({s},{w},{n},{e})"
         else:
-            area_filter = f"(around:15000,{area['lat']},{area['lon']})"
+            area_filter = f"(around:6000,{area['lat']},{area['lon']})"
 
+        # Priorizar tags indexadas (node/way) evitando regex cara em áreas populosas que causam timeout no Overpass público
         clauses: list[str] = []
         for k, v in tags:
-            clauses.append(f'nwr["{k}"="{v}"]{area_filter};')
-        clauses.append(f'nwr["name"~"{rx}",i]["craft"]{area_filter};')
-        clauses.append(f'nwr["name"~"{rx}",i]["shop"]{area_filter};')
-        clauses.append(f'nwr["name"~"{rx}",i]["office"]{area_filter};')
-        overpass_ql = f'[out:json][timeout:20];({"".join(clauses)});out center {limit};'
+            clauses.append(f'node["{k}"="{v}"]{area_filter};')
+            clauses.append(f'way["{k}"="{v}"]{area_filter};')
+        if not spec:
+            clauses.append(f'node["name"~"{rx}",i]["craft"]{area_filter};')
+            clauses.append(f'node["name"~"{rx}",i]["shop"]{area_filter};')
+        overpass_ql = f'[out:json][timeout:18];({"".join(clauses)});out center {limit};'
 
-        resp = None
+        elements: list[dict[str, Any]] = []
         for endpoint in self.OVERPASS_URLS:
-            resp = self._responsible_request("POST", endpoint, data={"data": overpass_ql}, timeout=25.0)
-            if resp is not None:
-                break
-        if not resp:
-            return []
+            resp = self._responsible_request("POST", endpoint, data={"data": overpass_ql}, timeout=22.0, max_retries=0)
+            if not resp:
+                continue
+            try:
+                payload = resp.json()
+                remark = str(payload.get("remark") or "").lower()
+                if "runtime error" in remark or "timed out" in remark:
+                    self.last_status = "OVERPASS_TIMEOUT"
+                    self.last_error = str(payload.get("remark") or "")[:220]
+                    continue
+                cand = payload.get("elements")
+                if isinstance(cand, list):
+                    elements = cand
+                    self.last_status = "READY"
+                    self.last_error = ""
+                    break
+            except Exception:
+                self.last_status = "INVALID_RESPONSE"
+                continue
 
-        try:
-            elements = resp.json().get("elements", [])
-        except Exception:
-            return []
+        if not elements:
+            fallback_items = self._fallback_photon_and_nominatim(
+                area=area,
+                city=city,
+                state=state,
+                category=category,
+                subcategory=subcategory,
+                limit=limit,
+            )
+            if fallback_items:
+                serializable = [{**asdict(r), "discovered_at": r.discovered_at.isoformat()} for r in fallback_items]
+                self._cache_set(ck, serializable, ttl_hours=settings.LOCAL_LEADS_CACHE_TTL_HOURS)
+            return fallback_items
 
         results: list[DiscoveredBusiness] = []
         seen_osm_ids: set[str] = set()
