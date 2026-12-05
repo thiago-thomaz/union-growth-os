@@ -232,11 +232,14 @@ async def run_browser_e2e(tok):
                 return true;
             }})()""")
             await c.send("Page.reload")
-            for _ in range(45):
-                if await c.ev("Boolean(document.querySelector('main h1')?.innerText?.includes('Visão geral'))"):
+            for _ in range(50):
+                ready = await c.ev(
+                    "Boolean(document.querySelector('main h1')?.innerText?.includes('Visão geral')) && (document.querySelector('section[aria-label=\"Indicadores principais\"]')?.innerText || '').includes('Importado')"
+                )
+                if ready:
                     break
                 await asyncio.sleep(0.35)
-            await asyncio.sleep(1.2)
+            await asyncio.sleep(0.8)
 
             # Validate Onda 3 Polish Contracts
             checks = await c.ev("""(() => {
@@ -264,7 +267,7 @@ async def run_browser_e2e(tok):
                     hasImportedOrigin: kpiText.includes('Importado'),
                     priorityCount: priItems.length,
                     firstPriorityHighlighted: firstPriHasPrimary,
-                    chartCount: document.querySelectorAll('section[aria-label="Análise principal do período"] svg').length,
+                    chartCount: document.querySelectorAll('section[aria-label="Análise principal do período"] [role="region"]').length,
                     noDupDefaultFavorites: sidebarDupFavorites === 0,
                     versionBadge272: verTxt.includes('2.7.2'),
                 };
