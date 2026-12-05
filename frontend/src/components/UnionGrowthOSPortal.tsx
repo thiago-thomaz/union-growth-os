@@ -707,6 +707,19 @@ export default function UnionGrowthOSPortal() {
     }
   }, [token, activeTenantId, loadAllActiveData]);
 
+  // Pre-aquece chunks dos workspaces após autenticação para navegação instantânea sem flash de skeleton
+  useEffect(() => {
+    if (!token) return;
+    void import("@/components/MyWorkHub");
+    void import("@/components/CommercialRevenueWorkspace");
+    void import("@/components/MarketingAndSEOWorkspace");
+    void import("@/components/AIAutonomyAndOpsWorkspace");
+    void import("@/components/AITeamAndGovernanceView");
+    void import("@/components/ManagementAndIntegrationsWorkspace");
+    void import("@/components/ResourceCenterAndHelp");
+    void import("@/components/AIEnginesHubWorkspace");
+  }, [token]);
+
   // Sincroniza automaticamente campos de Marketing (SEO, Criativos, Copy A/B e Fábrica) ao trocar de empresa sem vazar dados entre tenants
   useEffect(() => {
     const activeT = meData?.active_tenant;
