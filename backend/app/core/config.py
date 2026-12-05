@@ -21,7 +21,7 @@ def load_release_manifest() -> dict:
                 return json.loads(candidate.read_text(encoding="utf-8"))
             except Exception:
                 pass
-    return {"current_version": "2.8.1", "release_channel": "STABLE", "git_tag": "v2.8.1", "releases": []}
+    return {"current_version": "2.8.3", "release_channel": "STABLE", "git_tag": "v2.8.3", "releases": []}
 
 
 _MANIFEST = load_release_manifest()
@@ -29,7 +29,7 @@ _MANIFEST = load_release_manifest()
 
 class Settings(BaseSettings):
     APP_NAME: str = "UNION GROWTH OS"
-    APP_VERSION: str = str(_MANIFEST.get("current_version", "2.8.1"))
+    APP_VERSION: str = str(_MANIFEST.get("current_version", "2.8.3"))
     ENVIRONMENT: str = os.getenv("ENVIRONMENT") or (
         "production" if os.getenv("SOURCE_COMMIT", "local") not in ("", "local", "unknown") else "development"
     )
@@ -76,12 +76,19 @@ class Settings(BaseSettings):
     BACKUP_RETENTION_DAYS: int = 30
     BACKUP_MIN_KEPT: int = 5
     BACKUP_AUTO_PURGE_ENABLED: bool = True
+    TRUST_PROXY_HEADERS: bool = True
+    TRUSTED_PROXY_CIDRS: str = "127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+    LOGIN_MAX_FAILURES_PER_ACCOUNT: int = 6
+    LOGIN_MAX_FAILURES_PER_IP: int = 12
+    LOGIN_WINDOW_SECONDS: int = 300
+    LOGIN_LOCK_BASE_SECONDS: int = 60
+    LOGIN_LOCK_MAX_SECONDS: int = 900
     ASSETS_DIR: str = str(DATA_DIR / "assets")
     DATA_RETENTION_DAYS: int = 365
     RATE_LIMIT_PER_MINUTE: int = 600
 
-    # UNION LOCAL LEADS AI (v2.8.1 — 100% open-source/authorized connectors & WhatsApp Cloud opt-in)
-    LOCAL_LEADS_USER_AGENT: str = "UnionGrowthOS/2.8.1 (responsible-local-discovery; +https://automacao.projetosunion.cloud)"
+    # UNION LOCAL LEADS AI (v2.8.3 — 100% open-source/authorized connectors & WhatsApp Cloud opt-in)
+    LOCAL_LEADS_USER_AGENT: str = "UnionGrowthOS/2.8.3 (responsible-local-discovery; +https://automacao.projetosunion.cloud)"
     LOCAL_LEADS_DIRECTORY_URL: str = ""
     LOCAL_LEADS_CACHE_TTL_HOURS: int = 24
     WHATSAPP_BUSINESS_TOKEN: str = ""

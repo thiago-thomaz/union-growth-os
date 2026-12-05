@@ -715,8 +715,8 @@ def get_local_routines(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _ = get_active_tenant_id(user)
-    return {"items": get_local_leads_routines_status(db)}
+    tid = get_active_tenant_id(user)
+    return {"items": get_local_leads_routines_status(db, tenant_id=tid)}
 
 
 @local_leads_router.post("/routines/{routine_key}/run")

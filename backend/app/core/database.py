@@ -206,6 +206,9 @@ def run_automatic_schema_migrations(engine_instance=None):
         ("tenants", "growth_goals_json", "TEXT DEFAULT '[]'"),
         ("tenants", "onboarding_step", "INTEGER DEFAULT 1"),
         ("tenants", "onboarding_state_json", "TEXT DEFAULT '{}'"),
+        # Fase 28.3 — Isolamento Multi-Tenant estrito para incidentes e execuções de rotinas
+        ("monitoring_incidents", "tenant_id", "INTEGER"),
+        ("local_scheduler_runs", "tenant_id", "INTEGER"),
     ]
 
     with eng.connect() as conn:
@@ -512,32 +515,37 @@ def mark_backup_restore_verified(
         db.commit()
 
 
-def get_latest_backup_audit_summary(db: Session) -> dict[str, Any]:
-    """Retorna estado real de backups em disco + histórico persistido no banco."""
+def get_latest_backup_audit_summary(
+    db: Session,
+    tenant_id: int | None = None,
+    include_paths: bool = False,
+) -> dict[str, Any]:
+    """Retorna estado real de backups em disco + histórico persistido no banco isolado por tenant."""
     from app.models.entities import BackupAuditRecord
 
     backup_dir = Path(settings.BACKUP_DIR)
+    pattern = f"backup_tenant_{int(tenant_id)}_*.json" if tenant_id is not None else "backup_*.json"
     local_files = (
-        sorted(list(backup_dir.glob("backup_*.json")), key=lambda p: p.stat().st_mtime, reverse=True)
+        sorted(list(backup_dir.glob(pattern)), key=lambda p: p.stat().st_mtime, reverse=True)
         if backup_dir.exists()
         else []
     )
-    latest_rec = db.query(BackupAuditRecord).order_by(BackupAuditRecord.id.desc()).first()
-    latest_verified = (
-        db.query(BackupAuditRecord)
-        .filter(BackupAuditRecord.restore_verified == True)  # noqa: E712
-        .order_by(BackupAuditRecord.id.desc())
-        .first()
-    )
+    q_rec = db.query(BackupAuditRecord)
+    q_ver = db.query(BackupAuditRecord).filter(BackupAuditRecord.restore_verified == True)  # noqa: E712
+    if tenant_id is not None:
+        q_rec = q_rec.filter(BackupAuditRecord.tenant_id == int(tenant_id))
+        q_ver = q_ver.filter(BackupAuditRecord.tenant_id == int(tenant_id))
+    latest_rec = q_rec.order_by(BackupAuditRecord.id.desc()).first()
+    latest_verified = q_ver.order_by(BackupAuditRecord.id.desc()).first()
     persistent_ok = _is_backup_dir_persistent(backup_dir)
-    return {
+    out: dict[str, Any] = {
+        "scope": "TENANT_ISOLATED" if tenant_id is not None else "PLATFORM",
+        "tenant_id": int(tenant_id) if tenant_id is not None else None,
         "has_record": latest_rec is not None,
         "local_files_count": len(local_files),
         "local_file_exists": len(local_files) > 0,
         "local_latest_file": local_files[0].name if local_files else None,
-        "local_latest_path": str(local_files[0]) if local_files else None,
         "local_total_size_bytes": sum(f.stat().st_size for f in local_files),
-        "backup_dir": str(backup_dir),
         "persistent_storage_detected": persistent_ok,
         "ephemeral_container_warning": (not ACTIVE_DB_URL.startswith("sqlite")) and settings.ENVIRONMENT.lower() == "production" and not persistent_ok,
         "retention_policy": {
@@ -563,6 +571,10 @@ def get_latest_backup_audit_summary(db: Session) -> dict[str, Any]:
             else None
         ),
     }
+    if include_paths:
+        out["local_latest_path"] = str(local_files[0]) if local_files else None
+        out["backup_dir"] = str(backup_dir)
+    return out
 
 
 def verify_backup_integrity(backup_path: str | Path, expected_sha256: str | None = None) -> dict[str, Any]:

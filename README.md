@@ -34,7 +34,7 @@ Plataforma completa e autônoma de gestão empresarial, marketing digital, SEO, 
 - [INSTALL.md](./INSTALL.md) — Instruções de instalação e execução local.
 - [DEPLOY.md](./DEPLOY.md) — Pipeline de deploy contínuo (GitHub -> Coolify -> Docker -> Cloud HTTPS).
 - [OPERATIONS.md](./OPERATIONS.md) — Manual de operação dos agentes, níveis de autonomia, scheduler e integrações.
-- [SECURITY.md](./SECURITY.md) — Governança LGPD, RBAC, criptografia Fernet, confirmação de alto impacto e backups.
+- [SECURITY.md](./SECURITY.md) — Governança LGPD, RBAC, trusted proxies, anti-brute-force, isolamento multi-tenant, Fernet e backups.
 - [CHANGELOG.md](./CHANGELOG.md) — Histórico de versões e fases implementadas.
 - [UNION_GROWTH_OS_FINAL_REPORT.md](./UNION_GROWTH_OS_FINAL_REPORT.md) — Relatório executivo e técnico final do projeto.
 

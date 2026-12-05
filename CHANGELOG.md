@@ -1,5 +1,18 @@
 # Changelog — UNION GROWTH OS
 
+## [2.8.3 — SECURITY & TENANT ISOLATION HARDENING] — 2026-12-05
+
+### Correções Críticas de Isolamento Multi-Tenant, Autorização & Proteção Anti-Brute-Force
+- **Isolamento Multi-Tenant em Backups, Monitoramento & Segurança (`phase28_routes.py`, `monitoring_service.py`, `routes.py`, `database.py`, `phase14_automation_factory.py`)**:
+  - `GET /api/v1/system/backups/history` e `GET /api/v1/system/backups/{backup_file}/verify` agora validam estritamente `tenant_id == tid` ANTES de ler disco, retornando HTTP `404` uniforme sem vazar existência, `table_counts`, hashes ou caminhos internos do servidor.
+  - `GET /api/v1/system/monitoring`, `POST /api/v1/system/monitoring/run`, `GET /api/v1/system/operational-dashboard`, `GET /api/v1/system/alerts`, `POST /api/v1/system/alerts/{id}/resolve` e `GET /api/v1/system/resource-costs` passaram a filtrar registros e contadores estritamente pelo `tenant_id`, separando saúde global não confidencial do painel exclusivo do owner de plataforma (`is_platform_owner`).
+  - `GET /api/v1/security/audit` deixou de consultar `User.all()`, restringindo auditoria de usuários ao `tenant_id` ativo.
+  - `LocalSchedulerRun` e `MonitoringIncidentRecord` receberam coluna `tenant_id` via migração idempotente, isolando `GET /api/v1/local-leads/routines` e `GET /api/v1/local-leads/metrics`.
+- **Anti-Brute-Force & Trusted Proxy (`config.py`, `security.py`)**:
+  - `extract_client_ip()` valida cadeia `TRUSTED_PROXY_CIDRS` (Traefik/Coolify) percorrendo `X-Forwarded-For` da direita para a esquerda e ignorando cabeçalhos de origens não confiáveis, aceitando IPv4/IPv6 válidos.
+  - `/auth/login` aplica proteção dupla por IP confiável e identificador de conta normalizado com backoff progressivo temporário e resposta `429` uniforme sem enumeração de contas.
+- **Testes de Regressão (`backend/tests/test_security_and_multitenant_v283.py`)**: Nova suíte dedicada com Tenant A/B, owner/admin/viewer e 10 cenários de brute-force.
+
 ## [2.8.1 — CONFIABILIDADE BACKUPS, CI/CD & DOCUMENTAÇÃO] — 2026-12-05
 
 ### Hardening de Backups Persistentes, Suíte Completa no CI/CD & Documentação PostgreSQL 18

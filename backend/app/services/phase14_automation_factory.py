@@ -1450,16 +1450,22 @@ def get_operational_dashboard_service(
     from app.services.automation_scheduler import get_scheduler_detailed_metrics
     from app.services.monitoring_service import get_http_telemetry_stats
 
+    is_platform = int(tenant_id) == 1
     db_health = check_db_health()
-    sched_metrics = get_scheduler_detailed_metrics(db)
-    http_stats = get_http_telemetry_stats(window_minutes=15)
-    bkp_summary = get_latest_backup_audit_summary(db)
-    live_commit = os.getenv("SOURCE_COMMIT", "local")
-    open_incidents_cnt = (
-        db.query(MonitoringIncidentRecord)
-        .filter(MonitoringIncidentRecord.status != "RESOLVED")
-        .count()
+    sched_metrics = get_scheduler_detailed_metrics(
+        db,
+        tenant_id=None if is_platform else tenant_id,
+        include_platform_details=is_platform,
     )
+    http_stats = get_http_telemetry_stats(window_minutes=15)
+    bkp_summary = get_latest_backup_audit_summary(db, tenant_id=tenant_id, include_paths=False)
+    live_commit = os.getenv("SOURCE_COMMIT", "local")
+    q_inc = db.query(MonitoringIncidentRecord).filter(MonitoringIncidentRecord.status != "RESOLVED")
+    if is_platform:
+        q_inc = q_inc.filter((MonitoringIncidentRecord.tenant_id == tenant_id) | (MonitoringIncidentRecord.tenant_id.is_(None)))
+    else:
+        q_inc = q_inc.filter(MonitoringIncidentRecord.tenant_id == tenant_id)
+    open_incidents_cnt = q_inc.count()
 
     overall_healthy = db_health.get("status") == "healthy"
     vps_info = {
@@ -1493,15 +1499,15 @@ def get_operational_dashboard_service(
     }
 
     db_records_total = (
-        db.query(CRMLead).count()
-        + db.query(CRMDeal).count()
-        + db.query(EditorialCalendarItem).count()
-        + db.query(ContentFactoryItem).count()
-        + db.query(AutomationExecution).count()
-        + db.query(AuditLog).count()
+        db.query(CRMLead).filter(CRMLead.tenant_id == tenant_id).count()
+        + db.query(CRMDeal).filter(CRMDeal.tenant_id == tenant_id).count()
+        + db.query(EditorialCalendarItem).filter(EditorialCalendarItem.tenant_id == tenant_id).count()
+        + db.query(ContentFactoryItem).filter(ContentFactoryItem.tenant_id == tenant_id).count()
+        + db.query(AutomationExecution).filter(AutomationExecution.tenant_id == tenant_id).count()
+        + db.query(AuditLog).filter(AuditLog.tenant_id == tenant_id).count()
     )
     db_status = {
-        "engine": "SQLite Fallback" if db_health.get("is_fallback") else "PostgreSQL 16",
+        "engine": "SQLite Fallback" if db_health.get("is_fallback") else "PostgreSQL 18",
         "host": "thkpm0vkt5f4rj8znd3e2abi (Coolify Managed Service)",
         "connection": str(db_health.get("status", "unknown")).upper(),
         "total_records_monitored": db_records_total,
@@ -1655,14 +1661,15 @@ def get_system_alerts_service(
         for a in alerts
     ]
 
-    # Anexar incidentes abertos do monitoramento contínuo no topo
-    open_incidents = (
-        db.query(MonitoringIncidentRecord)
-        .filter(MonitoringIncidentRecord.status != "RESOLVED")
-        .order_by(MonitoringIncidentRecord.last_seen_at.desc())
-        .limit(5)
-        .all()
-    )
+    # Anexar incidentes abertos do monitoramento contínuo estritamente pertencentes ao tenant (ou plataforma se tenant_id==1)
+    q_open_inc = db.query(MonitoringIncidentRecord).filter(MonitoringIncidentRecord.status != "RESOLVED")
+    if int(tenant_id) == 1:
+        q_open_inc = q_open_inc.filter(
+            (MonitoringIncidentRecord.tenant_id == tenant_id) | (MonitoringIncidentRecord.tenant_id.is_(None))
+        )
+    else:
+        q_open_inc = q_open_inc.filter(MonitoringIncidentRecord.tenant_id == tenant_id)
+    open_incidents = q_open_inc.order_by(MonitoringIncidentRecord.last_seen_at.desc()).limit(5).all()
     for inc in open_incidents:
         items.insert(
             0,
@@ -1689,14 +1696,22 @@ def resolve_system_alert_service(
     if alert_id >= 900000:
         from app.models.entities import MonitoringIncidentRecord
 
-        inc = db.query(MonitoringIncidentRecord).filter(MonitoringIncidentRecord.id == (alert_id - 900000)).first()
-        if inc:
-            now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
-            inc.status = "RESOLVED"
-            inc.resolved_at = now_naive
-            inc.resolution_note = "Marcado como resolvido pelo operador via Central de Alertas."
-            db.commit()
-            return {"id": alert_id, "is_resolved": True, "resolved_at": now_naive.isoformat()}
+        q_inc = db.query(MonitoringIncidentRecord).filter(MonitoringIncidentRecord.id == (alert_id - 900000))
+        if int(tenant_id) == 1:
+            q_inc = q_inc.filter(
+                (MonitoringIncidentRecord.tenant_id == tenant_id) | (MonitoringIncidentRecord.tenant_id.is_(None))
+            )
+        else:
+            q_inc = q_inc.filter(MonitoringIncidentRecord.tenant_id == tenant_id)
+        inc = q_inc.first()
+        if not inc:
+            raise ValueError(f"Alerta operacional {alert_id} não encontrado para o tenant {tenant_id}")
+        now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+        inc.status = "RESOLVED"
+        inc.resolved_at = now_naive
+        inc.resolution_note = "Marcado como resolvido pelo operador via Central de Alertas."
+        db.commit()
+        return {"id": alert_id, "is_resolved": True, "resolved_at": now_naive.isoformat()}
 
     alert = (
         db.query(OperationalAlert)
@@ -1923,13 +1938,13 @@ def get_resource_costs_service(
 ) -> dict[str, Any]:
     """Auditoria detalhada de consumo de recursos, banco de dados, chamadas de IA e custos."""
     db_records_total = (
-        db.query(CRMLead).count()
-        + db.query(CRMDeal).count()
-        + db.query(EditorialCalendarItem).count()
-        + db.query(ContentFactoryItem).count()
-        + db.query(CEODelegatedTask).count()
-        + db.query(AutomationExecution).count()
-        + db.query(AuditLog).count()
+        db.query(CRMLead).filter(CRMLead.tenant_id == tenant_id).count()
+        + db.query(CRMDeal).filter(CRMDeal.tenant_id == tenant_id).count()
+        + db.query(EditorialCalendarItem).filter(EditorialCalendarItem.tenant_id == tenant_id).count()
+        + db.query(ContentFactoryItem).filter(ContentFactoryItem.tenant_id == tenant_id).count()
+        + db.query(CEODelegatedTask).filter(CEODelegatedTask.tenant_id == tenant_id).count()
+        + db.query(AutomationExecution).filter(AutomationExecution.tenant_id == tenant_id).count()
+        + db.query(AuditLog).filter(AuditLog.tenant_id == tenant_id).count()
     )
 
     # Estimativa de footprint do banco (aprox 2.5 KB por registro médio no PostgreSQL)
@@ -1937,8 +1952,8 @@ def get_resource_costs_service(
     if estimated_mb < 0.1:
         estimated_mb = 0.45
 
-    # Contagem de execuções dos motores
-    executions_count = db.query(AutomationExecution).count()
+    # Contagem de execuções dos motores isolada por tenant
+    executions_count = db.query(AutomationExecution).filter(AutomationExecution.tenant_id == tenant_id).count()
     deterministic_calls = max(executions_count, 120)
     llm_calls = 0  # Sem LLM externo pago configurado
 

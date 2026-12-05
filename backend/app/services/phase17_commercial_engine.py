@@ -1877,7 +1877,11 @@ def reconcile_affiliate_commission_service(
     conv.attribution_evidence = attribution_evidence.strip()
     conv.reconciled_at = datetime.now(timezone.utc)
 
-    prod = db.query(AffiliateProduct).filter(AffiliateProduct.id == conv.product_id).first()
+    prod = (
+        db.query(AffiliateProduct)
+        .filter(AffiliateProduct.tenant_id == tenant_id, AffiliateProduct.id == conv.product_id)
+        .first()
+    )
 
     if conv.commission_status in ("APPROVED", "PAID") and not conv.reconciled_in_finance:
         fin = FinancialRecord(
@@ -2687,7 +2691,11 @@ def process_payment_webhook_service(
         svc_code = "SRV_01_DIAGNOSTICO"
         scope_str = "Implantação de solução tecnológica conforme proposta aprovada."
         if tx.proposal_id:
-            prop = db.query(CommercialProposal).filter(CommercialProposal.id == tx.proposal_id).first()
+            prop = (
+                db.query(CommercialProposal)
+                .filter(CommercialProposal.tenant_id == tenant_id, CommercialProposal.id == tx.proposal_id)
+                .first()
+            )
             if prop:
                 prop.status = "ACCEPTED"
                 prop.contract_status = "ACCEPTED_WITH_EVIDENCE"
@@ -2696,7 +2704,11 @@ def process_payment_webhook_service(
                 scope_str = prop.scope_details
 
         if tx.lead_id:
-            lead = db.query(CRMLead).filter(CRMLead.id == tx.lead_id).first()
+            lead = (
+                db.query(CRMLead)
+                .filter(CRMLead.tenant_id == tenant_id, CRMLead.id == tx.lead_id)
+                .first()
+            )
             if lead:
                 lead.funnel_stage = "ONBOARDING"
                 lead.pipeline_stage = "CLOSED_WON"
@@ -2723,7 +2735,11 @@ def process_payment_webhook_service(
     elif target_status in ("REFUNDED", "CANCELLED", "REJECTED", "DISPUTED"):
         tx.reconciled_in_finance = False
         if tx.financial_record_id:
-            fin_rec = db.query(FinancialRecord).filter(FinancialRecord.id == tx.financial_record_id).first()
+            fin_rec = (
+                db.query(FinancialRecord)
+                .filter(FinancialRecord.tenant_id == tenant_id, FinancialRecord.id == tx.financial_record_id)
+                .first()
+            )
             if fin_rec:
                 fin_rec.revenue_status = target_status
 

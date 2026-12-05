@@ -1,6 +1,8 @@
 import hashlib
 import hmac
 import html
+import ipaddress
+import logging
 import re
 import secrets
 import threading
@@ -21,6 +23,7 @@ from app.core.database import get_db
 
 bearer_scheme = HTTPBearer(auto_error=False)
 _fernet = Fernet(settings.fernet_key)
+_sec_logger = logging.getLogger("union_growth_os.security")
 
 # In-memory bounded sliding window rate limiter
 _RATE_LOCK = threading.Lock()
@@ -177,14 +180,107 @@ def verify_high_impact_token(user_id: int, tenant_id: int, action_type: str, tok
 
 
 _login_failures: dict[str, list[float]] = defaultdict(list)
+_login_lock_until: dict[str, float] = {}
+_login_lock_streaks: dict[str, int] = {}
 LOGIN_MAX_FAILURES = 8
 LOGIN_WINDOW_SECONDS = 300
 
 
-def _login_key(request: Request, email: str) -> str:
-    ip = request.client.host if request.client else "local"
-    fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    return f"{fwd or ip}|{email.lower()}"
+def _trusted_proxy_networks() -> list[ipaddress._BaseNetwork]:
+    nets: list[ipaddress._BaseNetwork] = []
+    for raw in (settings.TRUSTED_PROXY_CIDRS or "").split(","):
+        item = raw.strip()
+        if not item:
+            continue
+        try:
+            nets.append(ipaddress.ip_network(item, strict=False))
+        except ValueError:
+            continue
+    return nets
+
+
+def _normalize_ip_token(raw_token: str | None) -> str | None:
+    if not raw_token:
+        return None
+    val = raw_token.strip().strip('"').strip("'")
+    if not val or val.lower() == "unknown":
+        return None
+    if val.startswith("[") and "]" in val:
+        val = val[1:val.index("]")]
+    elif val.count(":") == 1 and "." in val:
+        host_part, port_part = val.rsplit(":", 1)
+        if port_part.isdigit():
+            val = host_part
+    if "%" in val:
+        val = val.split("%", 1)[0]
+    try:
+        return str(ipaddress.ip_address(val))
+    except ValueError:
+        return None
+
+
+def _is_trusted_proxy_ip(ip_str: str | None) -> bool:
+    norm = _normalize_ip_token(ip_str)
+    if not norm:
+        return False
+    try:
+        addr = ipaddress.ip_address(norm)
+    except ValueError:
+        return False
+    return any(addr in net for net in _trusted_proxy_networks())
+
+
+def extract_client_ip(request: Request) -> str:
+    """
+    Identifica o IP real do cliente validando cadeia de proxies confiáveis (Traefik/Coolify).
+    - Ignora X-Forwarded-For quando a conexão TCP direta não vem de um proxy confiável.
+    - Quando atrás de proxy confiável, percorre X-Forwarded-For da direita para a esquerda
+      ignorando IPs de proxies confiáveis e descartando tokens inválidos, impedindo spoofing à esquerda.
+    """
+    peer_raw = (request.client.host if request.client else "") or ""
+    if peer_raw in ("testclient", "localhost"):
+        peer_ip = "127.0.0.1"
+    else:
+        peer_ip = _normalize_ip_token(peer_raw) or "0.0.0.0"
+    if not settings.TRUST_PROXY_HEADERS or not _is_trusted_proxy_ip(peer_ip):
+        return peer_ip[:64]
+
+    raw_xff_list = request.headers.getlist("x-forwarded-for") if hasattr(request.headers, "getlist") else []
+    if not raw_xff_list:
+        single_xff = request.headers.get("x-forwarded-for", "")
+        raw_xff_list = [single_xff] if single_xff else []
+
+    candidates: list[str] = []
+    for header_val in raw_xff_list:
+        for part in header_val.split(","):
+            norm = _normalize_ip_token(part)
+            if norm:
+                candidates.append(norm)
+
+    if not candidates:
+        return peer_ip[:64]
+
+    # Percorrer da direita para a esquerda (hops mais próximos do Traefik são confiáveis)
+    for ip_cand in reversed(candidates):
+        if not _is_trusted_proxy_ip(ip_cand):
+            return ip_cand[:64]
+
+    # Se todos na cadeia forem proxies internos confiáveis, usa o hop de entrada mais à esquerda válido
+    return candidates[0][:64]
+
+
+def _normalize_login_identifier(email: str | None) -> str:
+    return " ".join((email or "").strip().lower().split())[:255]
+
+
+def _login_keys(request: Request, email: str) -> tuple[str, str, str]:
+    client_ip = extract_client_ip(request)
+    norm_email = _normalize_login_identifier(email)
+    return (
+        f"acct:{norm_email}",
+        f"ip:{client_ip}",
+        f"pair:{client_ip}|{norm_email}",
+    )
 
 
 def _prune_stale_ip_buckets(now: float) -> None:
@@ -196,26 +292,51 @@ def _prune_stale_ip_buckets(now: float) -> None:
             _rate_buckets[k] = fresh
         else:
             _rate_buckets.pop(k, None)
-    cutoff_login = now - LOGIN_WINDOW_SECONDS
+    win = max(LOGIN_WINDOW_SECONDS, int(settings.LOGIN_WINDOW_SECONDS or 300))
+    cutoff_login = now - win
     for k in list(_login_failures.keys()):
         fresh_l = [t for t in _login_failures[k] if t > cutoff_login]
         if fresh_l:
             _login_failures[k] = fresh_l
         else:
             _login_failures.pop(k, None)
+    for k in list(_login_lock_until.keys()):
+        if _login_lock_until[k] <= now:
+            _login_lock_until.pop(k, None)
+            _login_lock_streaks.pop(k, None)
 
 
 def check_login_allowed(request: Request, email: str) -> None:
-    key = _login_key(request, email)
+    acct_key, ip_key, pair_key = _login_keys(request, email)
+    win = max(60, int(settings.LOGIN_WINDOW_SECONDS or LOGIN_WINDOW_SECONDS))
+    max_acct = max(3, int(settings.LOGIN_MAX_FAILURES_PER_ACCOUNT or 6))
+    max_ip = max(3, int(settings.LOGIN_MAX_FAILURES_PER_IP or 12))
     now = time.time()
+    cutoff = now - win
+
     with _RATE_LOCK:
-        if len(_login_failures) > _MAX_RATE_TRACKED_KEYS:
+        if len(_login_failures) > _MAX_RATE_TRACKED_KEYS or len(_login_lock_until) > _MAX_RATE_TRACKED_KEYS:
             _prune_stale_ip_buckets(now)
-        _login_failures[key] = [t for t in _login_failures[key] if t > now - LOGIN_WINDOW_SECONDS]
-        if not _login_failures[key]:
-            _login_failures.pop(key, None)
-            return
-        if len(_login_failures[key]) >= LOGIN_MAX_FAILURES:
+
+        for key in (acct_key, ip_key, pair_key):
+            lock_exp = _login_lock_until.get(key, 0.0)
+            if lock_exp > now:
+                _sec_logger.warning("SECURITY_EVENT=LOGIN_BLOCKED_LOCK_ACTIVE scope=%s", key.split(":", 1)[0])
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Muitas tentativas de login falhas. Aguarde alguns minutos.",
+                )
+            elif key in _login_lock_until:
+                _login_lock_until.pop(key, None)
+
+            fresh = [t for t in _login_failures.get(key, []) if t > cutoff]
+            if fresh:
+                _login_failures[key] = fresh
+            else:
+                _login_failures.pop(key, None)
+
+        if len(_login_failures.get(acct_key, [])) >= max_acct or len(_login_failures.get(ip_key, [])) >= max_ip:
+            _sec_logger.warning("SECURITY_EVENT=LOGIN_RATE_LIMIT_REACHED")
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="Muitas tentativas de login falhas. Aguarde alguns minutos.",
@@ -223,18 +344,41 @@ def check_login_allowed(request: Request, email: str) -> None:
 
 
 def register_login_failure(request: Request, email: str) -> None:
+    acct_key, ip_key, pair_key = _login_keys(request, email)
+    now = time.time()
+    win = max(60, int(settings.LOGIN_WINDOW_SECONDS or LOGIN_WINDOW_SECONDS))
+    cutoff = now - win
+    base_lock = max(15, int(settings.LOGIN_LOCK_BASE_SECONDS or 60))
+    max_lock = max(base_lock, int(settings.LOGIN_LOCK_MAX_SECONDS or 900))
+    limits = (
+        (acct_key, max(3, int(settings.LOGIN_MAX_FAILURES_PER_ACCOUNT or 6))),
+        (ip_key, max(3, int(settings.LOGIN_MAX_FAILURES_PER_IP or 12))),
+        (pair_key, max(3, int(settings.LOGIN_MAX_FAILURES_PER_ACCOUNT or 6))),
+    )
     with _RATE_LOCK:
-        _login_failures[_login_key(request, email)].append(time.time())
+        for key, limit in limits:
+            bucket = [t for t in _login_failures.get(key, []) if t > cutoff]
+            bucket.append(now)
+            _login_failures[key] = bucket
+            if len(bucket) >= limit:
+                streak = int(_login_lock_streaks.get(key, 0)) + 1
+                _login_lock_streaks[key] = streak
+                duration = min(max_lock, base_lock * (2 ** min(4, streak - 1)))
+                _login_lock_until[key] = now + duration
+                _sec_logger.warning("SECURITY_EVENT=LOGIN_PROGRESSIVE_LOCK scope=%s seconds=%s", key.split(":", 1)[0], duration)
 
 
 def clear_login_failures(request: Request, email: str) -> None:
+    acct_key, ip_key, pair_key = _login_keys(request, email)
     with _RATE_LOCK:
-        _login_failures.pop(_login_key(request, email), None)
+        for key in (acct_key, ip_key, pair_key):
+            _login_failures.pop(key, None)
+            _login_lock_until.pop(key, None)
+            _login_lock_streaks.pop(key, None)
 
 
 def enforce_rate_limit(request: Request) -> None:
-    fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    client_ip = (fwd or (request.client.host if request.client else "local"))[:64]
+    client_ip = extract_client_ip(request)
     now = time.time()
     window_start = now - 60.0
     with _RATE_LOCK:
@@ -354,6 +498,17 @@ def get_current_user(
 
 def get_active_tenant_id(user) -> int:
     return getattr(user, "active_tenant_override", None) or user.tenant_id
+
+
+def is_platform_owner(user) -> bool:
+    """True apenas para o owner ativo da organização principal da plataforma (tenant_id == 1) sem override externo."""
+    return bool(
+        user
+        and getattr(user, "is_active", False)
+        and getattr(user, "role", "") == "owner"
+        and int(getattr(user, "tenant_id", 0) or 0) == 1
+        and not getattr(user, "active_tenant_override", None)
+    )
 
 
 def require_roles(*allowed_roles: str):

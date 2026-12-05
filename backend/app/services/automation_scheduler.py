@@ -725,8 +725,12 @@ def start_native_scheduler() -> dict[str, Any]:
     }
 
 
-def get_scheduler_detailed_metrics(db: Session) -> dict[str, Any]:
-    """Audita saúde real dos jobs do APScheduler sem depender de contagem fixa."""
+def get_scheduler_detailed_metrics(
+    db: Session,
+    tenant_id: int | None = None,
+    include_platform_details: bool = True,
+) -> dict[str, Any]:
+    """Audita saúde real dos jobs do APScheduler com isolamento por tenant quando solicitado."""
     jobs = scheduler.get_jobs() if scheduler.running else []
     job_ids = [j.id for j in jobs]
     seen_ids: set[str] = set()
@@ -745,46 +749,57 @@ def get_scheduler_detailed_metrics(db: Session) -> dict[str, Any]:
         is_delayed = bool(nxt_utc and nxt_utc < (now_utc - timedelta(minutes=15)))
         if is_delayed:
             delayed_jobs.append({"id": j.id, "next_run_time": nxt_utc.isoformat()})
-        if len(jobs_sample) < 12:
+        if include_platform_details and len(jobs_sample) < 12:
             jobs_sample.append({"id": j.id, "next_run_time": nxt_utc.isoformat() if nxt_utc else None})
 
     qa_tenant_ids = {t.id for t in db.query(Tenant).all() if _is_qa_isolated_tenant(t)}
-    all_rules = db.query(AutomationRule).all()
-    active_non_qa_crons = [
+    all_rules_q = db.query(AutomationRule)
+    if tenant_id is not None:
+        all_rules_q = all_rules_q.filter(AutomationRule.tenant_id == tenant_id)
+    all_rules = all_rules_q.all()
+    active_crons = [
         r for r in all_rules
         if r.tenant_id not in qa_tenant_ids and r.trigger_type == "CRON" and r.is_active and r.cron_expression
     ]
     paused_rules = [r for r in all_rules if not r.is_active]
-    expected_rule_job_ids = {f"rule-{r.id}" for r in active_non_qa_crons}
-    registered_rule_job_ids = {j.id for j in jobs if j.id.startswith("rule-")}
-    cron_sync_mismatch = bool(scheduler.running and expected_rule_job_ids != registered_rule_job_ids)
+
+    if tenant_id is None:
+        expected_rule_job_ids = {f"rule-{r.id}" for r in active_crons}
+        registered_rule_job_ids = {j.id for j in jobs if j.id.startswith("rule-")}
+        cron_sync_mismatch = bool(scheduler.running and expected_rule_job_ids != registered_rule_job_ids)
+    else:
+        registered_ids = set(job_ids)
+        cron_sync_mismatch = bool(scheduler.running and any(f"rule-{r.id}" not in registered_ids for r in active_crons))
 
     one_hour_ago = now_utc.replace(tzinfo=None) - timedelta(hours=1)
-    recent_failed = (
-        db.query(AutomationExecution)
-        .filter(AutomationExecution.status == "FAILED", AutomationExecution.finished_at >= one_hour_ago)
-        .count()
+    q_fail = db.query(AutomationExecution).filter(
+        AutomationExecution.status == "FAILED",
+        AutomationExecution.finished_at >= one_hour_ago,
     )
+    if tenant_id is not None:
+        q_fail = q_fail.filter(AutomationExecution.tenant_id == tenant_id)
+    recent_failed = q_fail.count()
     last_hb = db.query(SchedulerHeartbeat).order_by(SchedulerHeartbeat.id.desc()).first()
     last_hb_iso = last_hb.created_at.isoformat() if last_hb and last_hb.created_at else None
 
-    return {
+    out: dict[str, Any] = {
         "running": scheduler.running,
         "engine": "APScheduler Native Python (100% Internalized)",
         "timezone": SCHEDULER_TZ,
         "boot_id": BOOT_ID,
-        "jobs_count": len(jobs),
-        "active_cron_rules": len(active_non_qa_crons),
+        "jobs_count": len(active_crons) if (tenant_id is not None and not include_platform_details) else len(jobs),
+        "active_cron_rules": len(active_crons),
         "paused_rules_count": len(paused_rules),
         "duplicate_job_ids": duplicate_job_ids,
-        "delayed_jobs": delayed_jobs,
+        "delayed_jobs": delayed_jobs if include_platform_details else [],
         "delayed_jobs_count": len(delayed_jobs),
         "failed_executions_last_hour": recent_failed,
         "cron_sync_mismatch": cron_sync_mismatch,
         "stale_locks_active": len(_running_rules_lock),
         "last_heartbeat": last_hb_iso,
-        "jobs_preview": jobs_sample,
+        "jobs_preview": jobs_sample if include_platform_details else [{"id": f"rule-{r.id}", "code_key": r.code_key} for r in active_crons[:12]],
     }
+    return out
 
 
 def get_scheduler_status() -> dict[str, Any]:

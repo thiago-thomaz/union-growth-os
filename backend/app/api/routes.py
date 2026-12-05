@@ -36,6 +36,7 @@ from app.core.security import (
     clear_login_failures,
     create_access_token,
     decode_legacy_html_entities,
+    extract_client_ip,
     generate_high_impact_token,
     get_active_tenant_id,
     get_current_user,
@@ -291,7 +292,7 @@ def register_user_and_tenant(payload: UserRegisterRequest, request: Request, db:
         action="USER_AND_TENANT_REGISTERED",
         resource_type="tenant",
         resource_id=str(tenant.id),
-        ip_address=request.client.host if request.client else "127.0.0.1",
+        ip_address=extract_client_ip(request),
     )
 
     token = create_access_token({"sub": str(user.id), "tenant_id": tenant.id, "role": user.role, "tv": get_user_token_version(user)})
@@ -339,7 +340,7 @@ def login_user(payload: UserLoginRequest, request: Request, db: Session = Depend
         action="USER_LOGIN_SUCCESS",
         resource_type="user",
         resource_id=str(user.id),
-        ip_address=request.client.host if request.client else "127.0.0.1",
+        ip_address=extract_client_ip(request),
     )
 
     token = create_access_token({"sub": str(user.id), "tenant_id": tenant.id, "role": user.role, "tv": get_user_token_version(user)})
@@ -2437,7 +2438,7 @@ def trigger_database_backup(
         resource_type="backup",
         resource_id=info["backup_file"],
     )
-    return info
+    return {k: v for k, v in info.items() if k != "path"}
 
 
 @router.post("/system/backup/test-restore")
@@ -2654,25 +2655,31 @@ def ai_status(user: User = Depends(get_current_user)):
 
 @router.get("/security/audit")
 def security_self_audit(user: User = Depends(require_roles("owner", "admin")), db: Session = Depends(get_db)):
-    """Auditoria de segurança sem expor segredos."""
+    """Auditoria de segurança estritamente isolada por tenant (sem expor usuários ou contagens de outros clientes)."""
     from app.core.config import settings as _s
+    from app.core.security import is_platform_owner
 
+    tid = get_active_tenant_id(user)
+    platform_owner = is_platform_owner(user)
     default_secret_in_use = _s.SECRET_KEY.startswith("union-growth-os-default") or _s.JWT_SECRET.startswith("union-growth-os-jwt-secret")
-    users = db.query(User).all()
-    unrotated_users = []
+    users = db.query(User).filter(User.tenant_id == tid).all()
+    unrotated_count = 0
     for u in users:
         try:
             prefs = json.loads(u.preferences_json or "{}")
         except Exception:
             prefs = {}
         if not prefs.get("password_rotated_after_v251"):
-            unrotated_users.append(u.email)
-    invalidated_env = bool(_s.ADMIN_INITIAL_PASSWORD and is_invalidated_password_candidate(_s.ADMIN_INITIAL_PASSWORD))
+            unrotated_count += 1
+    invalidated_env = bool(platform_owner and _s.ADMIN_INITIAL_PASSWORD and is_invalidated_password_candidate(_s.ADMIN_INITIAL_PASSWORD))
     return {
+        "scope": "PLATFORM_GLOBAL" if platform_owner else "TENANT_ISOLATED",
+        "tenant_id": tid,
+        "tenant_users_audited": len(users),
         "default_signing_secrets_in_use": default_secret_in_use,
         "users_with_invalidated_default_password_still_valid": 1 if invalidated_env else 0,
         "users_requiring_password_change": sum(1 for u in users if user_must_change_password(u)),
-        "users_requiring_human_rotation_recommendation": len(unrotated_users),
+        "users_requiring_human_rotation_recommendation": unrotated_count,
         "frontend_credentials_removed": True,
         "session_revocation_supported": True,
         "smtp_password_recovery_configured": bool((_s.SMTP_HOST or "").strip()),
@@ -2682,11 +2689,12 @@ def security_self_audit(user: User = Depends(require_roles("owner", "admin")), d
         "cors_allowed_origins": _s.cors_origins_list,
         "rate_limit_per_minute": _s.RATE_LIMIT_PER_MINUTE,
         "rate_limiter_bounded": True,
+        "trusted_proxy_validation": bool(_s.TRUST_PROXY_HEADERS),
         "csp_header_enabled": True,
         "api_cache_no_store": True,
         "monitoring_native_active": True,
-        "login_bruteforce_protection": "8 falhas / 5 min por IP+e-mail",
-        "tenant_isolation": "Todas as consultas filtram tenant_id; X-Tenant-Id só aceito para tenants do próprio owner",
+        "login_bruteforce_protection": f"{_s.LOGIN_MAX_FAILURES_PER_ACCOUNT} falhas/conta e {_s.LOGIN_MAX_FAILURES_PER_IP} falhas/IP confiável ({_s.LOGIN_WINDOW_SECONDS}s) com backoff progressivo",
+        "tenant_isolation": "Todas as consultas de usuários, backups, monitoramento e negócios filtram tenant_id.",
         "environment": _s.ENVIRONMENT,
     }
 
@@ -2855,20 +2863,20 @@ def seo_run_weekly_routine(
 
 @router.get("/system/operational-dashboard", response_model=OperationalDashboardResponse)
 def system_operational_dashboard(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("owner", "admin", "manager")),
     db: Session = Depends(get_db),
 ):
-    """Painel operacional 24/7 com status consolidado de VPS, Coolify, GitHub, DB, Scheduler e Negócios."""
+    """Painel operacional 24/7 estritamente isolado por tenant (inclui status global apenas para plataforma)."""
     tid = get_active_tenant_id(user)
     return get_operational_dashboard_service(db, tenant_id=tid)
 
 
 @router.get("/system/alerts", response_model=list[OperationalAlertResponse])
 def system_list_alerts(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("owner", "admin", "manager")),
     db: Session = Depends(get_db),
 ):
-    """Lista alertas operacionais do sistema com nível de criticidade e ação sugerida."""
+    """Lista alertas operacionais do tenant com nível de criticidade e ação sugerida."""
     tid = get_active_tenant_id(user)
     return get_system_alerts_service(db, tenant_id=tid)
 
@@ -2909,7 +2917,7 @@ def system_get_7_day_pilot(
 
 @router.get("/system/resource-costs", response_model=ResourceCostsResponse)
 def system_resource_costs(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("owner", "admin", "manager")),
     db: Session = Depends(get_db),
 ):
     """Audita o consumo de banco, tokens de IA e certifica a garantia de custo R$ 0,00."""

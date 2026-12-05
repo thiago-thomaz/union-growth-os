@@ -1,4 +1,4 @@
-# UNION LOCAL LEADS AI — Documentação Técnica, Operacional e LGPD (v2.8.1)
+# UNION LOCAL LEADS AI — Documentação Técnica, Operacional e LGPD (v2.8.3)
 
 ## 1. Arquitetura do Módulo
 
@@ -71,6 +71,8 @@ Todas opcionais e já declaradas em `.env.example` (nunca armazene segredos em c
 - `LOCAL_LEADS_CACHE_TTL_HOURS`: Tempo de vida do cache local em horas (padrão `24`).
 - `WHATSAPP_BUSINESS_TOKEN` e `WHATSAPP_PHONE_NUMBER_ID`: Opcionais para uso global; o recomendado em multi-tenant é armazenar via **Integrações** no cofre criptografado Fernet (`provider_key="whatsapp_business"`).
 - `BACKUP_RETENTION_DAYS`, `BACKUP_MIN_KEPT` e `BACKUP_AUTO_PURGE_ENABLED`: Política de retenção dos snapshots JSON em `/app/data/backups` (volume Docker persistente no Coolify; padrão `30` dias, mínimo `5` backups mantidos e expurgo seguro habilitado), além de verificação sob demanda em `GET /api/v1/system/backups/{backup_file}/verify`.
+- `TRUST_PROXY_HEADERS` e `TRUSTED_PROXY_CIDRS`: Cadeia explícita de proxies confiáveis (Traefik/Coolify) para validação de `X-Forwarded-For` no login e rate limit (`LOGIN_MAX_FAILURES_PER_ACCOUNT`, `LOGIN_MAX_FAILURES_PER_IP`).
+- Isolamento Multi-Tenant estrito: `GET /api/v1/local-leads/routines` e `GET /api/v1/local-leads/metrics` filtram `LocalSchedulerRun` por `tenant_id`.
 
 ## 6. Guia de Conformidade LGPD e WhatsApp Oficial
 

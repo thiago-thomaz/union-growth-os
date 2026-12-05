@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import get_active_tenant_id, get_current_user, require_roles
+from app.core.security import get_active_tenant_id, get_current_user, is_platform_owner, require_roles
 from app.models.entities import MarketingAutonomousCycleRecord, Tenant, User
 from app.services.ai_engines_hub import get_ai_engines_telemetry_service
 from app.services.integrations_and_social_engine import (
@@ -249,12 +249,12 @@ class MonitoringRunInput(BaseModel):
 
 @phase28_router.get("/system/monitoring")
 def get_system_monitoring(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("owner", "admin", "manager")),
     db: Session = Depends(get_db),
 ):
-    """Painel nativo de monitoramento contínuo, latência, backups, APScheduler e incidentes."""
+    """Painel nativo de monitoramento contínuo isolado por tenant (visão global restrita ao owner da plataforma)."""
     tid = get_active_tenant_id(user)
-    return get_monitoring_dashboard_payload(db, tenant_id=tid)
+    return get_monitoring_dashboard_payload(db, tenant_id=tid, include_platform_details=is_platform_owner(user))
 
 
 @phase28_router.post("/system/monitoring/run")
@@ -263,7 +263,12 @@ def run_system_monitoring_check(
     user: User = Depends(require_roles("owner", "admin", "manager")),
     db: Session = Depends(get_db),
 ):
-    """Executa ciclo imediato de monitoramento contínuo e autorrecuperação segura."""
+    """Executa ciclo imediato de monitoramento contínuo (restrito ao owner da plataforma)."""
+    if not is_platform_owner(user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Ação administrativa de infraestrutura restrita ao administrador da plataforma.",
+        )
     check_urls = bool(payload.check_public_urls) if payload else False
     return run_continuous_monitoring_cycle(db, source="API", check_public_urls=check_urls)
 
@@ -273,13 +278,22 @@ def get_system_backups_history(
     user: User = Depends(require_roles("owner", "admin", "manager")),
     db: Session = Depends(get_db),
 ):
-    """Lista backups persistidos em banco e arquivos locais ativos."""
+    """Lista backups persistidos em banco e arquivos locais estritamente isolados para o tenant ativo."""
     from app.core.database import get_latest_backup_audit_summary
     from app.models.entities import BackupAuditRecord
 
-    summary = get_latest_backup_audit_summary(db)
-    records = db.query(BackupAuditRecord).order_by(BackupAuditRecord.id.desc()).limit(25).all()
+    tid = get_active_tenant_id(user)
+    summary = get_latest_backup_audit_summary(db, tenant_id=tid, include_paths=False)
+    records = (
+        db.query(BackupAuditRecord)
+        .filter(BackupAuditRecord.tenant_id == tid)
+        .order_by(BackupAuditRecord.id.desc())
+        .limit(25)
+        .all()
+    )
     return {
+        "scope": "TENANT_ISOLATED",
+        "tenant_id": tid,
         "summary": summary,
         "records": [
             {
@@ -307,32 +321,48 @@ def verify_persisted_backup_endpoint(
     user: User = Depends(require_roles("owner", "admin", "manager")),
     db: Session = Depends(get_db),
 ):
-    """Valida existência física em disco, estrutura JSON e SHA-256 de um backup específico."""
+    """Valida existência física em disco, estrutura JSON e SHA-256 de backup pertencente exclusivamente ao tenant."""
+    import re
     from pathlib import Path
     from app.core.config import settings
     from app.core.database import verify_backup_integrity
     from app.models.entities import BackupAuditRecord
 
-    _ = get_active_tenant_id(user)
+    tid = get_active_tenant_id(user)
     safe_name = Path(backup_file).name
-    if safe_name != backup_file or not safe_name.endswith(".json") or ".." in backup_file:
+    if (
+        safe_name != backup_file
+        or "/" in backup_file
+        or "\\" in backup_file
+        or ".." in backup_file
+        or not re.fullmatch(r"backup_[A-Za-z0-9_]+\.json", safe_name)
+    ):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nome de arquivo de backup inválido.")
 
-    backup_dir = Path(settings.BACKUP_DIR).resolve()
-    target = (backup_dir / safe_name).resolve()
-    if target.parent != backup_dir or not target.exists():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Backup físico não encontrado no armazenamento.")
-
+    # Autorização ANTES de tocar o sistema de arquivos: não vaza existência nem metadados de outro tenant
     audit_rec = (
         db.query(BackupAuditRecord)
-        .filter(BackupAuditRecord.backup_file == safe_name)
+        .filter(BackupAuditRecord.backup_file == safe_name, BackupAuditRecord.tenant_id == tid)
         .order_by(BackupAuditRecord.id.desc())
         .first()
     )
-    expected_sha = audit_rec.sha256 if audit_rec and audit_rec.sha256 else None
+    if not audit_rec or not safe_name.startswith(f"backup_tenant_{tid}_"):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Backup não encontrado.")
+
+    backup_dir = Path(settings.BACKUP_DIR).resolve()
+    target = (backup_dir / safe_name).resolve()
+    try:
+        is_inside = target.is_relative_to(backup_dir)
+    except AttributeError:
+        is_inside = target.parent == backup_dir
+    if not is_inside or target.parent != backup_dir or target.is_symlink() or not target.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Backup não encontrado.")
+
+    expected_sha = audit_rec.sha256 if audit_rec.sha256 else None
     report = verify_backup_integrity(target, expected_sha256=expected_sha)
+    report.pop("path", None)
     return {
         **report,
-        "audit_record_found": audit_rec is not None,
+        "audit_record_found": True,
         "expected_sha256": expected_sha,
     }

@@ -537,7 +537,14 @@ def run_full_marketing_pipeline(db: Session, user, tenant: Tenant, req) -> dict[
     })
 
     # 10. Analytics (real only)
-    cal_all = db.query(EditorialCalendarItem).filter(EditorialCalendarItem.id.in_([i.id for i in items])).all()
+    cal_all = (
+        db.query(EditorialCalendarItem)
+        .filter(
+            EditorialCalendarItem.tenant_id == tenant.id,
+            EditorialCalendarItem.id.in_([i.id for i in items]),
+        )
+        .all()
+    )
     analytics = {
         "itens_total": len(cal_all),
         "itens_publicados_reais": sum(1 for c in cal_all if c.publish_status == "PUBLISHED"),
@@ -547,7 +554,11 @@ def run_full_marketing_pipeline(db: Session, user, tenant: Tenant, req) -> dict[
         "origem": "REAL (contagens do banco) — nenhuma métrica de desempenho foi inventada",
     }
     if campaign_id:
-        camp = db.query(MarketingCampaign).filter(MarketingCampaign.id == campaign_id).first()
+        camp = (
+            db.query(MarketingCampaign)
+            .filter(MarketingCampaign.tenant_id == tenant.id, MarketingCampaign.id == campaign_id)
+            .first()
+        )
         if camp:
             plan = json.loads(camp.monthly_plan_json or "{}")
             plan["pipeline_run_id"] = run_id

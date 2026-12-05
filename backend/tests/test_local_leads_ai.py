@@ -1296,7 +1296,8 @@ def test_23_backup_retention_failure_alert_and_local_leads_restore(client: TestC
     with patch.object(settings, "BACKUP_DIR", str(restore_dir)):
         r_bkp = client.post("/api/v1/system/backup", headers=_h(tok))
         assert r_bkp.status_code == 201
-        bkp_path = r_bkp.json()["path"]
+        assert "path" not in r_bkp.json()
+        bkp_path = restore_dir / r_bkp.json()["backup_file"]
         restored = restore_database_from_backup(bkp_path)
         assert restored["status"] == "RESTORE_SUCCESS"
         assert "local_leads" in restored["restored_tables"]

@@ -149,7 +149,16 @@ def generate_dynamic_robots_txt(base_url: str | None = None) -> str:
 
 def generate_dynamic_sitemap_xml(db: Session, base_url: str | None = None) -> str:
     root = (base_url or settings.PUBLIC_URL).rstrip("/")
-    articles = db.query(SEOArticle).order_by(SEOArticle.id.desc()).limit(200).all()
+    primary_tenant = db.query(Tenant).order_by(Tenant.id.asc()).first()
+    q_art = db.query(SEOArticle)
+    if primary_tenant:
+        q_art = q_art.filter(SEOArticle.tenant_id == primary_tenant.id)
+    articles = (
+        q_art.filter(SEOArticle.status == "PUBLISHED")
+        .order_by(SEOArticle.id.desc())
+        .limit(200)
+        .all()
+    )
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     urls_xml = [
         f"  <url>\n    <loc>{root}/</loc>\n    <lastmod>{today}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>"

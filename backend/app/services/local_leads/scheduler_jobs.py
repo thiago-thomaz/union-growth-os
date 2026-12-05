@@ -328,13 +328,37 @@ def run_local_leads_routine(
     if routine_key not in _ROUTINE_KEYS:
         raise ValueError(f"Rotina desconhecida: {routine_key}")
 
+    # Se chamado pelo scheduler global sem tenant_id (exceto limpeza de cache público), isola uma execução por tenant
+    if tenant_id is None and routine_key != "local_leads_cache_cleanup":
+        tids = _target_tenant_ids(db, None)
+        per_tenant_results = [
+            run_local_leads_routine(
+                db,
+                routine_key,
+                tenant_id=t_id,
+                idempotency_key=f"{idempotency_key}:t{t_id}" if idempotency_key else None,
+            )
+            for t_id in tids
+        ]
+        return {
+            "routine_key": routine_key,
+            "status": "COMPLETED",
+            "tenants_processed": len(per_tenant_results),
+            "records_processed": sum(int(r.get("records_processed") or 0) for r in per_tenant_results),
+            "summary": f"Execução isolada em {len(per_tenant_results)} tenant(s).",
+        }
+
     idem = (idempotency_key or f"{routine_key}:{uuid.uuid4().hex[:12]}")[:120]
     if idempotency_key:
-        existing = (
-            db.query(LocalSchedulerRun)
-            .filter(LocalSchedulerRun.routine_key == routine_key, LocalSchedulerRun.idempotency_key == idem)
-            .first()
+        q_ex = db.query(LocalSchedulerRun).filter(
+            LocalSchedulerRun.routine_key == routine_key,
+            LocalSchedulerRun.idempotency_key == idem,
         )
+        if tenant_id is not None:
+            q_ex = q_ex.filter(LocalSchedulerRun.tenant_id == tenant_id)
+        else:
+            q_ex = q_ex.filter(LocalSchedulerRun.tenant_id.is_(None))
+        existing = q_ex.first()
         if existing:
             return {
                 "id": existing.id,
@@ -346,6 +370,7 @@ def run_local_leads_routine(
             }
 
     run_row = LocalSchedulerRun(
+        tenant_id=tenant_id,
         routine_key=routine_key,
         status="RUNNING",
         idempotency_key=idem,
@@ -371,12 +396,12 @@ def run_local_leads_routine(
             error_count += 1
             if attempt == 0:
                 retries_used += 1
-                logger.warning("LocalLeads routine %s retry after error: %s", routine_key, exc)
+                logger.warning("LocalLeads routine %s retry after error: %s", routine_key, type(exc).__name__)
                 db.rollback()
                 continue
             status = "FAILED"
-            summary = f"Falha controlada: {exc}"
-            logger.error("LocalLeads routine %s failed: %s", routine_key, exc)
+            summary = f"Falha controlada: {type(exc).__name__}"
+            logger.error("LocalLeads routine %s failed: %s", routine_key, type(exc).__name__)
 
     duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     run_row.status = status
@@ -390,6 +415,7 @@ def run_local_leads_routine(
 
     return {
         "id": run_row.id,
+        "tenant_id": run_row.tenant_id,
         "routine_key": run_row.routine_key,
         "status": run_row.status,
         "duration_ms": run_row.duration_ms,
@@ -400,15 +426,15 @@ def run_local_leads_routine(
     }
 
 
-def get_local_leads_routines_status(db: Session) -> list[dict[str, Any]]:
+def get_local_leads_routines_status(db: Session, tenant_id: int | None = None) -> list[dict[str, Any]]:
     result: list[dict[str, Any]] = []
     for item in LOCAL_LEADS_ROUTINE_CATALOG:
-        latest = (
-            db.query(LocalSchedulerRun)
-            .filter(LocalSchedulerRun.routine_key == item["key"])
-            .order_by(LocalSchedulerRun.id.desc())
-            .first()
-        )
+        q = db.query(LocalSchedulerRun).filter(LocalSchedulerRun.routine_key == item["key"])
+        if tenant_id is not None:
+            q = q.filter(LocalSchedulerRun.tenant_id == tenant_id)
+        else:
+            q = q.filter(LocalSchedulerRun.tenant_id.is_(None))
+        latest = q.order_by(LocalSchedulerRun.id.desc()).first()
         result.append(
             {
                 **item,

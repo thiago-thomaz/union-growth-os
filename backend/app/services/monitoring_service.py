@@ -480,13 +480,13 @@ def run_continuous_monitoring_cycle(
         )
         if purged:
             actions_taken.append({"action": "enforce_backup_retention", "purged": purged})
-        latest_bkp = get_latest_backup_audit_summary(db)
+        latest_bkp = get_latest_backup_audit_summary(db, include_paths=True)
         backup_error_detail = ""
         if not latest_bkp.get("local_file_exists") and source in ("SCHEDULER", "API"):
             try:
                 snap = create_database_backup(db, tenant_id=None)
                 actions_taken.append({"action": "create_missing_baseline_backup", "backup_file": snap.get("backup_file")})
-                latest_bkp = get_latest_backup_audit_summary(db)
+                latest_bkp = get_latest_backup_audit_summary(db, include_paths=True)
             except Exception as bkp_exc:
                 backup_error_detail = f"Falha ao criar snapshot automático: {type(bkp_exc).__name__}"
 
@@ -516,7 +516,10 @@ def run_continuous_monitoring_cycle(
             latency_ms=2.0,
             source=source,
             error_message=backup_error_detail,
-            details=latest_bkp,
+            details={
+                "local_files_count": latest_bkp.get("local_files_count", 0),
+                "persistent_storage_detected": latest_bkp.get("persistent_storage_detected", False),
+            },
         )
         if bkp_ok:
             _resolve_incident_if_open(db, "backup_missing_or_corrupt", "Snapshot e integridade SHA-256 verificados.")
@@ -591,14 +594,37 @@ def run_continuous_monitoring_cycle(
         _MONITORING_CYCLE_LOCK.release()
 
 
-def get_monitoring_dashboard_payload(db: Session, tenant_id: int | None = None) -> dict[str, Any]:
-    """Retorna visão consolidada de monitoramento, saúde, scheduler, backups, checks e incidentes."""
+def get_monitoring_dashboard_payload(
+    db: Session,
+    tenant_id: int | None = None,
+    include_platform_details: bool = False,
+) -> dict[str, Any]:
+    """
+    Retorna visão consolidada de monitoramento separando estritamente:
+    - Disponibilidade global de infraestrutura (não confidencial: status DB, scheduler engine, versão)
+    - Dados isolados do tenant autenticado (backups, incidentes e regras do próprio tenant).
+    Detalhes de infraestrutura global e incidentes de plataforma são restritos a include_platform_details=True.
+    """
     from app.services.automation_scheduler import get_scheduler_detailed_metrics
 
     db_info = check_db_health()
-    sched_metrics = get_scheduler_detailed_metrics(db)
+    sched_metrics = get_scheduler_detailed_metrics(
+        db,
+        tenant_id=None if include_platform_details else tenant_id,
+        include_platform_details=include_platform_details,
+    )
     http_stats = get_http_telemetry_stats(window_minutes=15)
-    latest_bkp = get_latest_backup_audit_summary(db)
+    if not include_platform_details:
+        http_stats = {
+            "window_minutes": http_stats.get("window_minutes", 15),
+            "requests_total": http_stats.get("requests_total", 0),
+            "errors_5xx": http_stats.get("errors_5xx", 0),
+            "errors_4xx": http_stats.get("errors_4xx", 0),
+            "avg_latency_ms": http_stats.get("avg_latency_ms", 0.0),
+            "p95_latency_ms": http_stats.get("p95_latency_ms", 0.0),
+        }
+
+    latest_bkp = get_latest_backup_audit_summary(db, tenant_id=tenant_id, include_paths=False)
 
     recent_checks = (
         db.query(MonitoringCheckRecord)
@@ -609,12 +635,12 @@ def get_monitoring_dashboard_payload(db: Session, tenant_id: int | None = None) 
     ok_checks = sum(1 for c in recent_checks if c.status == "OK")
     observed_uptime_pct = round((ok_checks / len(recent_checks)) * 100, 1) if recent_checks else 100.0
 
-    incidents = (
-        db.query(MonitoringIncidentRecord)
-        .order_by(MonitoringIncidentRecord.last_seen_at.desc())
-        .limit(25)
-        .all()
-    )
+    q_inc = db.query(MonitoringIncidentRecord)
+    if include_platform_details and tenant_id is not None:
+        q_inc = q_inc.filter((MonitoringIncidentRecord.tenant_id == tenant_id) | (MonitoringIncidentRecord.tenant_id.is_(None)))
+    elif tenant_id is not None:
+        q_inc = q_inc.filter(MonitoringIncidentRecord.tenant_id == tenant_id)
+    incidents = q_inc.order_by(MonitoringIncidentRecord.last_seen_at.desc()).limit(25).all()
     open_incidents = [i for i in incidents if i.status != "RESOLVED"]
 
     uptime_seconds = int((datetime.now(timezone.utc) - PROCESS_STARTED_AT).total_seconds())
@@ -623,14 +649,14 @@ def get_monitoring_dashboard_payload(db: Session, tenant_id: int | None = None) 
         "ATTENTION" if open_incidents else "OPERATIONAL"
     )
 
-    recent_backups = (
-        db.query(BackupAuditRecord)
-        .order_by(BackupAuditRecord.id.desc())
-        .limit(10)
-        .all()
-    )
+    q_bkp = db.query(BackupAuditRecord)
+    if tenant_id is not None:
+        q_bkp = q_bkp.filter(BackupAuditRecord.tenant_id == tenant_id)
+    recent_backups = q_bkp.order_by(BackupAuditRecord.id.desc()).limit(10).all()
 
     return {
+        "scope": "PLATFORM_GLOBAL" if include_platform_details else "TENANT_ISOLATED",
+        "tenant_id": tenant_id,
         "overall_status": overall_status,
         "observed_uptime_pct": observed_uptime_pct,
         "process_uptime_seconds": uptime_seconds,
@@ -647,6 +673,7 @@ def get_monitoring_dashboard_payload(db: Session, tenant_id: int | None = None) 
             "recent_audits": [
                 {
                     "id": b.id,
+                    "tenant_id": b.tenant_id,
                     "backup_file": b.backup_file,
                     "size_bytes": b.size_bytes,
                     "sha256": b.sha256,
@@ -679,20 +706,36 @@ def get_monitoring_dashboard_payload(db: Session, tenant_id: int | None = None) 
             for i in incidents
         ],
         "open_incidents_count": len(open_incidents),
-        "recent_checks": [
-            {
-                "id": c.id,
-                "service_name": c.service_name,
-                "status": c.status,
-                "severity": c.severity,
-                "latency_ms": c.latency_ms,
-                "source": c.source,
-                "version": c.version,
-                "error_message": c.error_message,
-                "created_at": c.created_at.isoformat() if c.created_at else None,
-            }
-            for c in recent_checks[:20]
-        ],
+        "recent_checks": (
+            [
+                {
+                    "id": c.id,
+                    "service_name": c.service_name,
+                    "status": c.status,
+                    "severity": c.severity,
+                    "latency_ms": c.latency_ms,
+                    "source": c.source,
+                    "version": c.version,
+                    "error_message": c.error_message if include_platform_details else "",
+                    "created_at": c.created_at.isoformat() if c.created_at else None,
+                }
+                for c in recent_checks[:20]
+            ]
+            if include_platform_details
+            else [
+                {
+                    "id": c.id,
+                    "service_name": c.service_name,
+                    "status": c.status,
+                    "severity": c.severity,
+                    "latency_ms": c.latency_ms,
+                    "version": c.version,
+                    "created_at": c.created_at.isoformat() if c.created_at else None,
+                }
+                for c in recent_checks[:10]
+                if c.service_name in ("postgresql", "apscheduler", "version_parity")
+            ]
+        ),
         "recovery_policy": {
             "severity_levels": INCIDENT_SEVERITY_POLICY,
             "allowed_actions": list(ALLOWED_SAFE_RECOVERY_ACTIONS),

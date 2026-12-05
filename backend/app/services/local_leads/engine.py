@@ -1264,6 +1264,7 @@ def get_local_leads_metrics(db: Session, tenant_id: int) -> dict[str, Any]:
 
     runs = (
         db.query(LocalSchedulerRun)
+        .filter(LocalSchedulerRun.tenant_id == tenant_id)
         .order_by(LocalSchedulerRun.id.desc())
         .limit(20)
         .all()

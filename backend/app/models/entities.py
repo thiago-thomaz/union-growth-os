@@ -1488,6 +1488,7 @@ class MonitoringIncidentRecord(Base):
     __tablename__ = "monitoring_incidents"
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=True, index=True)
     incident_key = Column(String(120), nullable=False, unique=True, index=True)
     service_name = Column(String(80), nullable=False, index=True)
     severity = Column(String(20), nullable=False, default="WARNING")  # INFO, WARNING, ERROR, CRITICAL
@@ -1727,6 +1728,7 @@ class LocalSchedulerRun(Base):
     __tablename__ = "local_scheduler_runs"
 
     id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=True, index=True)
     routine_key = Column(String(100), index=True, nullable=False)
     status = Column(String(40), nullable=False, default="COMPLETED")  # RUNNING, COMPLETED, FAILED, SKIPPED
     duration_ms = Column(Float, default=0.0)

@@ -1,16 +1,40 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.8.1",
+  "current_version": "2.8.3",
   "semver": {
     "major": 2,
     "minor": 8,
-    "patch": 1
+    "patch": 3
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.8.1",
-  "phase": "CONFIABILIDADE DE BACKUPS, CI/CD & DOCUMENTAÇÃO",
+  "git_tag": "v2.8.3",
+  "phase": "FASE 28.3 — SECURITY & TENANT ISOLATION HARDENING",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.8.3",
+      "git_tag": "v2.8.3",
+      "release_date": "2026-12-05",
+      "phase": "FASE 28.3 — SECURITY & TENANT ISOLATION HARDENING",
+      "title": "Blindagem Crítica Multi-Tenant, Autorização de Backups/Monitoramento/Auditoria/Rotinas & Proteção Trusted-Proxy Anti-Brute-Force",
+      "environment_default": "production",
+      "deploy_status": "PUBLISHED",
+      "features": [
+        "Validação explícita de cadeia de proxies confiáveis (TRUSTED_PROXY_CIDRS para Traefik/Coolify) com leitura da direita para a esquerda em X-Forwarded-For",
+        "Bloqueio progressivo por IP confiável e identificador de login normalizado no /auth/login com backoff exponencial temporário sem enumeração de contas",
+        "Migração idempotente adicionando tenant_id em monitoring_incidents e local_scheduler_runs para segregação estrita por organização"
+      ],
+      "fixes": [
+        "Eliminados vazamentos cross-tenant em /system/backups/history, /system/backups/{file}/verify, /system/monitoring, /security/audit, /local-leads/routines e /local-leads/metrics",
+        "Eliminados contadores e alertas globais indevidos em /system/operational-dashboard, /system/alerts, /system/resource-costs e sitemap público",
+        "Bloqueio de path traversal, links simbólicos e enumeração em /verify antes de acessar disco, com ocultação de caminhos internos do servidor"
+      ],
+      "security_improvements": [
+        "Autorização pré-leitura por tenant em backups, monitoramento e alertas + separação explícita is_platform_owner()",
+        "Nova suíte automatizada de regressão multi-tenant e simulação completa de brute-force com 10 cenários executada no CI"
+      ],
+      "tests_summary": "pytest backend/tests/ -v (81+ testes incluindo suíte dedicada test_security_and_multitenant_v283.py) + tsc --noEmit + npm run build + validação ao vivo"
+    },
     {
       "version": "2.8.1",
       "git_tag": "v2.8.1",
