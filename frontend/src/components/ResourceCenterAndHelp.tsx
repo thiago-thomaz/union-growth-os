@@ -55,7 +55,7 @@ export function AllResourcesHub({
   const statusBadge = (hint?: ResourceCatalogItem["statusHint"]) => {
     if (hint === "NEEDS_CREDENTIALS") return <StatusPill status="NEEDS_CREDENTIALS" label="Conexão Opcional" />;
     if (hint === "SANDBOX_MODE") return <StatusPill status="SANDBOX" label="Sandbox + Real" />;
-    if (hint === "QUOTA_CHECK") return <StatusPill status="EXECUTED" label="Free Tier" />;
+    if (hint === "QUOTA_CHECK") return <StatusPill status="EXECUTED" label="Cota Gratuita" />;
     return <StatusPill status="EXECUTED" label="Ativo" />;
   };
 

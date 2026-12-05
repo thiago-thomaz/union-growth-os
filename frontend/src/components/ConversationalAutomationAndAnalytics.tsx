@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { BarChart3, CheckCircle2, Sparkles, Workflow } from "lucide-react";
 import { OriginBadge, StatusPill } from "@/components/DesignSystem";
+import { ExecutiveBarChart, ExecutiveFunnelChart } from "@/components/Charts";
 import { UIMode, simplifyTechnicalText, translateEnumLabel } from "@/lib/plainLanguage";
 import { formatBRL } from "@/lib/formatters";
 
@@ -106,9 +107,12 @@ export function ConversationalAutomationPanel({
         <div className="pt-3 border-t border-[var(--ug-border)] space-y-3 text-xs ug-fade-in">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-[var(--ug-text-primary)]">{preview.workflow_preview.name}</span>
-            <StatusPill status={preview.status === "ACTIVATED" ? "EXECUTED" : "PENDING"} label={preview.status} />
+            <StatusPill
+              status={preview.status === "ACTIVATED" ? "EXECUTED" : "PENDING"}
+              label={translateEnumLabel(preview.status)}
+            />
           </div>
-          <div className="ug-card rounded-xl grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-white/[0.06] text-[11px]">
+          <div className="ug-card rounded-xl grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--ug-border-subtle)] text-xs">
             <div className="p-3 space-y-0.5">
               <strong className="text-[var(--ug-text-muted)] block">
                 {uiMode === "SIMPLE" ? "Quando essa automação deve começar" : "1. Gatilho"}
@@ -124,7 +128,7 @@ export function ConversationalAutomationPanel({
             <div className="p-3 space-y-0.5">
               <strong className="text-[var(--ug-text-muted)] block">Ação &amp; Risco</strong>
               <span className="text-[var(--ug-text-primary)]">
-                {preview.workflow_preview.action_label} • {preview.workflow_preview.risk}
+                {preview.workflow_preview.action_label} • {translateEnumLabel(preview.workflow_preview.risk)}
               </span>
             </div>
           </div>
@@ -181,34 +185,61 @@ export function AnalyticsAttributionPanel({ attribution }: { attribution: any })
         ))}
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
+      {/* Visualização SVG do Funil e Distribuição por Canal */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="ug-card rounded-xl p-4">
+          <ExecutiveFunnelChart
+            ariaLabel="Conversão proporcional do funil"
+            stages={funnel.map((st: any) => ({
+              key: String(st.stage),
+              label: translateEnumLabel(st.stage),
+              count: Number(st.count || 0),
+            }))}
+          />
+        </div>
+        <div className="ug-card rounded-xl p-4">
+          <ExecutiveBarChart
+            title="Leads Reais por Canal"
+            unitLabel="Contatos"
+            emptyMessage="Nenhum lead real atribuído por canal no período."
+            data={channels.map((ch: any) => ({
+              key: String(ch.channel),
+              label: translateEnumLabel(ch.channel),
+              value: Number(ch.leads || 0),
+              displayValue: `${ch.leads || 0} (${formatBRL(ch.estimated_pipeline_brl || 0)})`,
+            }))}
+          />
+        </div>
+      </div>
+
+      <div className="ug-table-wrap">
+        <table className="ug-table">
           <thead>
-            <tr className="text-xs text-[var(--ug-text-muted)] border-b border-[var(--ug-border)]">
-              <th className="py-2 pr-3 font-medium">Canal / Origem</th>
-              <th className="py-2 pr-3 font-medium">Leads Reais</th>
-              <th className="py-2 pr-3 font-medium">Qualificados</th>
-              <th className="py-2 pr-3 font-medium">Pipeline Estimado (R$)</th>
-              <th className="py-2 font-medium">Origem dos Dados</th>
+            <tr>
+              <th>Canal / Origem</th>
+              <th>Leads Reais</th>
+              <th>Qualificados</th>
+              <th>Pipeline Estimado (R$)</th>
+              <th>Origem dos Dados</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--ug-border-subtle)]">
+          <tbody>
             {channels.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-4 text-[var(--ug-text-muted)]">
-                  Nenhum lead real atribuído por canal ainda (o sistema não inventa tráfego).
+                <td colSpan={5} className="text-[var(--ug-text-muted)]">
+                  Nenhum lead real atribuído por canal ainda neste workspace.
                 </td>
               </tr>
             ) : (
               channels.map((ch: any) => (
-                <tr key={ch.channel} className="text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]">
-                  <td className="py-2.5 pr-3 font-medium text-[var(--ug-text-primary)]">{ch.channel}</td>
-                  <td className="py-2.5 pr-3 tabular-nums">{ch.leads}</td>
-                  <td className="py-2.5 pr-3 tabular-nums">{ch.qualified_leads}</td>
-                  <td className="py-2.5 pr-3 tabular-nums">
+                <tr key={ch.channel}>
+                  <td className="font-medium text-[var(--ug-text-primary)]">{translateEnumLabel(ch.channel)}</td>
+                  <td className="tabular-nums">{ch.leads}</td>
+                  <td className="tabular-nums">{ch.qualified_leads}</td>
+                  <td className="tabular-nums">
                     {formatBRL(ch.estimated_pipeline_brl || 0)}
                   </td>
-                  <td className="py-2.5">
+                  <td>
                     <OriginBadge origin={ch.data_origin} />
                   </td>
                 </tr>

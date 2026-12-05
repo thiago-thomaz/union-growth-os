@@ -2,9 +2,10 @@
 
 import React, { useEffect, useState } from "react";
 import { CheckCircle2, Copy, Cpu, KeyRound, ShieldCheck, Sparkles, TrendingUp } from "lucide-react";
-import { FilterTabBar, MetricStrip, OriginBadge, StatusPill } from "@/components/DesignSystem";
+import { FilterTabBar, MetricStrip, OriginBadge, ProgressBar, StatusPill } from "@/components/DesignSystem";
+import { ExecutiveBarChart } from "@/components/Charts";
 import { formatBRL, formatPercentBR } from "@/lib/formatters";
-import { translateEnumLabel } from "@/lib/plainLanguage";
+import { translateAgentLabel, translateEnumLabel } from "@/lib/plainLanguage";
 
 function AiExecutionResultCard({
   result,
@@ -178,7 +179,7 @@ export function AIEnginesHubWorkspace({
                 label={hasRealKey ? "Gemini Conectado (Chave Ativa)" : "Aguardando Chave Gratuita (BYO-Key)"}
               />
               <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] text-xs font-medium">
-                Modo: {aiEnginesConfig.configuration?.cost_policy_mode || "FREE_ONLY"}
+                Política: {translateEnumLabel(aiEnginesConfig.configuration?.cost_policy_mode || "FREE_ONLY")}
               </span>
             </div>
             <h1 className="text-lg font-semibold text-[var(--ug-text-primary)]">
@@ -246,7 +247,7 @@ export function AIEnginesHubWorkspace({
               {
                 key: "policy",
                 label: "Política de Custo",
-                value: aiEnginesConfig.configuration?.cost_policy_mode || "FREE_ONLY",
+                value: translateEnumLabel(aiEnginesConfig.configuration?.cost_policy_mode || "FREE_ONLY"),
                 subtext: aiEnginesConfig.configuration?.allow_paid_fallback ? "Fallback pago autorizado" : "Zero cobrança garantida",
                 origin: "REAL",
               },
@@ -277,7 +278,7 @@ export function AIEnginesHubWorkspace({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                 {telemetryData.providers_telemetry.map((tp: any) => (
-                  <div key={tp.provider_key} className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] space-y-0.5">
+                  <div key={tp.provider_key} className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] space-y-1">
                     <div className="flex items-center justify-between font-semibold text-[var(--ug-text-primary)]">
                       <span className="truncate">{tp.provider_key}</span>
                       <span className={tp.circuit_breaker_open ? "text-[var(--ug-danger-fg)] text-xs" : "text-[var(--ug-success-fg)] text-xs"}>
@@ -289,6 +290,18 @@ export function AIEnginesHubWorkspace({
                     </div>
                   </div>
                 ))}
+              </div>
+              <div className="pt-2 border-t border-[var(--ug-border-subtle)]">
+                <ExecutiveBarChart
+                  title="Execuções por Provedor de IA"
+                  unitLabel="Requisições"
+                  data={telemetryData.providers_telemetry.slice(0, 6).map((tp: any) => ({
+                    key: tp.provider_key,
+                    label: tp.provider_key,
+                    value: Number(tp.total_runs || 0),
+                    displayValue: `${tp.success_runs}/${tp.total_runs} ok`,
+                  }))}
+                />
               </div>
             </div>
           )}
@@ -310,16 +323,16 @@ export function AIEnginesHubWorkspace({
                           ? "Pronto sem chave (Gratuito Comunitário)"
                           : p.has_credential
                           ? `Configurada (${p.masked_credential})`
-                          : "Aguardando API Key"
+                          : "Aguardando Chave API"
                       }
                     />
                   </div>
-                  <div className="text-[11px] text-[var(--ug-text-muted)] mt-0.5">
-                    {p.cost_tier} • {p.cost_notes}
+                  <div className="text-xs text-[var(--ug-text-muted)] mt-0.5">
+                    {translateEnumLabel(p.cost_tier)} • {p.cost_notes}
                   </div>
                 </div>
                 {p.last_test_status && (
-                  <span className="text-[11px] text-indigo-400">Último Teste: {p.last_test_status}</span>
+                  <span className="text-xs text-[var(--ug-accent-fg)]">Último Teste: {translateEnumLabel(p.last_test_status)}</span>
                 )}
               </div>
               <p className="text-[var(--ug-text-secondary)] text-xs">{p.limitations_text}</p>
@@ -448,15 +461,15 @@ export function AIEnginesHubWorkspace({
                       body: JSON.stringify({ cost_policy_mode: mode }),
                     });
                     setAiEnginesConfig(updated);
-                    showNotice(`Política de custos atualizada para ${mode}!`);
+                    showNotice(`Política de custos atualizada para ${translateEnumLabel(mode)}!`);
                   }}
-                  className={`px-4 py-2 rounded-lg font-semibold border ${
+                  className={`min-h-[36px] px-4 py-2 rounded-lg font-semibold border transition ${
                     aiEnginesConfig.configuration?.cost_policy_mode === mode
                       ? "bg-emerald-700 border-emerald-500 text-white"
-                      : "border-[var(--ug-border)] text-[var(--ug-text-secondary)]"
+                      : "border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
                   }`}
                 >
-                  Modo {mode}
+                  {translateEnumLabel(mode)}
                 </button>
               ))}
             </div>
@@ -737,6 +750,8 @@ export function PlansAndUsagePanel({
   showNotice: (msg: string) => void;
 }) {
   const [entitlements, setEntitlements] = useState<any>(null);
+  const [planCurrency, setPlanCurrency] = useState<"BRL" | "USD">("BRL");
+
   useEffect(() => {
     let active = true;
     apiFetch("/api/v1/plans/entitlements")
@@ -755,7 +770,7 @@ export function PlansAndUsagePanel({
   const billingReady = entitlements?.billing_readiness;
 
   return (
-    <section className="ug-card rounded-xl p-5 space-y-5 text-xs">
+    <section className="ug-card rounded-2xl p-5 space-y-5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
@@ -766,7 +781,27 @@ export function PlansAndUsagePanel({
             Medidores reais e prontidão de cobrança: <strong>{billingReady ? (billingReady.charge_enabled ? "Cobrança Ativa" : "Cobrança desativada (autorização explícita exigida)") : "Sem cobrança automática ativa"}</strong>.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-[var(--ug-border)] p-0.5 bg-[var(--ug-bg)]" role="group" aria-label="Moeda de exibição">
+            <button
+              type="button"
+              onClick={() => setPlanCurrency("BRL")}
+              className={`min-h-[30px] px-2.5 py-0.5 rounded-md text-xs font-medium transition ${
+                planCurrency === "BRL" ? "bg-indigo-600 text-white" : "text-[var(--ug-text-muted)]"
+              }`}
+            >
+              BRL (R$)
+            </button>
+            <button
+              type="button"
+              onClick={() => setPlanCurrency("USD")}
+              className={`min-h-[30px] px-2.5 py-0.5 rounded-md text-xs font-medium transition ${
+                planCurrency === "USD" ? "bg-indigo-600 text-white" : "text-[var(--ug-text-muted)]"
+              }`}
+            >
+              USD ($)
+            </button>
+          </div>
           <StatusPill status="EXECUTED" label={billingReady?.checkout_mode === "STRIPE_OR_ASAAS_READY_DISABLED" ? "Pronto (R$ 0 agora)" : "Sem cobrança live"} />
           <OriginBadge origin="REAL" />
         </div>
@@ -775,19 +810,14 @@ export function PlansAndUsagePanel({
       {meters.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {meters.map((m: any) => (
-            <div key={m.label} className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] space-y-1.5">
-              <div className="flex justify-between items-center text-xs">
-                <span className="text-[var(--ug-text-secondary)] truncate">{m.label}</span>
-                <span className="font-semibold text-[var(--ug-text-primary)] tabular-nums">
-                  {m.used}/{m.limit}
-                </span>
-              </div>
-              <div className="h-1.5 rounded-full bg-[var(--ug-surface-2)] overflow-hidden">
-                <div
-                  className={`h-full rounded-full ${m.near_limit ? "bg-amber-400" : "bg-indigo-500"}`}
-                  style={{ width: `${Math.min(100, m.usage_pct || 0)}%` }}
-                />
-              </div>
+            <div key={m.label} className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)]">
+              <ProgressBar
+                label={m.label}
+                value={Number(m.usage_pct || 0)}
+                max={100}
+                valueLabel={`${m.used}/${m.limit}`}
+                tone={m.near_limit ? "warning" : "accent"}
+              />
             </div>
           ))}
         </div>
@@ -811,8 +841,12 @@ export function PlansAndUsagePanel({
                 </div>
                 <div className="text-xs font-semibold text-[var(--ug-accent-fg)] tabular-nums">
                   {pl.recommended_price_usd === 0
-                    ? "R$ 0 / mês"
-                    : `Ref.: ${formatBRL(pl.monthly_price_reference_brl)}/mês ($${pl.recommended_price_usd})`}
+                    ? planCurrency === "BRL"
+                      ? "R$ 0 / mês"
+                      : "$0 / month"
+                    : planCurrency === "BRL"
+                      ? `Ref.: ${formatBRL(pl.monthly_price_reference_brl)}/mês`
+                      : `Ref.: $${pl.recommended_price_usd}/mês`}
                 </div>
                 <div className="text-xs text-[var(--ug-text-muted)]">
                   Até {pl.max_companies} empresa(s) • {pl.agents_included.length} agentes
@@ -833,7 +867,7 @@ export function PlansAndUsagePanel({
                   await onReload();
                   showNotice(res.detail || `Plano alterado para ${pl.name}!`);
                 }}
-                className={`w-full py-1.5 rounded-lg font-medium ${
+                className={`w-full min-h-[36px] py-1.5 rounded-lg font-medium transition ${
                   isCurrent
                     ? "bg-indigo-600 text-white"
                     : "border border-[var(--ug-border)] hover:bg-indigo-600 hover:text-white text-[var(--ug-text-primary)]"

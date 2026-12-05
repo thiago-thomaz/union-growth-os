@@ -16,7 +16,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { LegacyMenuId } from "@/lib/navigation";
-import { UIMode, simplifyTechnicalText } from "@/lib/plainLanguage";
+import { UIMode, simplifyTechnicalText, translateEnumLabel } from "@/lib/plainLanguage";
 import { EmptyState, StatusPill } from "@/components/DesignSystem";
 
 const AGENT_FRIENDLY_META: Record<
@@ -217,19 +217,19 @@ export function AITeamAndGovernanceView({
           />
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-white/[0.06] text-xs">
+        <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-[var(--ug-border-subtle)] text-xs">
           {/* Passo 1 */}
           <div className="p-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="font-semibold text-[var(--ug-text-primary)] flex items-center gap-1.5">
-                <KeyRound className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
+                <KeyRound className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
                 1. Chave Gratuita Gemini
               </span>
-              <span className="text-[10px] text-[var(--ug-text-muted)]">
+              <span className="text-xs text-[var(--ug-text-muted)]">
                 {geminiProv?.has_credential ? geminiProv.masked_credential : "Opcional"}
               </span>
             </div>
-            <label htmlFor="ug-wizard-gemini-key" className="block text-[11px] text-[var(--ug-text-muted)]">
+            <label htmlFor="ug-wizard-gemini-key" className="block text-xs text-[var(--ug-text-muted)]">
               Chave gratuita do Google AI Studio (criptografada)
             </label>
             <input
@@ -238,7 +238,7 @@ export function AITeamAndGovernanceView({
               value={wizardKey}
               onChange={(e) => setWizardKey(e.target.value)}
               placeholder="AIzaSy..."
-              className="w-full px-2.5 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+              className="ug-input"
             />
             <button
               type="button"
@@ -263,7 +263,7 @@ export function AITeamAndGovernanceView({
                   setWizardBusy(false);
                 }
               }}
-              className="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium"
+              className="w-full min-h-[36px] py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-medium"
             >
               Salvar Chave Gratuita
             </button>
@@ -274,17 +274,17 @@ export function AITeamAndGovernanceView({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-[var(--ug-text-primary)] flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[var(--ug-success-fg)]" aria-hidden="true" />
                   2. Testar Conexão Real
                 </span>
-                <span className="text-[10px] text-[var(--ug-text-muted)]">Sem custo</span>
+                <span className="text-xs text-[var(--ug-text-muted)]">Sem custo</span>
               </div>
-              <p className="text-[11px] text-[var(--ug-text-muted)]">
+              <p className="text-xs text-[var(--ug-text-muted)]">
                 Confirma se sua chave gratuita está respondendo corretamente sem simular sucesso.
               </p>
               {wizardTestOut && (
-                <div className={`text-[11px] ${wizardTestOut.ok ? "text-emerald-400" : "text-amber-400"}`}>
-                  Status: {wizardTestOut.status} {wizardTestOut.error ? `— ${wizardTestOut.error}` : "— Conectado"}
+                <div className={`text-xs ${wizardTestOut.ok ? "text-[var(--ug-success-fg)]" : "text-[var(--ug-warning-fg)]"}`}>
+                  Status: {translateEnumLabel(wizardTestOut.status)} {wizardTestOut.error ? `— ${wizardTestOut.error}` : "— Conectado"}
                 </div>
               )}
             </div>
@@ -308,7 +308,7 @@ export function AITeamAndGovernanceView({
                     setWizardBusy(false);
                   }
                 }}
-                className="w-full py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium inline-flex items-center justify-center gap-1.5"
+                className="w-full min-h-[36px] py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium inline-flex items-center justify-center gap-1.5"
               >
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{wizardBusy ? "Testando..." : "Testar Conexão Real Agora"}</span>
@@ -316,7 +316,7 @@ export function AITeamAndGovernanceView({
               <button
                 type="button"
                 onClick={() => onNavigate("ai_engines")}
-                className="w-full text-[11px] text-indigo-400 hover:underline"
+                className="w-full min-h-[34px] text-xs text-[var(--ug-accent-fg)] hover:underline"
               >
                 Avançado: ver todos os serviços de IA →
               </button>
@@ -327,12 +327,12 @@ export function AITeamAndGovernanceView({
           <div className="p-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="font-semibold text-[var(--ug-text-primary)] flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                <ShieldCheck className="w-3.5 h-3.5 text-[var(--ug-warning-fg)]" aria-hidden="true" />
                 3. Controle &amp; Autonomia
               </span>
-              <span className="text-[11px] font-medium text-[var(--ug-text-secondary)]">Nível {currentAutonomy}</span>
+              <span className="text-xs font-medium text-[var(--ug-text-secondary)]">Nível {currentAutonomy}</span>
             </div>
-            <p className="text-[11px] text-[var(--ug-text-muted)]">
+            <p className="text-xs text-[var(--ug-text-muted)]">
               Controle o quanto a IA pode agir antes de pedir aprovação em Meu Trabalho.
             </p>
             <div className="flex gap-1.5">
@@ -352,16 +352,16 @@ export function AITeamAndGovernanceView({
                     await onReload();
                     showNotice(`Autonomia atualizada para ${opt.name}!`);
                   }}
-                  className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-medium border transition ${currentAutonomy === opt.lvl
+                  className={`flex-1 min-h-[34px] py-1.5 px-2 rounded-lg text-xs font-medium border transition ${currentAutonomy === opt.lvl
                       ? "bg-indigo-600 text-white border-indigo-500"
-                      : "bg-white/[0.03] border-[var(--ug-border)] text-[var(--ug-text-secondary)]"
+                      : "bg-[var(--ug-surface-2)] border-[var(--ug-border)] text-[var(--ug-text-secondary)]"
                     }`}
                 >
                   {opt.name}
                 </button>
               ))}
             </div>
-            <div className="text-[11px] text-[var(--ug-text-muted)]">
+            <div className="text-xs text-[var(--ug-text-muted)]">
               Serviço ativo:{" "}
               <strong className="text-[var(--ug-text-primary)] uppercase">
                 {geminiProv?.has_credential ? defaultProvider : `NATIVO (${defaultProvider} sem chave)`}
@@ -414,15 +414,15 @@ export function AITeamAndGovernanceView({
               <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-[var(--ug-success-fg)] font-semibold">
                 {matrixData.classification_summary?.DETERMINISTIC || 0} Determinísticos (Regras Python)
               </span>
-              <span className="px-2 py-0.5 rounded bg-white/[0.06] text-[var(--ug-text-secondary)]">
+              <span className="px-2 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
                 Simulados: {matrixData.classification_summary?.SIMULATED || 0} (Nenhuma IA simulada)
               </span>
             </div>
-            <span className="text-[11px] text-[var(--ug-text-muted)]">Custo hoje: R$ 0,00</span>
+            <span className="text-xs text-[var(--ug-text-muted)]">Custo hoje: R$ 0,00</span>
           </div>
         )}
 
-        <div className="ug-card rounded-2xl divide-y divide-white/[0.05]">
+        <div className="ug-card rounded-2xl divide-y divide-[var(--ug-border-subtle)]">
           {filteredAgents.map((ag: any) => {
             const mInfo = matrixMap.get(ag.id);
             const execMode = mInfo?.execution_mode || "DETERMINISTIC";
@@ -437,37 +437,37 @@ export function AITeamAndGovernanceView({
             return (
               <div
                 key={ag.id}
-                className="px-4 py-3.5 hover:bg-white/[0.02] transition flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs"
+                className="px-4 py-3.5 hover:bg-[var(--ug-surface-hover)] transition flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs"
               >
                 <div className="space-y-1 min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-semibold text-[var(--ug-text-primary)]">{ag.name}</span>
                     <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                      className={`px-2 py-0.5 rounded text-xs font-semibold ${
                         execMode === "HYBRID" || execMode === "LLM"
-                          ? "bg-indigo-500/15 text-indigo-300"
+                          ? "bg-[var(--ug-accent-soft)] text-[var(--ug-accent-fg)]"
                           : execMode === "BLOCKED"
-                            ? "bg-amber-500/15 text-amber-300"
-                            : "bg-emerald-500/15 text-emerald-300"
+                            ? "bg-[var(--ug-warning-bg)] text-[var(--ug-warning-fg)]"
+                            : "bg-[var(--ug-success-bg)] text-[var(--ug-success-fg)]"
                       }`}
                     >
                       {execMode}
                     </span>
                     <StatusPill status="EXECUTED" label="Pronto" />
-                    <span className="text-[11px] text-[var(--ug-text-muted)]">• {meta.scheduleHint}</span>
+                    <span className="text-xs text-[var(--ug-text-muted)]">• {meta.scheduleHint}</span>
                     {mInfo?.daily_limit !== undefined && (
-                      <span className="text-[10px] text-[var(--ug-text-muted)] tabular-nums">
+                      <span className="text-xs text-[var(--ug-text-muted)] tabular-nums">
                         • Limite {mInfo.daily_limit}/dia
                       </span>
                     )}
                   </div>
-                  <p className="text-[11px] text-indigo-300">{meta.problemSolved}</p>
-                  <div className="text-[11px] text-[var(--ug-text-muted)]">
+                  <p className="text-xs text-[var(--ug-accent-fg)]">{meta.problemSolved}</p>
+                  <div className="text-xs text-[var(--ug-text-muted)]">
                     <strong>Ação:</strong> {meta.canExecute} • <strong>Aprovação:</strong> {meta.needsApproval} •{" "}
                     <strong>Requisito:</strong> {simplifyTechnicalText(meta.credentialDep, uiMode)}
                   </div>
                   {(showTechnicalDetails || uiMode === "ADVANCED") && (
-                    <div className="text-[10px] font-mono text-indigo-400 pt-0.5">
+                    <div className="text-xs font-mono text-[var(--ug-accent-fg)] pt-0.5">
                       ID: {ag.id} • Modelo: {defaultModel} • Ferramentas: {(ag.allowed_tools || []).join(", ") || "core"}
                     </div>
                   )}
@@ -492,7 +492,7 @@ export function AITeamAndGovernanceView({
                         setRunningAgent("");
                       }
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-medium inline-flex items-center gap-1"
+                    className="min-h-[34px] px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium inline-flex items-center gap-1"
                   >
                     <Play className="w-3 h-3" aria-hidden="true" />
                     <span>{runningAgent === ag.id ? "Executando..." : "Executar Agora"}</span>
@@ -500,7 +500,7 @@ export function AITeamAndGovernanceView({
                   <button
                     type="button"
                     onClick={() => onNavigate("audit")}
-                    className="px-2.5 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.04] text-[var(--ug-text-secondary)] text-[11px]"
+                    className="min-h-[34px] px-2.5 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] text-xs"
                   >
                     Histórico
                   </button>
@@ -557,15 +557,15 @@ export function AITeamAndGovernanceView({
                 <div key={ex.execution_uuid} className="px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-3">
                   <div className="space-y-0.5 min-w-0">
                     <div className="font-medium text-[var(--ug-text-primary)]">
-                      {ex.task_type} ({ex.requested_provider}:{ex.requested_model})
+                      {translateEnumLabel(ex.task_type)} ({ex.requested_provider}:{ex.requested_model})
                     </div>
-                    <div className="text-[11px] text-[var(--ug-text-muted)]">
+                    <div className="text-xs text-[var(--ug-text-muted)]">
                       {ex.executed_provider
                         ? `${ex.executed_provider}:${ex.executed_model} • ${ex.total_tokens} tokens • R$ ${ex.estimated_cost_brl ?? 0}`
                         : ex.error_message || "Não executado"}
                     </div>
                   </div>
-                  <StatusPill status={pill} label={st} />
+                  <StatusPill status={pill} label={translateEnumLabel(st)} />
                 </div>
               );
             })}

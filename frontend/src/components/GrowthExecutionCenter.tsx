@@ -153,7 +153,7 @@ export function GrowthExecutionCenter({
                   setObjective(g);
                   generatePlan(g);
                 }}
-                className="px-2.5 py-1 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.05] text-[11px] text-[var(--ug-text-secondary)] transition"
+                className="min-h-[34px] px-3 py-1 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-xs text-[var(--ug-text-secondary)] transition"
               >
                 {g}
               </button>
@@ -163,7 +163,7 @@ export function GrowthExecutionCenter({
 
         <div className="grid grid-cols-1 md:grid-cols-6 gap-3 text-xs items-end">
           <div className="md:col-span-2">
-            <label htmlFor="ug-gc-objective" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-gc-objective" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Objetivo Principal
             </label>
             <input
@@ -171,11 +171,11 @@ export function GrowthExecutionCenter({
               value={objective}
               onChange={(e) => setObjective(e.target.value)}
               placeholder="Ex.: Conseguir 20 novos clientes B2B"
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+              className="ug-input"
             />
           </div>
           <div>
-            <label htmlFor="ug-gc-offer" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-gc-offer" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Produto / Serviço
             </label>
             <input
@@ -183,22 +183,22 @@ export function GrowthExecutionCenter({
               value={productOrService}
               onChange={(e) => setProductOrService(e.target.value)}
               placeholder="Automação / Consultoria"
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+              className="ug-input"
             />
           </div>
           <div>
-            <label htmlFor="ug-gc-region" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-gc-region" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Região
             </label>
             <input
               id="ug-gc-region"
               value={region}
               onChange={(e) => setRegion(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+              className="ug-input"
             />
           </div>
           <div>
-            <label htmlFor="ug-gc-budget" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-gc-budget" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Verba Opcional (R$)
             </label>
             <input
@@ -206,14 +206,14 @@ export function GrowthExecutionCenter({
               type="number"
               value={budget}
               onChange={(e) => setBudget(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)] tabular-nums"
+              className="ug-input tabular-nums"
             />
           </div>
           <button
             type="button"
             disabled={loadingPlan}
             onClick={() => generatePlan()}
-            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+            className="min-h-[38px] px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
           >
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{loadingPlan ? "Calculando..." : "Gerar Plano 0–90d"}</span>

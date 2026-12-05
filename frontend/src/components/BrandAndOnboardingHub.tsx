@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Compass, History, Palette, RotateCcw, ShieldAlert, Sparkles } from "lucide-react";
-import { StatusPill } from "@/components/DesignSystem";
+import { ProgressBar, StatusPill } from "@/components/DesignSystem";
 import { LegacyMenuId } from "@/lib/navigation";
 
 export function ProgressiveOnboardingWizard({
@@ -131,7 +131,7 @@ export function ProgressiveOnboardingWizard({
             type="button"
             disabled={busy}
             onClick={() => saveStep(step, false, {}, true)}
-            className="px-2.5 py-1 rounded-md border border-[var(--ug-border)] hover:bg-white/[0.04] text-[var(--ug-text-secondary)] text-[11px] inline-flex items-center gap-1"
+            className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] text-xs inline-flex items-center gap-1"
           >
             <RotateCcw className="w-3 h-3" aria-hidden="true" />
             <span>Recomeçar</span>
@@ -140,7 +140,7 @@ export function ProgressiveOnboardingWizard({
             <button
               type="button"
               onClick={onClose}
-              className="px-2.5 py-1 rounded-md border border-[var(--ug-border)] hover:bg-white/[0.04] text-[var(--ug-text-secondary)] text-[11px]"
+              className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] text-xs"
             >
               Fechar
             </button>
@@ -149,11 +149,9 @@ export function ProgressiveOnboardingWizard({
       </div>
 
       {/* Barra de progresso contínua + passos horizontais limpos */}
-      <div className="space-y-2">
-        <div className="w-full h-1 rounded-full bg-white/[0.06] overflow-hidden">
-          <div className="h-full bg-indigo-500 transition-all duration-300" style={{ width: `${pct}%` }} />
-        </div>
-        <div className="flex items-center gap-3 border-b border-[var(--ug-border-subtle)] overflow-x-auto pb-2">
+      <div className="space-y-2.5">
+        <ProgressBar value={pct} max={100} label="Conclusão do Onboarding" valueLabel={`${pct}%`} tone="accent" />
+        <div className="flex items-center gap-3 border-b border-[var(--ug-border-subtle)] overflow-x-auto ug-no-scrollbar pb-2">
           {stages.map((st: any) => {
             const active = step === st.step;
             const completed = st.step < (obData?.current_step || 1);
@@ -162,10 +160,10 @@ export function ProgressiveOnboardingWizard({
                 key={st.step}
                 type="button"
                 onClick={() => setStep(st.step)}
-                className={`text-[11px] whitespace-nowrap font-medium transition ${active
-                    ? "text-indigo-400 font-semibold"
+                className={`min-h-[34px] text-xs whitespace-nowrap font-medium transition ${active
+                    ? "text-[var(--ug-accent-fg)] font-semibold"
                     : completed
-                      ? "text-emerald-400"
+                      ? "text-[var(--ug-success-fg)]"
                       : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-secondary)]"
                   }`}
               >
@@ -179,28 +177,28 @@ export function ProgressiveOnboardingWizard({
       {step === 1 && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
           <div>
-            <label htmlFor="ob-company" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">Nome da Empresa *</label>
-            <input id="ob-company" value={name} onChange={(e) => setName(e.target.value)} className="w-full px-3 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+            <label htmlFor="ob-company" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Nome da Empresa *</label>
+            <input id="ob-company" value={name} onChange={(e) => setName(e.target.value)} className="ug-input" />
           </div>
           <div>
-            <label htmlFor="ob-niche" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">Segmento / Nicho *</label>
-            <input id="ob-niche" value={niche} onChange={(e) => setNiche(e.target.value)} className="w-full px-3 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+            <label htmlFor="ob-niche" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Segmento / Nicho *</label>
+            <input id="ob-niche" value={niche} onChange={(e) => setNiche(e.target.value)} className="ug-input" />
           </div>
           <div>
-            <label htmlFor="ob-domain" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">Site Oficial</label>
-            <input id="ob-domain" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="https://..." className="w-full px-3 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+            <label htmlFor="ob-domain" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Site Oficial</label>
+            <input id="ob-domain" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="https://..." className="ug-input" />
           </div>
           <div>
-            <label htmlFor="ob-aud" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">Quem é seu Público?</label>
-            <input id="ob-aud" value={audience} onChange={(e) => setAudience(e.target.value)} className="w-full px-3 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+            <label htmlFor="ob-aud" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Quem é seu Público?</label>
+            <input id="ob-aud" value={audience} onChange={(e) => setAudience(e.target.value)} className="ug-input" />
           </div>
           <div className="md:col-span-2">
-            <label htmlFor="ob-products" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">Produtos / Serviços (separados por vírgula)</label>
-            <input id="ob-products" value={productsStr} onChange={(e) => setProductsStr(e.target.value)} placeholder="Ex.: Cadastro gratuito, Planos destaque" className="w-full px-3 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+            <label htmlFor="ob-products" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Produtos / Serviços (separados por vírgula)</label>
+            <input id="ob-products" value={productsStr} onChange={(e) => setProductsStr(e.target.value)} placeholder="Ex.: Cadastro gratuito, Planos destaque" className="ug-input" />
           </div>
           <div className="md:col-span-2">
-            <label htmlFor="ob-desc" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">Descrição simples do negócio</label>
-            <textarea id="ob-desc" rows={2} value={desc} onChange={(e) => setDesc(e.target.value)} className="w-full px-3 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+            <label htmlFor="ob-desc" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Descrição simples do negócio</label>
+            <textarea id="ob-desc" rows={2} value={desc} onChange={(e) => setDesc(e.target.value)} className="ug-input" />
           </div>
         </div>
       )}
@@ -208,19 +206,19 @@ export function ProgressiveOnboardingWizard({
       {step === 2 && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
           <div>
-            <label htmlFor="ob-bname" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">Nome da Marca *</label>
-            <input id="ob-bname" value={brandName} onChange={(e) => setBrandName(e.target.value)} className="w-full px-3 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+            <label htmlFor="ob-bname" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Nome da Marca *</label>
+            <input id="ob-bname" value={brandName} onChange={(e) => setBrandName(e.target.value)} className="ug-input" />
           </div>
           <div>
-            <label htmlFor="ob-voice" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">Tom de Voz</label>
-            <input id="ob-voice" value={brandVoice} onChange={(e) => setBrandVoice(e.target.value)} className="w-full px-3 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+            <label htmlFor="ob-voice" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Tom de Voz</label>
+            <input id="ob-voice" value={brandVoice} onChange={(e) => setBrandVoice(e.target.value)} className="ug-input" />
           </div>
           <div>
-            <label htmlFor="ob-diff" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">Diferenciais</label>
-            <input id="ob-diff" value={brandDiff} onChange={(e) => setBrandDiff(e.target.value)} placeholder="Ex.: Cadastro em 2 minutos sem taxa inicial" className="w-full px-3 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+            <label htmlFor="ob-diff" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Diferenciais</label>
+            <input id="ob-diff" value={brandDiff} onChange={(e) => setBrandDiff(e.target.value)} placeholder="Ex.: Cadastro em 2 minutos sem taxa inicial" className="ug-input" />
           </div>
           <div>
-            <label htmlFor="ob-color" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">Cor Principal da Marca</label>
+            <label htmlFor="ob-color" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Cor Principal da Marca</label>
             <input id="ob-color" type="color" value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} className="h-9 w-20 rounded bg-[var(--ug-bg)] border border-[var(--ug-border)]" />
           </div>
         </div>
@@ -237,9 +235,9 @@ export function ProgressiveOnboardingWizard({
                   key={g}
                   type="button"
                   onClick={() => setGoals((prev) => (prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g]))}
-                  className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition ${active
+                  className={`min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-medium transition ${active
                       ? "bg-indigo-600 border-indigo-500 text-white"
-                      : "bg-white/[0.03] border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)]"
+                      : "bg-[var(--ug-surface-2)] border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)]"
                     }`}
                 >
                   {active ? "✓ " : ""}
@@ -252,8 +250,8 @@ export function ProgressiveOnboardingWizard({
       )}
 
       {step === 4 && (
-        <div className="p-3.5 rounded-xl bg-white/[0.025] border border-[var(--ug-border)] space-y-2 text-xs">
-          <div className="font-semibold text-indigo-400">4. Plano Inicial Sugerido</div>
+        <div className="p-3.5 rounded-xl bg-[var(--ug-bg)] border border-[var(--ug-border)] space-y-2 text-xs">
+          <div className="font-semibold text-[var(--ug-accent-fg)]">4. Plano Inicial Sugerido</div>
           {obData?.data?.generated_plan ? (
             <ul className="list-disc pl-4 space-y-1 text-[var(--ug-text-secondary)]">
               {(obData.data.generated_plan.steps_30_days || []).map((s: string, i: number) => (
@@ -274,7 +272,7 @@ export function ProgressiveOnboardingWizard({
             type="button"
             disabled={busy}
             onClick={() => saveStep(5, true, { run_starter_action: "content_batch" })}
-            className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium"
+            className="min-h-[36px] px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-medium"
           >
             Gerar 15 Conteúdos Iniciais (Sem Publicar)
           </button>
@@ -282,7 +280,7 @@ export function ProgressiveOnboardingWizard({
             type="button"
             disabled={busy}
             onClick={() => saveStep(5, true, { run_starter_action: "daily_plan" })}
-            className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium"
+            className="min-h-[36px] px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium"
           >
             Gerar Plano Diário de Tarefas
           </button>
@@ -290,15 +288,15 @@ export function ProgressiveOnboardingWizard({
       )}
 
       {step === 6 && (
-        <div className="p-3.5 rounded-xl bg-white/[0.025] border border-[var(--ug-border)] space-y-2 text-xs">
-          <div className="font-semibold text-emerald-400">6. Conectar Ferramentas Externas (Opcional)</div>
+        <div className="p-3.5 rounded-xl bg-[var(--ug-bg)] border border-[var(--ug-border)] space-y-2 text-xs">
+          <div className="font-semibold text-[var(--ug-success-fg)]">6. Conectar Ferramentas Externas (Opcional)</div>
           <p className="text-[var(--ug-text-secondary)]">
             Você possui <strong>{obData?.data?.connected_integrations_count || 0}</strong> conexão(ões) ativa(s). O restante funciona no Modo Assistido em 1 clique.
           </p>
           <button
             type="button"
             onClick={() => onNavigate("integrations")}
-            className="px-3 py-1.5 rounded-md border border-[var(--ug-border)] text-indigo-400 hover:bg-white/[0.04] font-medium"
+            className="min-h-[34px] px-3 py-1.5 rounded-md border border-[var(--ug-border)] text-[var(--ug-accent-fg)] hover:bg-[var(--ug-surface-hover)] font-medium"
           >
             Ver Conexões Disponíveis →
           </button>
@@ -311,7 +309,7 @@ export function ProgressiveOnboardingWizard({
             <button
               type="button"
               onClick={() => setStep((s) => s - 1)}
-              className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] text-[var(--ug-text-secondary)] text-xs"
+              className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] text-[var(--ug-text-secondary)] text-xs"
             >
               ← Voltar
             </button>
@@ -320,7 +318,7 @@ export function ProgressiveOnboardingWizard({
             type="button"
             disabled={busy}
             onClick={() => saveStep(step, true)}
-            className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.04] text-[var(--ug-text-secondary)] text-xs"
+            className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] text-xs"
           >
             Salvar e continuar depois
           </button>
@@ -401,7 +399,7 @@ export function BrandIntelligenceCenter({
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 text-xs">
             <span
-              className="w-6 h-6 rounded-md flex items-center justify-center font-bold text-white text-[10px]"
+              className="w-7 h-7 rounded-md flex items-center justify-center font-bold text-white text-xs"
               style={{ backgroundColor: bp.primary_color || "#6366F1" }}
             >
               {(bp.brand_name || "UG").slice(0, 2).toUpperCase()}
@@ -417,28 +415,28 @@ export function BrandIntelligenceCenter({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
         <div>
-          <label htmlFor="ug-brand-voice" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">Tom de Voz da Marca</label>
-          <input id="ug-brand-voice" value={voice} onChange={(e) => setVoice(e.target.value)} className="w-full px-3 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+          <label htmlFor="ug-brand-voice" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Tom de Voz da Marca</label>
+          <input id="ug-brand-voice" value={voice} onChange={(e) => setVoice(e.target.value)} className="ug-input" />
         </div>
         <div>
-          <label htmlFor="ug-brand-fonts" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">Fontes / Tipografia</label>
-          <input id="ug-brand-fonts" value={fonts} onChange={(e) => setFonts(e.target.value)} className="w-full px-3 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+          <label htmlFor="ug-brand-fonts" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Fontes / Tipografia</label>
+          <input id="ug-brand-fonts" value={fonts} onChange={(e) => setFonts(e.target.value)} className="ug-input" />
         </div>
         <div>
-          <label htmlFor="ug-brand-diff" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">Diferenciais Competitivos</label>
-          <input id="ug-brand-diff" value={diff} onChange={(e) => setDiff(e.target.value)} placeholder="Ex.: Sem mensalidade inicial, conexão direta com clientes" className="w-full px-3 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+          <label htmlFor="ug-brand-diff" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Diferenciais Competitivos</label>
+          <input id="ug-brand-diff" value={diff} onChange={(e) => setDiff(e.target.value)} placeholder="Ex.: Sem mensalidade inicial, conexão direta com clientes" className="ug-input" />
         </div>
         <div>
-          <label htmlFor="ug-brand-allowed" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">Termos Recomendados</label>
-          <input id="ug-brand-allowed" value={allowedTerms} onChange={(e) => setAllowedTerms(e.target.value)} placeholder="Ex.: cadastro gratuito, orçamento direto" className="w-full px-3 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+          <label htmlFor="ug-brand-allowed" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Termos Recomendados</label>
+          <input id="ug-brand-allowed" value={allowedTerms} onChange={(e) => setAllowedTerms(e.target.value)} placeholder="Ex.: cadastro gratuito, orçamento direto" className="ug-input" />
         </div>
         <div className="md:col-span-2">
-          <label htmlFor="ug-brand-forbidden" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">Termos Proibidos (bloqueio automático de inconsistência)</label>
-          <input id="ug-brand-forbidden" value={forbiddenTerms} onChange={(e) => setForbiddenTerms(e.target.value)} className="w-full px-3 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+          <label htmlFor="ug-brand-forbidden" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Termos Proibidos (bloqueio automático de inconsistência)</label>
+          <input id="ug-brand-forbidden" value={forbiddenTerms} onChange={(e) => setForbiddenTerms(e.target.value)} className="ug-input" />
         </div>
         <div className="md:col-span-2">
-          <label htmlFor="ug-brand-examples" className="block text-[11px] text-[var(--ug-text-secondary)] mb-1">Exemplos de Comunicação Ideal</label>
-          <textarea id="ug-brand-examples" rows={2} value={examples} onChange={(e) => setExamples(e.target.value)} placeholder="Ex.: Cadastre seu perfil grátis e receba contatos da sua cidade." className="w-full px-3 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+          <label htmlFor="ug-brand-examples" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Exemplos de Comunicação Ideal</label>
+          <textarea id="ug-brand-examples" rows={2} value={examples} onChange={(e) => setExamples(e.target.value)} placeholder="Ex.: Cadastre seu perfil grátis e receba contatos da sua cidade." className="ug-input" />
         </div>
       </div>
 
@@ -470,7 +468,7 @@ export function BrandIntelligenceCenter({
                 setBusy(false);
               }
             }}
-            className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium"
+            className="min-h-[36px] px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium"
           >
             Salvar Versão da Marca
           </button>
@@ -487,18 +485,18 @@ export function BrandIntelligenceCenter({
                 setBusy(false);
               }
             }}
-            className="px-3.5 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.04] text-[var(--ug-text-secondary)] text-xs font-medium inline-flex items-center gap-1.5"
+            className="min-h-[36px] px-3.5 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] text-xs font-medium inline-flex items-center gap-1.5"
           >
-            <Sparkles className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
+            <Sparkles className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
             <span>Detectar Inconsistências Agora</span>
           </button>
         </div>
 
         {(brandData.versions || []).length > 0 && (
-          <div className="text-[11px] text-[var(--ug-text-muted)] flex items-center gap-2 flex-wrap tabular-nums">
+          <div className="text-xs text-[var(--ug-text-muted)] flex items-center gap-2 flex-wrap tabular-nums">
             <History className="w-3.5 h-3.5" aria-hidden="true" />
             {brandData.versions.slice(0, 3).map((v: any) => (
-              <span key={v.id} className="px-2 py-0.5 rounded bg-white/[0.04]">
+              <span key={v.id} className="px-2 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)]">
                 v{v.version_number} ({v.consistency_score}/100)
               </span>
             ))}
@@ -508,14 +506,14 @@ export function BrandIntelligenceCenter({
 
       {(audit.inconsistencies || []).length > 0 && (
         <div className="pt-3 border-t border-[var(--ug-border-subtle)] space-y-1.5 text-xs">
-          <div className="font-medium text-amber-400 flex items-center gap-1.5">
+          <div className="font-medium text-[var(--ug-warning-fg)] flex items-center gap-1.5">
             <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Inconsistências detectadas ({audit.inconsistencies.length})</span>
           </div>
           {audit.inconsistencies.map((inc: any, idx: number) => (
-            <div key={idx} className="text-[11px] text-[var(--ug-text-secondary)]">
+            <div key={idx} className="text-xs text-[var(--ug-text-secondary)]">
               <strong className="text-[var(--ug-text-primary)]">[{inc.source}]</strong> {inc.issue}{" "}
-              <span className="text-indigo-400">→ {inc.recommendation}</span>
+              <span className="text-[var(--ug-accent-fg)]">→ {inc.recommendation}</span>
             </div>
           ))}
         </div>

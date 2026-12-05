@@ -21,7 +21,7 @@ def load_release_manifest() -> dict:
                 return json.loads(candidate.read_text(encoding="utf-8"))
             except Exception:
                 pass
-    return {"current_version": "2.5.3", "release_channel": "STABLE", "git_tag": "v2.5.3", "releases": []}
+    return {"current_version": "2.6.0", "release_channel": "STABLE", "git_tag": "v2.6.0", "releases": []}
 
 
 _MANIFEST = load_release_manifest()
@@ -29,7 +29,7 @@ _MANIFEST = load_release_manifest()
 
 class Settings(BaseSettings):
     APP_NAME: str = "UNION GROWTH OS"
-    APP_VERSION: str = str(_MANIFEST.get("current_version", "2.5.3"))
+    APP_VERSION: str = str(_MANIFEST.get("current_version", "2.6.0"))
     ENVIRONMENT: str = os.getenv("ENVIRONMENT") or (
         "production" if os.getenv("SOURCE_COMMIT", "local") not in ("", "local", "unknown") else "development"
     )

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { MetricStrip, OriginBadge, StatusPill } from "@/components/DesignSystem";
 import { ConversationalAutomationPanel } from "@/components/ConversationalAutomationAndAnalytics";
+import { translateAgentLabel, translateEnumLabel } from "@/lib/plainLanguage";
 
 export function AIAutonomyAndOpsWorkspace({
   mode,
@@ -143,13 +144,17 @@ export function AIAutonomyAndOpsWorkspace({
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {ceoData.goals.map((g: any) => (
-              <div key={g.id} className="p-4 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] space-y-2 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300">{g.period}</span>
+              <div key={g.id} className="p-4 rounded-xl bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold px-2.5 py-0.5 rounded bg-[var(--ug-accent-soft)] text-[var(--ug-accent-fg)]">
+                    {translateEnumLabel(g.period)}
+                  </span>
                   <OriginBadge origin={g.data_origin} />
                 </div>
                 <div className="font-semibold text-[var(--ug-text-primary)]">{g.title}</div>
-                <div className="text-sm font-semibold text-emerald-400 tabular-nums">Atual: {g.current_value} / Meta: {g.target_value} {g.unit}</div>
+                <div className="text-sm font-semibold text-[var(--ug-success-fg)] tabular-nums">
+                  Atual: {g.current_value} / Meta: {g.target_value} {g.unit === "BRL" ? "R$" : g.unit}
+                </div>
               </div>
             ))}
           </div>
@@ -178,7 +183,7 @@ export function AIAutonomyAndOpsWorkspace({
                 setLoading(false);
               }
             }}
-            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs"
+            className="min-h-[36px] px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs"
           >
             Regenerar Missões Diárias
           </button>
@@ -186,14 +191,16 @@ export function AIAutonomyAndOpsWorkspace({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {ceoDailyPlan?.tasks?.map((task: any) => (
             <div key={task.id} className="ug-card rounded-xl p-5 space-y-2.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] font-semibold text-xs">{task.target_agent}</span>
-                <StatusPill status={task.status === "COMPLETED" ? "EXECUTED" : "PENDING"} label={task.priority} />
+              <div className="flex items-center justify-between gap-2">
+                <span className="px-2 py-0.5 rounded bg-[var(--ug-accent-soft)] text-[var(--ug-accent-fg)] font-semibold text-xs">
+                  {translateAgentLabel(task.target_agent)}
+                </span>
+                <StatusPill status={task.status === "COMPLETED" ? "EXECUTED" : "PENDING"} label={translateEnumLabel(task.priority)} />
               </div>
               <div className="font-semibold text-[var(--ug-text-primary)] text-sm">{task.title}</div>
               <p className="text-[var(--ug-text-secondary)]">{task.objective}</p>
               <div className="flex items-center justify-between pt-2 border-t border-[var(--ug-border-subtle)]">
-                <span className="text-[var(--ug-text-muted)]">Status: <strong>{task.status}</strong></span>
+                <span className="text-[var(--ug-text-muted)]">Status: <strong>{translateEnumLabel(task.status)}</strong></span>
                 {task.status !== "COMPLETED" && (
                   <button
                     type="button"
@@ -205,7 +212,7 @@ export function AIAutonomyAndOpsWorkspace({
                       await onReload();
                       showNotice(`Missão ${task.id} concluída!`);
                     }}
-                    className="px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium"
+                    className="min-h-[34px] px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium"
                   >
                     Concluir Missão
                   </button>
@@ -233,15 +240,15 @@ export function AIAutonomyAndOpsWorkspace({
             <h1 className="text-lg font-semibold text-[var(--ug-text-primary)]">
               Monitoramento Contínuo, Saúde &amp; Autorrecuperação Segura
             </h1>
-            <p className="text-[11px] text-[var(--ug-text-muted)]">
+            <p className="text-xs text-[var(--ug-text-muted)]">
               {monitoringData?.separation_disclaimer ||
-                "Disponibilidade (health/latência/DB/APScheduler) separada do Scorecard de Maturidade e da IA."}
+                "Disponibilidade (health/latência/banco/rotinas) separada do Scorecard de Maturidade e da IA."}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <StatusPill
               status={monitoringData?.overall_status === "DEGRADED" ? "FAILED" : monitoringData?.overall_status === "ATTENTION" ? "PENDING" : "EXECUTED"}
-              label={monitoringData?.overall_status || "OPERATIONAL"}
+              label={translateEnumLabel(monitoringData?.overall_status || "OPERATIONAL")}
             />
             <button
               type="button"
@@ -280,15 +287,15 @@ export function AIAutonomyAndOpsWorkspace({
             {
               key: "pg",
               label: "PostgreSQL 16",
-              value: opDashboard?.database_status?.connection || String(monDb.status || "HEALTHY").toUpperCase(),
-              subtext: `${opDashboard?.database_status?.total_records_monitored || 0} reg • Fallback: ${monDb.is_fallback ? "SIM" : "NÃO"}`,
+              value: opDashboard?.database_status?.connection || translateEnumLabel(monDb.status || "HEALTHY"),
+              subtext: `${opDashboard?.database_status?.total_records_monitored || 0} reg • Fallback: ${monDb.is_fallback ? "Sim" : "Não"}`,
               origin: "REAL",
               source: "SELECT 1",
             },
             {
               key: "sch",
               label: "APScheduler Nativo",
-              value: `${monSched.jobs_count ?? monSched.jobs_registered ?? 0} jobs`,
+              value: `${monSched.jobs_count ?? monSched.jobs_registered ?? 0} rotinas`,
               subtext: `Ativas: ${monSched.active_cron_rules ?? "-"} • Atrasos: ${monSched.delayed_jobs_count ?? 0} • 0% n8n`,
               origin: "REAL",
               source: "APScheduler",
@@ -296,7 +303,7 @@ export function AIAutonomyAndOpsWorkspace({
             {
               key: "deploy",
               label: "Deploy & Backup SHA-256",
-              value: `v${monitoringData?.version || opDashboard?.coolify_status?.version || "2.5.3"}`,
+              value: `v${monitoringData?.version || opDashboard?.coolify_status?.version || "2.6.0"}`,
               subtext: `Commit ${String(monitoringData?.git_commit || opDashboard?.coolify_status?.git_commit || "local").slice(0, 8)} • ${monBkp.local_files_count ?? 0} bkp`,
               origin: "REAL",
               source: "Release + Backup",
@@ -323,7 +330,7 @@ export function AIAutonomyAndOpsWorkspace({
                     <div key={inc.id} className="px-5 py-3 space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-[var(--ug-text-primary)]">{inc.title}</span>
-                        <StatusPill status={inc.status === "RESOLVED" ? "EXECUTED" : "FAILED"} label={`${inc.severity} • ${inc.status}`} />
+                        <StatusPill status={inc.status === "RESOLVED" ? "EXECUTED" : "FAILED"} label={`${translateEnumLabel(inc.severity)} • ${translateEnumLabel(inc.status)}`} />
                       </div>
                       <div className="text-xs text-[var(--ug-text-muted)]">
                         Serviço: {inc.service_name} • Ocorrências: {inc.occurrences} • Recuperações: {inc.recovery_attempts}/{inc.max_recovery_attempts}
@@ -353,7 +360,7 @@ export function AIAutonomyAndOpsWorkspace({
                         {chk.source} • {chk.latency_ms}ms
                       </span>
                     </div>
-                    <StatusPill status={chk.status === "OK" ? "EXECUTED" : "PENDING"} label={chk.status} />
+                    <StatusPill status={chk.status === "OK" ? "EXECUTED" : "PENDING"} label={chk.status === "OK" ? "OK" : translateEnumLabel(chk.status)} />
                   </div>
                 ))}
               </div>
@@ -371,26 +378,26 @@ export function AIAutonomyAndOpsWorkspace({
                 await onReload();
                 showNotice(`Auditoria Semanal SEO executada! Score: ${r.audit_score}/100`);
               }}
-              className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs"
+              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs"
             >
               Executar Auditoria Semanal de SEO
             </button>
           </div>
-          <div className="divide-y divide-white/[0.05] text-xs">
+          <div className="divide-y divide-[var(--ug-border-subtle)] text-xs">
             {opDashboard?.daily_routines_status?.map((r: any, idx: number) => (
               <div key={idx} className="px-5 py-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="font-mono text-indigo-400 mr-2">{r.hour}</span>
+                  <span className="font-mono text-[var(--ug-accent-fg)] mr-2">{r.hour}</span>
                   <span className="font-medium text-[var(--ug-text-primary)]">{r.routine}</span>
-                  <span className="text-[var(--ug-text-muted)] ml-2">({r.agent})</span>
+                  <span className="text-[var(--ug-text-muted)] ml-2">({translateAgentLabel(r.agent)})</span>
                 </div>
-                <StatusPill status="EXECUTED" label={r.status} />
+                <StatusPill status="EXECUTED" label={translateEnumLabel(r.status)} />
               </div>
             ))}
           </div>
         </div>
         {systemAlerts?.length > 0 && (
-          <div className="ug-card rounded-xl divide-y divide-white/[0.05]">
+          <div className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)]">
             {systemAlerts.map((a: any) => (
               <div key={a.id} className="px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div>
@@ -405,7 +412,7 @@ export function AIAutonomyAndOpsWorkspace({
                       await onReload();
                       showNotice("Alerta resolvido!");
                     }}
-                    className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.05] text-[var(--ug-text-primary)]"
+                    className="min-h-[34px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)]"
                   >
                     Marcar Resolvido
                   </button>
@@ -485,7 +492,9 @@ export function AIAutonomyAndOpsWorkspace({
             <div key={req.id} className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div>
                 <div className="font-semibold text-[var(--ug-text-primary)] text-sm">{req.title}</div>
-                <div className="text-[var(--ug-text-muted)]">Agente: {req.agent_id} • {req.action_type} • Status: {req.status}</div>
+                <div className="text-[var(--ug-text-muted)]">
+                  Responsável: {translateAgentLabel(req.agent_id)} • {translateEnumLabel(req.action_type)} • Status: {translateEnumLabel(req.status)}
+                </div>
               </div>
               {req.status === "PENDING" && (
                 <div className="flex gap-2">
@@ -502,7 +511,7 @@ export function AIAutonomyAndOpsWorkspace({
                       await onReload();
                       showNotice("Solicitação aprovada!");
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+                    className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
                   >
                     Aprovar
                   </button>
@@ -516,7 +525,7 @@ export function AIAutonomyAndOpsWorkspace({
                       await onReload();
                       showNotice("Solicitação rejeitada.");
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-600 text-white font-semibold"
+                    className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-red-700 hover:bg-red-600 text-white font-semibold"
                   >
                     Rejeitar
                   </button>
@@ -560,7 +569,7 @@ export function AIAutonomyAndOpsWorkspace({
             <div key={preset.label} className="p-3 rounded-xl bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] flex flex-col justify-between gap-2.5 text-xs">
               <div className="space-y-1">
                 <div className="font-semibold text-[var(--ug-text-primary)]">{preset.label}</div>
-                <div className="text-[11px] text-indigo-300 font-mono">{preset.flow}</div>
+                <div className="text-xs text-[var(--ug-accent-fg)] font-mono">{preset.flow}</div>
               </div>
               <button
                 type="button"
@@ -572,7 +581,7 @@ export function AIAutonomyAndOpsWorkspace({
                   await onReload();
                   showNotice(res.rule?.name ? `Template ativado: ${res.rule.name}` : "Automação nativa criada!");
                 }}
-                className="w-full py-1.5 rounded-lg border border-indigo-500/35 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 font-medium"
+                className="w-full min-h-[36px] py-1.5 rounded-lg border border-[var(--ug-accent-border)] bg-[var(--ug-accent-soft)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-accent-fg)] font-medium"
               >
                 Ativar Preset em 1 Clique
               </button>
@@ -635,17 +644,17 @@ export function AIAutonomyAndOpsWorkspace({
             <div className="space-y-0.5 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-medium text-[var(--ug-text-primary)]">{r.name}</span>
-                <span className="px-2 py-0.5 rounded bg-indigo-500/12 text-[var(--ug-accent-fg)] text-xs">
-                  {uiMode === "SIMPLE" ? r.frequency_label : `${r.trigger_type} • ${r.frequency_label}`}
+                <span className="px-2 py-0.5 rounded bg-[var(--ug-accent-soft)] text-[var(--ug-accent-fg)] text-xs">
+                  {uiMode === "SIMPLE" ? r.frequency_label : `${translateEnumLabel(r.trigger_type)} • ${r.frequency_label}`}
                 </span>
                 <span className={`px-2 py-0.5 rounded text-xs font-medium ${r.is_active ? "bg-emerald-500/15 text-[var(--ug-success-fg)]" : "bg-amber-500/15 text-[var(--ug-warning-fg)]"}`}>
                   {r.is_active ? "Ativa" : "Pausada"}
                 </span>
               </div>
               <div className="text-xs text-[var(--ug-text-muted)] tabular-nums">
-                {uiMode === "ADVANCED" ? `Agente: ${r.action_agent} • ` : ""}Execuções: <strong>{r.run_count}</strong> • Estado:{" "}
+                {uiMode === "ADVANCED" ? `Responsável: ${translateAgentLabel(r.action_agent)} • ` : ""}Execuções: <strong>{r.run_count}</strong> • Estado:{" "}
                 <strong className={r.is_active ? "text-[var(--ug-success-fg)]" : "text-[var(--ug-warning-fg)]"}>
-                  {!r.is_active ? "Pausada" : r.last_status === "READY" ? "Pronta" : r.last_status}
+                  {!r.is_active ? "Pausada" : translateEnumLabel(r.last_status)}
                 </strong>
               </div>
             </div>
@@ -660,7 +669,7 @@ export function AIAutonomyAndOpsWorkspace({
                   await onReload();
                   showNotice(`Automação '${r.name}' ${res.is_active ? "retomada" : "pausada"} (APScheduler sincronizado).`);
                 }}
-                className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] text-xs font-medium"
+                className="min-h-[34px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] text-xs font-medium"
               >
                 {r.is_active ? "Pausar" : "Retomar"}
               </button>
@@ -671,7 +680,7 @@ export function AIAutonomyAndOpsWorkspace({
                   await onReload();
                   showNotice(`Automação '${r.name}' executada!`);
                 }}
-                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-medium"
+                className="min-h-[34px] px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium"
               >
                 Executar Agora
               </button>
@@ -681,9 +690,9 @@ export function AIAutonomyAndOpsWorkspace({
                   onClick={async () => {
                     const res = await apiFetch(`/api/v1/automations/${r.id}/run`, { method: "POST", body: JSON.stringify({ simulate_transient_failure: true }) });
                     await onReload();
-                    showNotice(`Retry com Backoff validado: ${res.status} na tentativa #${res.attempt_number}!`);
+                    showNotice(`Retry com Backoff validado: ${translateEnumLabel(res.status)} na tentativa #${res.attempt_number}!`);
                   }}
-                  className="px-2.5 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.04] text-[var(--ug-text-secondary)] text-[11px]"
+                  className="min-h-[34px] px-2.5 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] text-xs"
                 >
                   Testar Retry + Backoff
                 </button>

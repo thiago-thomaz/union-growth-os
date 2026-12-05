@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { CheckCircle2, GitCommit, ShieldCheck, Sparkles, Tag, Wrench } from "lucide-react";
 import { Drawer, StatusPill } from "@/components/DesignSystem";
 import { LegacyMenuId } from "@/lib/navigation";
+import { translateEnumLabel } from "@/lib/plainLanguage";
 
 export function ReleaseHistoryDrawer({
   open,
@@ -42,15 +43,17 @@ export function ReleaseHistoryDrawer({
     fetchReleases();
   }, [open, fetchReleases]);
 
-  const semver = versionInfo?.semver || { major: 2, minor: 5, patch: 2 };
+  const semver = versionInfo?.semver || { major: 2, minor: 6, patch: 0 };
   const releases = releasesData?.releases || [];
+  const envLabel = translateEnumLabel(versionInfo?.environment_label || versionInfo?.environment || "PRODUCTION");
+  const stateLabel = translateEnumLabel(versionInfo?.platform_state || "STABLE");
 
   return (
     <Drawer
       open={open}
       onClose={onClose}
-      title={`UNION GROWTH OS • v${versionInfo?.version || "2.5.3"}`}
-      subtitle={`${versionInfo?.environment_label || "PRODUCTION"} | ${versionInfo?.platform_state || "STABLE"} • Build ${versionInfo?.short_commit || "local"}`}
+      title={`UNION GROWTH OS • v${versionInfo?.version || "2.6.0"}`}
+      subtitle={`${envLabel} | ${stateLabel} • Compilação ${versionInfo?.short_commit || "local"}`}
       widthClass="max-w-2xl"
     >
       <div className="space-y-5 text-xs">
@@ -65,7 +68,7 @@ export function ReleaseHistoryDrawer({
             </div>
             <StatusPill
               status={versionInfo?.health?.healthy !== false ? "EXECUTED" : "FAILED"}
-              label={versionInfo?.platform_state || "STABLE"}
+              label={stateLabel}
             />
           </div>
 
@@ -73,12 +76,12 @@ export function ReleaseHistoryDrawer({
             <div className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)]">
               <div className="text-[var(--ug-text-muted)]">Versão</div>
               <div className="font-semibold text-[var(--ug-text-primary)] tabular-nums">
-                v{versionInfo?.version || "2.5.3"}
+                v{versionInfo?.version || "2.6.0"}
               </div>
             </div>
             <div className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)]">
               <div className="text-[var(--ug-text-muted)]">Ambiente</div>
-              <div className="font-semibold text-[var(--ug-accent-fg)]">{versionInfo?.environment_label || "PRODUCTION"}</div>
+              <div className="font-semibold text-[var(--ug-accent-fg)]">{envLabel}</div>
             </div>
             <div className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)]">
               <div className="text-[var(--ug-text-muted)]">Commit</div>
@@ -98,8 +101,14 @@ export function ReleaseHistoryDrawer({
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-[var(--ug-text-muted)]">
             <span>
-              Banco: <strong className="text-[var(--ug-text-secondary)]">{versionInfo?.health?.database?.engine || "postgresql"}</strong> •{" "}
-              Scheduler: <strong className="text-[var(--ug-text-secondary)]">{versionInfo?.health?.scheduler_jobs ?? 127} jobs</strong>
+              Banco:{" "}
+              <strong className="text-[var(--ug-text-secondary)]">
+                {versionInfo?.health?.database?.engine === "postgresql" ? "PostgreSQL" : versionInfo?.health?.database?.engine || "PostgreSQL"}
+              </strong>{" "}
+              • Rotinas:{" "}
+              <strong className="text-[var(--ug-text-secondary)]">
+                {versionInfo?.health?.scheduler_jobs ?? 128} tarefas ativas
+              </strong>
             </span>
             <button
               type="button"
@@ -162,8 +171,8 @@ export function ReleaseHistoryDrawer({
 
                   <div className="flex flex-wrap gap-2 text-xs text-[var(--ug-text-muted)]">
                     <span>Tag: <code className="text-[var(--ug-accent-fg)]">{rel.git_tag}</code></span>
-                    <span>• Deploy: <strong>{rel.deploy_status}</strong></span>
-                    <span>• Ambiente: <strong className="uppercase">{rel.environment}</strong></span>
+                    <span>• Implantação: <strong>{translateEnumLabel(rel.deploy_status)}</strong></span>
+                    <span>• Ambiente: <strong>{translateEnumLabel(rel.environment)}</strong></span>
                     {rel.commit_sha && <span>• Commit: <code className="font-mono">{String(rel.commit_sha).slice(0, 8)}</code></span>}
                   </div>
 

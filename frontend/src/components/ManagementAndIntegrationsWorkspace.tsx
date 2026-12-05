@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import { Activity, CheckCircle2, Download, ExternalLink, KeyRound, Link2Off, Lock, ShieldCheck } from "lucide-react";
-import { MetricStrip, OriginBadge, PlainOrientationBar, StatusPill } from "@/components/DesignSystem";
+import { MetricStrip, OriginBadge, PaginationBar, PlainOrientationBar, SectionCard, StatusPill } from "@/components/DesignSystem";
+import { ExecutiveBarChart, ExecutiveDonutChart } from "@/components/Charts";
 import { AnalyticsAttributionPanel } from "@/components/ConversationalAutomationAndAnalytics";
 import { BrandIntelligenceCenter } from "@/components/BrandAndOnboardingHub";
 import { PlansAndUsagePanel } from "@/components/AIEnginesHubWorkspace";
@@ -143,14 +144,28 @@ export function FinanceAndReportsWorkspace({
   onReload,
   showNotice,
 }: any) {
+  const [finShowTestRecords, setFinShowTestRecords] = useState(false);
+  const [finPage, setFinPage] = useState(1);
+
   if (mode === "finance") {
+    const allRecords: any[] = financeData?.records || [];
+    const realRecords = allRecords.filter(
+      (r: any) => !["TEST", "SANDBOX", "SIMULATION"].includes((r.data_origin || "REAL").toUpperCase())
+    );
+    const filteredRecords = finShowTestRecords ? allRecords : realRecords;
+    const finPageSize = 15;
+    const pagedRecords = filteredRecords.slice((finPage - 1) * finPageSize, finPage * finPageSize);
+    const revBrl = Number(financeData?.kpis?.real_revenue || 0);
+    const costBrl = Number(financeData?.kpis?.real_total_costs ?? Math.max(0, revBrl - Number(financeData?.kpis?.real_profit || 0)));
+    const profitBrl = Number(financeData?.kpis?.real_profit || 0);
+
     return (
-      <div className="space-y-5 max-w-7xl mx-auto ug-fade-in">
+      <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
+          <h1 className="text-xl font-semibold tracking-tight text-[var(--ug-text-primary)]">
             Financeiro, ROI &amp; Razão Contábil
           </h1>
-          <p className="text-xs text-[var(--ug-text-muted)]">
+          <p className="text-xs sm:text-sm text-[var(--ug-text-muted)]">
             Separação rigorosa entre lançamentos reais, estimativas, metas e simulações.
           </p>
         </div>
@@ -160,7 +175,7 @@ export function FinanceAndReportsWorkspace({
             {
               key: "rev",
               label: "Receita Real / Importada",
-              value: formatBRL(financeData.kpis.real_revenue),
+              value: formatBRL(revBrl),
               origin: "IMPORTED",
               source: "Razão Financeiro",
               period: "Acumulado",
@@ -168,7 +183,7 @@ export function FinanceAndReportsWorkspace({
             {
               key: "prof",
               label: "Lucro Líquido Real",
-              value: formatBRL(financeData.kpis.real_profit),
+              value: formatBRL(profitBrl),
               origin: "REAL",
               source: "PostgreSQL",
               period: "Líquido",
@@ -189,24 +204,57 @@ export function FinanceAndReportsWorkspace({
           ]}
         />
 
-        <div className="ug-card rounded-xl p-5 space-y-4">
+        {/* Visualizações Executivas Financeiras */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <SectionCard
+            title="Receita Real vs. Custos & Resultado"
+            subtitle="Consolidado financeiro auditável sem registros QA"
+            badge={<OriginBadge origin="REAL" />}
+          >
+            <ExecutiveBarChart
+              unitLabel="BRL (R$)"
+              data={[
+                { key: "rev", label: "Receita Real", value: revBrl, displayValue: formatBRL(revBrl), color: "var(--ug-chart-2)" },
+                { key: "cost", label: "Custos & Mídia", value: costBrl, displayValue: formatBRL(costBrl), color: "var(--ug-chart-4)" },
+                { key: "profit", label: "Lucro Líquido", value: Math.max(0, profitBrl), displayValue: formatBRL(profitBrl), color: "var(--ug-chart-1)" },
+              ]}
+            />
+          </SectionCard>
+
+          <SectionCard
+            title="Composição Financeira"
+            subtitle="Distribuição proporcional de margem e custos"
+            badge={<OriginBadge origin="REAL" />}
+          >
+            <ExecutiveDonutChart
+              centerValue={formatPercentBR(financeData.kpis.margin_pct || 0)}
+              centerLabel="Margem real"
+              slices={[
+                { key: "profit", label: "Lucro Líquido", value: Math.max(0, profitBrl), displayValue: formatBRL(profitBrl), color: "var(--ug-chart-2)" },
+                { key: "cost", label: "Custos Totais", value: Math.max(0, costBrl), displayValue: formatBRL(costBrl), color: "var(--ug-chart-4)" },
+              ]}
+            />
+          </SectionCard>
+        </div>
+
+        <div className="ug-card rounded-2xl p-5 space-y-4">
           <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
             Registrar / Importar Lançamento Financeiro (Sem Mistura de Simulações)
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-5 gap-3 text-xs">
-            <select value={finType} onChange={(e) => setFinType(e.target.value)} aria-label="Tipo financeiro" className="px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]">
-              <option value="REVENUE">Receita (REVENUE)</option>
-              <option value="EXPENSE">Despesa Operacional (EXPENSE)</option>
-              <option value="AD_SPEND">Investimento em Mídia (AD_SPEND)</option>
+            <select value={finType} onChange={(e) => setFinType(e.target.value)} aria-label="Tipo financeiro" className="ug-input">
+              <option value="REVENUE">Receita Confirmada</option>
+              <option value="EXPENSE">Despesa Operacional</option>
+              <option value="AD_SPEND">Investimento em Mídia</option>
             </select>
-            <input type="number" value={finAmount} onChange={(e) => setFinAmount(e.target.value)} placeholder="Valor R$" aria-label="Valor financeiro" className="px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)] tabular-nums" />
-            <select value={finOrigin} onChange={(e) => setFinOrigin(e.target.value)} aria-label="Origem do dado" className="px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]">
-              <option value="REAL">DADO REAL</option>
-              <option value="IMPORTED">DADO IMPORTADO</option>
-              <option value="ESTIMATED">ESTIMATIVA</option>
-              <option value="GOAL">META</option>
+            <input type="number" value={finAmount} onChange={(e) => setFinAmount(e.target.value)} placeholder="Valor R$" aria-label="Valor financeiro" className="ug-input tabular-nums" />
+            <select value={finOrigin} onChange={(e) => setFinOrigin(e.target.value)} aria-label="Origem do dado" className="ug-input">
+              <option value="REAL">Dado Real</option>
+              <option value="IMPORTED">Dado Importado</option>
+              <option value="ESTIMATED">Estimativa</option>
+              <option value="GOAL">Meta</option>
             </select>
-            <input value={finDesc} onChange={(e) => setFinDesc(e.target.value)} placeholder="Descrição" aria-label="Descrição do lançamento" className="px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
+            <input value={finDesc} onChange={(e) => setFinDesc(e.target.value)} placeholder="Descrição" aria-label="Descrição do lançamento" className="ug-input" />
             <button
               type="button"
               onClick={async () => {
@@ -223,31 +271,89 @@ export function FinanceAndReportsWorkspace({
                 await onReload();
                 showNotice("Lançamento registrado!");
               }}
-              className="py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
+              className="min-h-[38px] py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
             >
               Registrar Lançamento
             </button>
           </div>
         </div>
 
-        <div className="ug-card rounded-xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
-            Razão de Lançamentos Financeiros
-          </div>
-          <div className="divide-y divide-[var(--ug-border-subtle)]">
-            {financeData.records.map((r: any) => (
-              <div key={r.id} className="px-5 py-3 flex items-center justify-between text-xs gap-2">
-                <div className="text-[var(--ug-text-secondary)]">
-                  <strong className="text-[var(--ug-text-primary)]">{translateEnumLabel(r.record_type)}</strong> • {r.description} ({formatDateBR(r.period_date)})
-                </div>
-                <div className="flex items-center gap-3 shrink-0 tabular-nums">
-                  <span className="font-semibold text-[var(--ug-text-primary)]">{formatBRL(r.amount)}</span>
-                  <OriginBadge origin={r.data_origin} />
-                </div>
+        <SectionCard
+          title="Razão de Lançamentos Financeiros"
+          subtitle={finShowTestRecords ? "Exibindo todos os lançamentos, incluindo testes QA e simulações" : "Exibindo apenas lançamentos reais e metas cadastradas (padrão)"}
+          action={
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setFinShowTestRecords(false);
+                  setFinPage(1);
+                }}
+                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium border transition ${
+                  !finShowTestRecords
+                    ? "bg-indigo-600 text-white border-indigo-500"
+                    : "border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
+                }`}
+              >
+                Somente Reais ({realRecords.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFinShowTestRecords(true);
+                  setFinPage(1);
+                }}
+                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium border transition ${
+                  finShowTestRecords
+                    ? "bg-indigo-600 text-white border-indigo-500"
+                    : "border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
+                }`}
+              >
+                Todos / Incluir Testes ({allRecords.length})
+              </button>
+            </div>
+          }
+        >
+          {filteredRecords.length === 0 ? (
+            <div className="text-xs text-[var(--ug-text-muted)] py-4">
+              Nenhum lançamento real encontrado com este filtro. Alterne para &ldquo;Todos / Incluir Testes&rdquo; ou registre um novo lançamento acima.
+            </div>
+          ) : (
+            <>
+              <div className="ug-table-wrap">
+                <table className="ug-table">
+                  <thead>
+                    <tr>
+                      <th>Tipo</th>
+                      <th>Descrição</th>
+                      <th>Data</th>
+                      <th>Valor</th>
+                      <th>Origem</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pagedRecords.map((r: any) => (
+                      <tr key={r.id}>
+                        <td className="font-semibold text-[var(--ug-text-primary)]">{translateEnumLabel(r.record_type)}</td>
+                        <td className="text-[var(--ug-text-secondary)]">{r.description}</td>
+                        <td className="tabular-nums text-[var(--ug-text-muted)] whitespace-nowrap">{formatDateBR(r.period_date)}</td>
+                        <td className="font-semibold text-[var(--ug-text-primary)] tabular-nums whitespace-nowrap">{formatBRL(r.amount)}</td>
+                        <td><OriginBadge origin={r.data_origin} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            ))}
-          </div>
-        </div>
+              <PaginationBar
+                total={filteredRecords.length}
+                pageSize={finPageSize}
+                page={finPage}
+                onPageChange={setFinPage}
+                itemLabel="lançamentos"
+              />
+            </>
+          )}
+        </SectionCard>
       </div>
     );
   }
@@ -277,7 +383,7 @@ export function FinanceAndReportsWorkspace({
           <div>
             <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Relatório Executivo Consolidado</h2>
             <p className="text-xs text-[var(--ug-text-muted)] mt-0.5">
-              Empresa: {reportsData.tenant?.brand_name || reportsData.tenant?.name || "—"} • Plano: {reportsData.tenant?.plan_tier || "—"}
+              Empresa: {reportsData.tenant?.brand_name || reportsData.tenant?.name || "—"} • Plano: {translateEnumLabel(reportsData.tenant?.plan_tier, "—")}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -402,7 +508,7 @@ export function FinanceAndReportsWorkspace({
                   <tr>
                     <td className="px-4 py-2">Escopo de Dados</td>
                     <td className="px-4 py-2">Origem Auditável</td>
-                    <td className="px-4 py-2">REAL_ONLY (TEST / SIMULATION / DEMO excluídos)</td>
+                    <td className="px-4 py-2">Somente dados reais verificados (registros QA/Sandbox isolados)</td>
                   </tr>
                 </tbody>
               </table>
@@ -535,8 +641,8 @@ export function IntegrationsAndSettingsWorkspace({
                     const inputId = `ug-intg-${intg.provider_key}-${rk}`;
                     return (
                       <div key={rk}>
-                        <label htmlFor={inputId} className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-0.5">
-                          {rk.replace(/_/g, " ").toUpperCase()}
+                        <label htmlFor={inputId} className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-0.5 capitalize">
+                          {rk.replace(/_/g, " ")}
                         </label>
                         <input
                           id={inputId}
@@ -648,7 +754,7 @@ export function IntegrationsAndSettingsWorkspace({
               <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Logs de Execução dos Agentes de IA</h2>
             </div>
             <div className="divide-y divide-[var(--ug-border-subtle)] max-h-[520px] overflow-y-auto text-xs">
-              {auditData.agent_execution_logs.map((l: any) => (
+              {auditData.agent_execution_logs.slice(0, 20).map((l: any) => (
                 <div key={l.id} className="px-5 py-3 space-y-1">
                   <div className="flex justify-between font-semibold text-[var(--ug-accent-fg)]">
                     <span>{l.agent_name}</span>
@@ -665,7 +771,7 @@ export function IntegrationsAndSettingsWorkspace({
               <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Trilha de Auditoria &amp; Segurança</h2>
             </div>
             <div className="divide-y divide-[var(--ug-border-subtle)] max-h-[520px] overflow-y-auto text-xs">
-              {auditData.audit_logs.map((a: any) => (
+              {auditData.audit_logs.slice(0, 20).map((a: any) => (
                 <div key={a.id} className="px-5 py-3 space-y-1">
                   <div className="flex justify-between font-semibold text-[var(--ug-success-fg)]">
                     <span>{a.action}</span>

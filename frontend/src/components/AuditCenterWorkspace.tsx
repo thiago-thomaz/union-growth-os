@@ -2,7 +2,10 @@
 
 import React, { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, DatabaseBackup, Play, ShieldCheck, Wrench } from "lucide-react";
-import { FilterTabBar, MetricStrip, OriginBadge, PlainOrientationBar, StatusPill } from "@/components/DesignSystem";
+import { FilterTabBar, MetricStrip, OriginBadge, PlainOrientationBar, SectionCard, StatusPill } from "@/components/DesignSystem";
+import { ExecutiveBarChart } from "@/components/Charts";
+import { formatDateBR } from "@/lib/formatters";
+import { translateEnumLabel } from "@/lib/plainLanguage";
 
 export function AuditCenterWorkspace({
   auditData,
@@ -219,7 +222,7 @@ export function AuditCenterWorkspace({
 
       {restoreResult && (
         <div className="ug-card rounded-xl p-4 border border-emerald-500/30 text-xs space-y-1">
-          <div className="font-semibold text-emerald-400 flex items-center gap-1.5">
+          <div className="font-semibold text-[var(--ug-success-fg)] flex items-center gap-1.5">
             <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
             <span>Teste de Recuperação Isolada Concluído (Produção Preservada)</span>
           </div>
@@ -240,15 +243,31 @@ export function AuditCenterWorkspace({
             {Object.entries(dimensions7).map(([k, d]: [string, any]) => (
               <div key={k} className="ug-card rounded-xl p-4 space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-[var(--ug-text-primary)]">{d.dimension}</span>
-                  <span className="font-bold text-indigo-400 tabular-nums">{d.score}/100</span>
+                  <span className="font-semibold text-[var(--ug-text-primary)]">{translateEnumLabel(d.dimension)}</span>
+                  <span className="font-bold text-[var(--ug-accent-fg)] tabular-nums">{d.score}/100</span>
                 </div>
-                <div className="text-[11px] text-[var(--ug-text-muted)]">
+                <div className="text-xs text-[var(--ug-text-muted)]">
                   {d.pillars_count} pilares ({(d.pillars || []).join(", ")})
                 </div>
               </div>
             ))}
           </div>
+
+          <SectionCard
+            title="Comparativo das 7 Dimensões de Maturidade"
+            subtitle="Consolidado real dos 31 pilares sem inflar notas"
+            badge={<OriginBadge origin="REAL" />}
+          >
+            <ExecutiveBarChart
+              unitLabel="Nota (0–100)"
+              data={Object.entries(dimensions7).map(([k, d]: [string, any]) => ({
+                key: k,
+                label: translateEnumLabel(d.dimension),
+                value: Number(d.score || 0),
+                displayValue: `${d.score}/100`,
+              }))}
+            />
+          </SectionCard>
 
           <div className="ug-card rounded-xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex flex-wrap justify-between items-center gap-2">
@@ -439,18 +458,18 @@ export function AuditCenterWorkspace({
             <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
               Histórico de Auditorias Executadas ({runs.length})
             </div>
-            <div className="divide-y divide-white/[0.05]">
+            <div className="divide-y divide-[var(--ug-border-subtle)]">
               {runs.map((r: any) => (
                 <div key={r.audit_id} className="px-5 py-3 flex items-center justify-between gap-2">
                   <div>
                     <div className="font-semibold text-[var(--ug-text-primary)]">
                       Auditoria #{r.audit_id} • v{r.version} ({r.readiness_status})
                     </div>
-                    <div className="text-[11px] text-[var(--ug-text-muted)]">
-                      Por: {r.triggered_by} • {String(r.created_at || "").slice(0, 19).replace("T", " ")}
+                    <div className="text-xs text-[var(--ug-text-muted)]">
+                      Por: {r.triggered_by} • {formatDateBR(r.created_at, true)}
                     </div>
                   </div>
-                  <span className="font-semibold text-indigo-400 tabular-nums">{r.global_score}/100</span>
+                  <span className="font-semibold text-[var(--ug-accent-fg)] tabular-nums">{r.global_score}/100</span>
                 </div>
               ))}
             </div>
@@ -458,18 +477,18 @@ export function AuditCenterWorkspace({
 
           <div className="ug-card rounded-xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-400" aria-hidden="true" />
+              <AlertTriangle className="w-4 h-4 text-[var(--ug-warning-fg)]" aria-hidden="true" />
               <span>Bloqueios Externos Que Impedem 100/100 ({blockers.length})</span>
             </div>
-            <div className="divide-y divide-white/[0.05]">
+            <div className="divide-y divide-[var(--ug-border-subtle)]">
               {blockers.map((b: any, i: number) => (
                 <div key={i} className="px-5 py-3 space-y-1">
                   <div className="flex justify-between font-semibold text-[var(--ug-text-primary)]">
                     <span>{b.category}</span>
-                    <span className="text-amber-400 tabular-nums">{b.score}/100</span>
+                    <span className="text-[var(--ug-warning-fg)] tabular-nums">{b.score}/100</span>
                   </div>
                   <div className="text-[var(--ug-text-secondary)]">{b.gap}</div>
-                  <div className="text-[11px] text-[var(--ug-text-muted)]">
+                  <div className="text-xs text-[var(--ug-text-muted)]">
                     <strong>Requisito:</strong> {b.external_dependency}
                   </div>
                 </div>
@@ -485,15 +504,15 @@ export function AuditCenterWorkspace({
             <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
               Logs de Execução dos Agentes de IA
             </div>
-            <div className="divide-y divide-white/[0.05] max-h-[520px] overflow-y-auto">
-              {(auditData.agent_execution_logs || []).map((l: any) => (
+            <div className="divide-y divide-[var(--ug-border-subtle)] max-h-[520px] overflow-y-auto">
+              {(auditData.agent_execution_logs || []).slice(0, 30).map((l: any) => (
                 <div key={l.id} className="px-5 py-3 space-y-1">
-                  <div className="flex justify-between font-semibold text-indigo-400">
+                  <div className="flex justify-between font-semibold text-[var(--ug-accent-fg)]">
                     <span>{l.agent_name}</span>
-                    <span className="tabular-nums">{l.duration_ms}ms • {l.status}</span>
+                    <span className="tabular-nums">{l.duration_ms}ms • {translateEnumLabel(l.status)}</span>
                   </div>
                   <div className="text-[var(--ug-text-secondary)]">Tarefa: {l.task_name} • {l.workflow_run_id}</div>
-                  <div className="text-[10px] text-[var(--ug-text-muted)]">{l.created_at}</div>
+                  <div className="text-xs text-[var(--ug-text-muted)]">{formatDateBR(l.created_at, true)}</div>
                 </div>
               ))}
             </div>
@@ -502,15 +521,15 @@ export function AuditCenterWorkspace({
             <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
               Trilha de Auditoria &amp; Segurança
             </div>
-            <div className="divide-y divide-white/[0.05] max-h-[520px] overflow-y-auto">
-              {(auditData.audit_logs || []).map((a: any) => (
+            <div className="divide-y divide-[var(--ug-border-subtle)] max-h-[520px] overflow-y-auto">
+              {(auditData.audit_logs || []).slice(0, 30).map((a: any) => (
                 <div key={a.id} className="px-5 py-3 space-y-1">
-                  <div className="flex justify-between font-semibold text-emerald-400">
+                  <div className="flex justify-between font-semibold text-[var(--ug-success-fg)]">
                     <span>{a.action}</span>
                     <span className="tabular-nums">IP: {a.ip_address}</span>
                   </div>
                   <div className="text-[var(--ug-text-secondary)]">Ator: {a.actor} • {a.resource_type} #{a.resource_id}</div>
-                  <div className="text-[10px] text-[var(--ug-text-muted)]">{a.created_at}</div>
+                  <div className="text-xs text-[var(--ug-text-muted)]">{formatDateBR(a.created_at, true)}</div>
                 </div>
               ))}
             </div>

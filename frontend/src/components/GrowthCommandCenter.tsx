@@ -2,7 +2,7 @@
 
 import React from "react";
 import { Activity, ShieldCheck, TrendingUp } from "lucide-react";
-import { Drawer, OriginBadge, StatusPill } from "@/components/DesignSystem";
+import { Drawer, OriginBadge, ProgressBar, StatusPill } from "@/components/DesignSystem";
 import { UIMode, simplifyTechnicalText } from "@/lib/plainLanguage";
 
 export function BusinessHealthAndScoreDrawer({
@@ -65,22 +65,16 @@ export function BusinessHealthAndScoreDrawer({
             </div>
           </div>
 
-          <div className="ug-card rounded-xl p-4 space-y-2.5">
+          <div className="ug-card rounded-xl p-4 space-y-3">
             {(gs.components || []).map((c: any) => (
-              <div key={c.pillar} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-[var(--ug-text-secondary)]">{c.pillar}</span>
-                  <span className="font-semibold text-[var(--ug-text-primary)] tabular-nums">
-                    {c.score}/{c.max}
-                  </span>
-                </div>
-                <div className="w-full h-1.5 rounded-full bg-[var(--ug-surface-2)] overflow-hidden">
-                  <div
-                    className="h-full bg-indigo-500 rounded-full"
-                    style={{ width: `${Math.round((c.score / (c.max || 20)) * 100)}%` }}
-                  />
-                </div>
-              </div>
+              <ProgressBar
+                key={c.pillar}
+                label={c.pillar}
+                value={Number(c.score || 0)}
+                max={Number(c.max || 20)}
+                valueLabel={`${c.score}/${c.max}`}
+                tone="accent"
+              />
             ))}
           </div>
 
@@ -125,9 +119,9 @@ export function BusinessHealthAndScoreDrawer({
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-semibold text-[var(--ug-text-primary)]">{h.label}</span>
-                    <OriginBadge origin={h.data_origin === "NAO_DISPONIVEL" ? "TEST" : h.data_origin} />
+                    <OriginBadge origin={h.data_origin === "NAO_DISPONIVEL" ? "NAO_DISPONIVEL" : h.data_origin} />
                   </div>
-                  <p className="text-[11px] text-[var(--ug-text-muted)] leading-relaxed">
+                  <p className="text-xs text-[var(--ug-text-muted)] leading-relaxed">
                     {simplifyTechnicalText(h.summary, uiMode)}
                   </p>
                 </div>
@@ -138,9 +132,9 @@ export function BusinessHealthAndScoreDrawer({
               </div>
             ))}
           </div>
-          <div className="flex items-center gap-1.5 text-[11px] text-[var(--ug-text-muted)]">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
-            <span>Dados ausentes de integrações externas nunca são preenchidos com estimativas falsas.</span>
+          <div className="flex items-center gap-1.5 text-xs text-[var(--ug-text-muted)]">
+            <ShieldCheck className="w-3.5 h-3.5 text-[var(--ug-success-fg)] shrink-0" aria-hidden="true" />
+            <span>Métricas externas aparecem apenas após conexão oficial autenticada.</span>
           </div>
         </section>
       </div>

@@ -37,9 +37,11 @@ import {
   getResourceMeta,
 } from "@/lib/navigation";
 import {
+  ModalShell,
   SkeletonCard,
   ToastBanner,
 } from "@/components/DesignSystem";
+import { translateEnumLabel } from "@/lib/plainLanguage";
 import { HomeWorkspace } from "@/components/HomeWorkspace";
 
 const PortalChunkFallback = () => (
@@ -134,15 +136,6 @@ const IntegrationsAndSettingsWorkspace = dynamic(
 
 type MenuId = LegacyMenuId;
 
-const PIPELINE_STAGES = [
-  "NEW_LEAD",
-  "QUALIFICATION",
-  "PROPOSAL",
-  "NEGOTIATION",
-  "CLOSED_WON",
-  "CLOSED_LOST",
-];
-
 function AreaIcon({ areaId, className = "w-4 h-4" }: { areaId: AreaId; className?: string }) {
   switch (areaId) {
     case "inicio":
@@ -198,7 +191,6 @@ export default function UnionGrowthOSPortal() {
   const [crmLeadFilter, setCrmLeadFilter] = useState("");
   const [campFilter, setCampFilter] = useState("");
   const [intgStatusFilter, setIntgStatusFilter] = useState<"ALL" | "CONNECTED" | "PENDING">("ALL");
-  const [showRawReportJson, setShowRawReportJson] = useState(false);
 
   // State Stores
   const [meData, setMeData] = useState<any>(null);
@@ -859,114 +851,196 @@ export default function UnionGrowthOSPortal() {
 
   if (!token) {
     return (
-      <div className="min-h-screen flex items-center justify-center ug-bg text-[var(--ug-text-primary)] p-6">
-        <div className="w-full max-w-md ug-card rounded-2xl p-8 shadow-2xl">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="h-10 w-10 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-lg text-white">
+      <div className="min-h-screen ug-bg text-[var(--ug-text-primary)] relative flex flex-col justify-between p-4 sm:p-8">
+        {/* Discreet top bar on login with Theme toggle */}
+        <div className="w-full max-w-6xl mx-auto flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="h-9 w-9 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-sm text-white shadow-sm">
               UG
             </div>
             <div>
-              <h1 className="text-xl font-bold text-[var(--ug-text-primary)] tracking-tight">UNION GROWTH OS</h1>
-              <p className="text-xs text-[var(--ug-text-muted)]">Plataforma Executiva de Growth, Marketing, SEO & CRM</p>
+              <div className="text-sm font-semibold tracking-tight text-[var(--ug-text-primary)]">
+                UNION GROWTH OS
+              </div>
+              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.6.0"} • Workspace Executivo</div>
             </div>
           </div>
-
-          <div className="flex gap-2 mb-6 bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] p-1 rounded-lg">
-            <button
-              type="button"
-              onClick={() => setAuthMode("login")}
-              className={`flex-1 py-2 text-xs font-semibold rounded-md transition ${
-                authMode === "login" ? "bg-indigo-600 text-white" : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
-              }`}
-            >
-              Entrar no Sistema
-            </button>
-            <button
-              type="button"
-              onClick={() => setAuthMode("register")}
-              className={`flex-1 py-2 text-xs font-semibold rounded-md transition ${
-                authMode === "register" ? "bg-indigo-600 text-white" : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
-              }`}
-            >
-              Nova Empresa (Multi-Tenant)
-            </button>
-          </div>
-
-          {authError && (
-            <div role="alert" className="mb-4 p-3 rounded-lg bg-red-500/15 border border-red-500/40 text-[var(--ug-danger-fg)] text-xs font-medium">
-              {authError}
-            </div>
-          )}
-
-          <form onSubmit={handleAuthSubmit} className="space-y-4">
-            {authMode === "register" && (
+          <button
+            type="button"
+            onClick={() => setThemeMode((prev) => (prev === "dark" ? "light" : "dark"))}
+            aria-label={themeMode === "dark" ? "Ativar Modo Claro" : "Ativar Modo Escuro"}
+            className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-text-secondary)] inline-flex items-center gap-1.5 transition"
+          >
+            {themeMode === "dark" ? (
               <>
-                <div>
-                  <label htmlFor="ug-fullname" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Seu Nome Completo</label>
-                  <input
-                    id="ug-fullname"
-                    autoComplete="name"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-sm text-[var(--ug-text-primary)]"
-                    placeholder="Ex: Thiago Thomaz"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="ug-company" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Nome da Empresa / Marca</label>
-                  <input
-                    id="ug-company"
-                    autoComplete="organization"
-                    required
-                    value={companyName}
-                    onChange={(e) => setCompanyName(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-sm text-[var(--ug-text-primary)]"
-                    placeholder="Ex: Union Digital Ltda"
-                  />
-                </div>
+                <Sun className="w-3.5 h-3.5 text-[var(--ug-warning-fg)]" aria-hidden="true" />
+                <span>Modo Claro</span>
+              </>
+            ) : (
+              <>
+                <Moon className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
+                <span>Modo Escuro</span>
               </>
             )}
-            <div>
-              <label htmlFor="ug-email" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">E-mail Corporativo</label>
-              <input
-                id="ug-email"
-                type="email"
-                autoComplete="email"
-                required
-                placeholder="nome@suaempresa.com.br"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-sm text-[var(--ug-text-primary)]"
-              />
-            </div>
-            <div>
-              <label htmlFor="ug-password" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Senha de Acesso</label>
-              <input
-                id="ug-password"
-                type="password"
-                autoComplete={authMode === "login" ? "current-password" : "new-password"}
-                required
-                placeholder="Digite sua senha"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-sm text-[var(--ug-text-primary)]"
-              />
-            </div>
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition"
-            >
-              {authMode === "login" ? "Acessar Central Executiva" : "Criar Workspace & Ativar 12 Agentes"}
-            </button>
-          </form>
+          </button>
+        </div>
 
-          <div className="mt-5 pt-4 border-t border-[var(--ug-border)] text-xs text-[var(--ug-text-muted)] space-y-1">
-            <p className="font-medium text-[var(--ug-text-secondary)]">Acesso protegido e isolado por empresa</p>
-            <p>
-              Credenciais não ficam salvas no navegador. Após acessar, altere ou rotacione sua senha em Configurações → Segurança da Conta.
-            </p>
+        <div className="w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center my-6">
+          {/* Executive positioning showcase */}
+          <div className="hidden lg:block lg:col-span-6 space-y-6 pr-4">
+            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--ug-accent-soft)] border border-[var(--ug-accent-border)] text-xs font-semibold text-[var(--ug-accent-fg)]">
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              Plataforma Autônoma de Crescimento Empresarial
+            </span>
+            <div className="space-y-3">
+              <h1 className="text-3xl xl:text-4xl font-bold tracking-tight text-[var(--ug-text-primary)] leading-tight">
+                UNION GROWTH OS
+              </h1>
+              <p className="text-sm text-[var(--ug-text-secondary)] leading-relaxed max-w-lg">
+                Central executiva multi-tenant que integra CRM comercial, SEO técnico, produção editorial, automações 24/7 nativas em Python e inteligência de receita — sem dados fictícios.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              {[
+                { label: "Receita & Pipeline", desc: "Funil comercial, propostas PDF e razão financeiro com separação real vs. simulação." },
+                { label: "Marketing & SEO", desc: "Auditoria real, clusters de busca, calendário editorial e estúdio criativo." },
+                { label: "12 Agentes & IA", desc: "Governança multimotor com trava gratuita, aprovações humanas e auditoria." },
+                { label: "Segurança Multi-Tenant", desc: "Isolamento estrito por empresa, criptografia e consentimento LGPD." },
+              ].map((item) => (
+                <div key={item.label} className="ug-card rounded-xl p-3.5 space-y-1">
+                  <div className="text-xs font-semibold text-[var(--ug-text-primary)]">{item.label}</div>
+                  <p className="text-xs text-[var(--ug-text-muted)] leading-snug">{item.desc}</p>
+                </div>
+              ))}
+            </div>
           </div>
+
+          {/* Auth Card */}
+          <div className="lg:col-span-6 flex justify-center lg:justify-end">
+            <div className="w-full max-w-md ug-card rounded-2xl p-6 sm:p-8 shadow-2xl">
+              <div className="lg:hidden flex items-center gap-3 mb-5">
+                <div className="h-10 w-10 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-base text-white shrink-0">
+                  UG
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-[var(--ug-text-primary)] tracking-tight">UNION GROWTH OS</h2>
+                  <p className="text-xs text-[var(--ug-text-muted)]">Plataforma Executiva de Growth, Marketing, SEO &amp; CRM</p>
+                </div>
+              </div>
+
+              <div className="mb-5 hidden lg:block">
+                <h2 className="text-lg font-semibold text-[var(--ug-text-primary)]">
+                  {authMode === "login" ? "Acessar sua Central Executiva" : "Criar Nova Empresa (Multi-Tenant)"}
+                </h2>
+                <p className="text-xs text-[var(--ug-text-muted)] mt-0.5">
+                  {authMode === "login"
+                    ? "Entre com suas credenciais corporativas para abrir seu workspace."
+                    : "Provisione um workspace isolado com 12 agentes prontos para operar."}
+                </p>
+              </div>
+
+              <div className="flex gap-1.5 mb-5 bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setAuthMode("login")}
+                  className={`flex-1 min-h-[36px] py-2 text-xs font-semibold rounded-lg transition ${
+                    authMode === "login" ? "bg-indigo-600 text-white shadow-sm" : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
+                  }`}
+                >
+                  Entrar no Sistema
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuthMode("register")}
+                  className={`flex-1 min-h-[36px] py-2 text-xs font-semibold rounded-lg transition ${
+                    authMode === "register" ? "bg-indigo-600 text-white shadow-sm" : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
+                  }`}
+                >
+                  Nova Empresa (Multi-Tenant)
+                </button>
+              </div>
+
+              {authError && (
+                <div role="alert" className="mb-4 p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-[var(--ug-danger-fg)] text-xs font-medium">
+                  {authError}
+                </div>
+              )}
+
+              <form onSubmit={handleAuthSubmit} className="space-y-4">
+                {authMode === "register" && (
+                  <>
+                    <div>
+                      <label htmlFor="ug-fullname" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1.5">Seu Nome Completo</label>
+                      <input
+                        id="ug-fullname"
+                        autoComplete="name"
+                        required
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        className="ug-input"
+                        placeholder="Ex.: Thiago Thomaz"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="ug-company" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1.5">Nome da Empresa / Marca</label>
+                      <input
+                        id="ug-company"
+                        autoComplete="organization"
+                        required
+                        value={companyName}
+                        onChange={(e) => setCompanyName(e.target.value)}
+                        className="ug-input"
+                        placeholder="Ex.: Union Digital Ltda"
+                      />
+                    </div>
+                  </>
+                )}
+                <div>
+                  <label htmlFor="ug-email" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1.5">E-mail Corporativo</label>
+                  <input
+                    id="ug-email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    placeholder="nome@suaempresa.com.br"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="ug-input"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="ug-password" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1.5">Senha de Acesso</label>
+                  <input
+                    id="ug-password"
+                    type="password"
+                    autoComplete={authMode === "login" ? "current-password" : "new-password"}
+                    required
+                    placeholder="Digite sua senha"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="ug-input"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="w-full min-h-[42px] py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition shadow-sm"
+                >
+                  {authMode === "login" ? "Acessar Central Executiva" : "Criar Workspace & Ativar 12 Agentes"}
+                </button>
+              </form>
+
+              <div className="mt-5 pt-4 border-t border-[var(--ug-border-subtle)] text-xs text-[var(--ug-text-muted)] space-y-1">
+                <p className="font-medium text-[var(--ug-text-secondary)]">Acesso protegido e isolado por empresa</p>
+                <p>
+                  Credenciais não ficam salvas no navegador. Após acessar, altere ou rotacione sua senha em Configurações → Segurança da Conta.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="w-full max-w-6xl mx-auto text-center lg:text-left text-xs text-[var(--ug-text-muted)]">
+          UNION GROWTH OS • Arquitetura Multi-Tenant &amp; Auditoria Contínua
         </div>
       </div>
     );
@@ -983,22 +1057,27 @@ export default function UnionGrowthOSPortal() {
         />
       )}
 
-      {/* SIDEBAR MINIMALISTA 3.0 (Linear / Attio inspired) */}
+      {/* SIDEBAR EXECUTIVE INTELLIGENCE (Linear / Attio inspired) */}
       <aside
         aria-label="Navegação principal"
         className={`fixed lg:sticky top-0 left-0 z-40 h-screen ug-sidebar border-r flex flex-col shrink-0 transition-all duration-200 ${
-          sidebarCollapsed ? "w-16" : "w-60"
+          sidebarCollapsed ? "w-16" : "w-64"
         } ${mobileMenuOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
       >
         <div className="p-3 border-b border-[var(--ug-border-subtle)] space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="h-7 w-7 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-xs text-white shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="h-8 w-8 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-sm">
                 UG
               </div>
               {!sidebarCollapsed && (
-                <div className="font-semibold text-[13px] tracking-tight text-[var(--ug-text-primary)] truncate">
-                  UNION GROWTH
+                <div className="min-w-0">
+                  <div className="font-semibold text-xs tracking-tight text-[var(--ug-text-primary)] truncate">
+                    UNION GROWTH OS
+                  </div>
+                  <div className="text-xs text-[var(--ug-text-muted)] truncate">
+                    v{versionInfo?.version || "2.6.0"}
+                  </div>
                 </div>
               )}
             </div>
@@ -1010,7 +1089,7 @@ export default function UnionGrowthOSPortal() {
                 if (typeof window !== "undefined") localStorage.setItem("ug_sidebar_collapsed", next ? "1" : "0");
               }}
               aria-label={sidebarCollapsed ? "Expandir barra lateral" : "Recolher barra lateral"}
-              className="hidden lg:inline-flex p-1.5 rounded-md text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] transition"
+              className="hidden lg:inline-flex min-w-[34px] min-h-[34px] p-1.5 rounded-lg text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] items-center justify-center transition"
             >
               {sidebarCollapsed ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
             </button>
@@ -1018,7 +1097,7 @@ export default function UnionGrowthOSPortal() {
               type="button"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Fechar menu móvel"
-              className="lg:hidden p-1.5 rounded-md text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
+              className="lg:hidden min-w-[36px] min-h-[36px] p-1.5 rounded-lg text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] flex items-center justify-center"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1036,11 +1115,11 @@ export default function UnionGrowthOSPortal() {
                   setActiveTenantId(nextId);
                 }
               }}
-              className="w-full bg-[var(--ug-surface)] border border-[var(--ug-border)] rounded-lg px-2.5 py-1.5 text-xs font-medium text-[var(--ug-text-primary)]"
+              className="w-full min-h-[36px] bg-[var(--ug-surface)] border border-[var(--ug-border)] rounded-lg px-2.5 py-1.5 text-xs font-medium text-[var(--ug-text-primary)]"
             >
               {meData.available_tenants.map((t: any) => (
                 <option key={t.id} value={t.id}>
-                  {t.brand_name} ({t.plan_tier})
+                  {t.brand_name} ({translateEnumLabel(t.plan_tier)})
                 </option>
               ))}
             </select>
@@ -1209,78 +1288,118 @@ export default function UnionGrowthOSPortal() {
           )}
         </nav>
 
-        <div className="p-2.5 border-t border-[var(--ug-border-subtle)] flex items-center justify-between gap-2 text-xs">
+        <div className="p-2.5 border-t border-[var(--ug-border-subtle)] space-y-2 text-xs">
+          {/* Mobile quick utilities inside sidebar drawer */}
           {!sidebarCollapsed && (
-            <div className="min-w-0">
-              <div className="text-xs font-medium text-[var(--ug-text-primary)] truncate">
-                {meData?.user?.full_name}
-              </div>
-              <div className="flex items-center gap-1.5 text-xs text-[var(--ug-text-muted)] truncate">
-                <span>{meData?.user?.role}</span>
-                <span>•</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    closeAllOverlays("release");
-                    setReleaseDrawerOpen(true);
-                  }}
-                  className="font-mono text-[var(--ug-success-fg)] hover:underline"
-                >
-                  v{versionInfo?.version || "2.5.3"}
-                </button>
-              </div>
+            <div className="flex sm:hidden items-center justify-between gap-1 pb-2 border-b border-[var(--ug-border-subtle)]">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  closeAllOverlays("release");
+                  setReleaseDrawerOpen(true);
+                }}
+                className="min-h-[34px] px-2 py-1 rounded-md bg-[var(--ug-success-bg)] text-[var(--ug-success-fg)] font-mono font-semibold text-xs"
+              >
+                v{versionInfo?.version || "2.6.0"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  closeAllOverlays("help");
+                  setHelpOpen(true);
+                }}
+                className="min-h-[34px] px-2 py-1 rounded-md border border-[var(--ug-border)] text-[var(--ug-text-secondary)] text-xs"
+              >
+                Ajuda
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  loadAllActiveData();
+                }}
+                className="min-h-[34px] px-2 py-1 rounded-md border border-[var(--ug-border)] text-[var(--ug-text-secondary)] text-xs"
+              >
+                Atualizar
+              </button>
             </div>
           )}
-          <button
-            type="button"
-            onClick={handleLogout}
-            title="Sair da Conta"
-            aria-label="Sair da Conta"
-            className={`${
-              sidebarCollapsed ? "w-full justify-center" : ""
-            } p-2 rounded-lg hover:bg-red-500/15 text-[var(--ug-text-muted)] hover:text-[var(--ug-danger-fg)] flex items-center gap-1.5 transition`}
-          >
-            <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            {!sidebarCollapsed && <span className="sr-only">Sair da Conta</span>}
-          </button>
+
+          <div className="flex items-center justify-between gap-2">
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-[var(--ug-text-primary)] truncate">
+                  {meData?.user?.full_name}
+                </div>
+                <div className="flex items-center gap-1.5 text-xs text-[var(--ug-text-muted)] truncate">
+                  <span>{translateEnumLabel(meData?.user?.role, meData?.user?.role === "owner" ? "Proprietário" : meData?.user?.role)}</span>
+                  <span>•</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeAllOverlays("release");
+                      setReleaseDrawerOpen(true);
+                    }}
+                    className="font-mono text-[var(--ug-success-fg)] hover:underline"
+                  >
+                    v{versionInfo?.version || "2.6.0"}
+                  </button>
+                </div>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Sair da Conta"
+              aria-label="Sair da Conta"
+              className={`${
+                sidebarCollapsed ? "w-full justify-center" : ""
+              } min-w-[34px] min-h-[34px] p-2 rounded-lg hover:bg-red-500/15 text-[var(--ug-text-muted)] hover:text-[var(--ug-danger-fg)] flex items-center gap-1.5 transition`}
+            >
+              <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              {!sidebarCollapsed && <span className="sr-only">Sair da Conta</span>}
+            </button>
+          </div>
         </div>
       </aside>
 
       {/* MAIN CONTENT */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* TOP HEADER MINIMALISTA */}
+        {/* TOP HEADER EXECUTIVO */}
         <header className="sticky top-0 z-30 ug-bg/90 border-b border-[var(--ug-border)] backdrop-blur-md">
           <div className="px-3 sm:px-4 lg:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Abrir menu de navegação"
-                className="lg:hidden min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-[var(--ug-border)] text-[var(--ug-text-secondary)] flex items-center justify-center shrink-0"
+                className="lg:hidden min-w-[38px] min-h-[38px] p-1.5 rounded-lg border border-[var(--ug-border)] text-[var(--ug-text-secondary)] flex items-center justify-center shrink-0"
               >
                 <Menu className="w-4 h-4" />
               </button>
               <div className="min-w-0 flex items-center gap-2">
-                <span className="text-xs font-medium text-[var(--ug-accent-fg)] hidden sm:inline shrink-0">
+                <span className="text-xs font-medium text-[var(--ug-accent-fg)] hidden md:inline shrink-0">
                   {currentAreaConfig?.label || (activeMenu === "all_resources" ? "Central" : "Workspace")}
                 </span>
-                <span className="text-[var(--ug-text-muted)] hidden sm:inline shrink-0">/</span>
+                <span className="text-[var(--ug-text-muted)] hidden md:inline shrink-0">/</span>
                 <div
                   id="ug-header-view-title"
                   className="text-sm font-semibold tracking-tight text-[var(--ug-text-primary)] truncate"
                 >
-                  <span className="sm:hidden">{(currentResourceMeta?.name || "UNION GROWTH OS").split(" — ")[0]}</span>
-                  <span className="hidden sm:inline">{currentResourceMeta?.name || "UNION GROWTH OS"}</span>
+                  <span className="lg:hidden">{(currentResourceMeta?.name || "UNION GROWTH OS").split(" — ")[0]}</span>
+                  <span className="hidden lg:inline">{currentResourceMeta?.name || "UNION GROWTH OS"}</span>
                 </div>
                 {meData?.active_tenant?.brand_name && (
-                  <span className="hidden xl:inline-block text-xs text-[var(--ug-text-muted)] truncate">
+                  <span className="hidden 2xl:inline-block text-xs text-[var(--ug-text-muted)] truncate">
                     • {meData.active_tenant.brand_name}
                   </span>
                 )}
               </div>
             </div>
 
-            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 id="ug-version-badge-btn"
                 type="button"
@@ -1288,13 +1407,13 @@ export default function UnionGrowthOSPortal() {
                   closeAllOverlays("release");
                   setReleaseDrawerOpen(true);
                 }}
-                aria-label={`Versão ${versionInfo?.version || "2.5.3"} — Abrir histórico de releases e ambiente`}
-                className="hidden sm:inline-flex px-2.5 py-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 hover:bg-emerald-500/20 text-[var(--ug-success-fg)] text-xs font-medium items-center gap-1.5 transition"
+                aria-label={`Versão ${versionInfo?.version || "2.6.0"} — Abrir histórico de releases e ambiente`}
+                className="hidden sm:inline-flex min-h-[36px] px-2.5 py-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 hover:bg-emerald-500/20 text-[var(--ug-success-fg)] text-xs font-medium items-center gap-1.5 transition"
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
-                <span className="font-mono font-semibold">v{versionInfo?.version || "2.5.3"}</span>
+                <span className="font-mono font-semibold">v{versionInfo?.version || "2.6.0"}</span>
                 <span className="hidden xl:inline">
-                  • {versionInfo?.environment_label || "PRODUCTION | STABLE"}
+                  • {translateEnumLabel(versionInfo?.environment || "PRODUCTION")}
                 </span>
                 {versionInfo?.short_commit && (
                   <span className="hidden 2xl:inline font-mono text-xs">
@@ -1310,10 +1429,10 @@ export default function UnionGrowthOSPortal() {
                   setCommandOpen(true);
                 }}
                 aria-label="Abrir busca global (Ctrl+K)"
-                className="min-h-[36px] px-2 sm:px-2.5 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] text-xs flex items-center gap-1.5 transition"
+                className="min-h-[36px] min-w-[36px] px-2 sm:px-2.5 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] text-xs flex items-center justify-center gap-1.5 transition"
               >
                 <Search className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
-                <span className="hidden md:inline">Buscar...</span>
+                <span className="hidden lg:inline">Buscar...</span>
                 <kbd className="hidden xl:inline-block px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-xs font-mono text-[var(--ug-text-muted)]">
                   Ctrl+K
                 </kbd>
@@ -1323,11 +1442,11 @@ export default function UnionGrowthOSPortal() {
                 type="button"
                 onClick={() => navigateTo("my_work")}
                 aria-label={`Notificações e pendências (${pendingWorkCount})`}
-                className="relative min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] flex items-center justify-center transition"
+                className="relative min-w-[36px] min-h-[36px] px-2 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] flex items-center justify-center gap-1.5 transition"
               >
-                <Bell className="w-4 h-4" />
+                <Bell className="w-4 h-4 shrink-0" />
                 {pendingWorkCount > 0 && (
-                  <span className="absolute -top-1 -right-1 px-1 min-w-[16px] h-[16px] rounded-full bg-amber-500 text-[11px] font-bold text-zinc-950 flex items-center justify-center tabular-nums">
+                  <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-xs font-bold text-zinc-950 leading-none tabular-nums">
                     {pendingWorkCount}
                   </span>
                 )}
@@ -1357,14 +1476,14 @@ export default function UnionGrowthOSPortal() {
                 }}
                 aria-label={uiMode === "SIMPLE" ? "Modo Simples ativo. Alternar para Modo Avançado" : "Modo Avançado ativo. Alternar para Modo Simples"}
                 title="Alternar entre Modo Simples (guiado) e Modo Avançado (controles técnicos completos)"
-                className={`min-h-[36px] px-2 sm:px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${
+                className={`min-h-[36px] px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${
                   uiMode === "ADVANCED"
                     ? "bg-indigo-500/15 border-indigo-500/40 text-[var(--ug-accent-fg)]"
                     : "border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
                 }`}
               >
-                <span className="sm:hidden">{uiMode === "SIMPLE" ? "Simples" : "Avançado"}</span>
-                <span className="hidden sm:inline">{uiMode === "SIMPLE" ? "Modo Simples (Ativo)" : "Modo Avançado (Ativo)"}</span>
+                <span className="xl:hidden">{uiMode === "SIMPLE" ? "Simples" : "Avançado"}</span>
+                <span className="hidden xl:inline">{uiMode === "SIMPLE" ? "Modo Simples (Ativo)" : "Modo Avançado (Ativo)"}</span>
               </button>
 
               <button
@@ -1374,7 +1493,7 @@ export default function UnionGrowthOSPortal() {
                 title={themeMode === "dark" ? "Ativar Modo Claro" : "Ativar Modo Escuro"}
                 className="min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] flex items-center justify-center transition"
               >
-                {themeMode === "dark" ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4 text-[var(--ug-accent-fg)]" />}
+                {themeMode === "dark" ? <Sun className="w-4 h-4 text-[var(--ug-warning-fg)]" /> : <Moon className="w-4 h-4 text-[var(--ug-accent-fg)]" />}
               </button>
 
               <button
@@ -1385,7 +1504,7 @@ export default function UnionGrowthOSPortal() {
                 }}
                 aria-label="Abrir Central de Ajuda"
                 title="Ajuda, Glossário e Atalhos"
-                className="hidden sm:inline-flex min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] items-center justify-center transition"
+                className="hidden md:inline-flex min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] items-center justify-center transition"
               >
                 <HelpCircle className="w-4 h-4 text-[var(--ug-accent-fg)]" />
               </button>
@@ -1396,7 +1515,7 @@ export default function UnionGrowthOSPortal() {
                 aria-label="Atualizar Dados"
                 aria-busy={loading}
                 data-loading={loading ? "true" : "false"}
-                className="hidden sm:inline-flex min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] items-center justify-center gap-1.5 text-xs transition"
+                className="hidden md:inline-flex min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] items-center justify-center gap-1.5 text-xs transition"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
                 <span className="sr-only">{loading ? "Atualizando..." : "Atualizar"}</span>
@@ -1406,7 +1525,7 @@ export default function UnionGrowthOSPortal() {
                 <button
                   type="button"
                   onClick={() => navigateTo(currentAreaConfig.primaryCtaTarget)}
-                  className="hidden sm:inline-flex min-h-[36px] px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium items-center gap-1.5 transition"
+                  className="hidden xl:inline-flex min-h-[36px] px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium items-center gap-1.5 transition"
                 >
                   <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{currentAreaConfig.primaryCtaLabel}</span>
@@ -1484,7 +1603,7 @@ export default function UnionGrowthOSPortal() {
                     Ação de Segurança P0 recomendada: atualize sua senha administrativa
                   </div>
                   <p className="text-[var(--ug-text-secondary)]">
-                    Defina uma nova senha exclusiva para revogar sessões antigas e concluir o hardening v2.5.3.
+                    Defina uma nova senha exclusiva para revogar sessões antigas e concluir o hardening v{versionInfo?.version || "2.6.0"}.
                   </p>
                 </div>
               </div>
@@ -1532,6 +1651,7 @@ export default function UnionGrowthOSPortal() {
                 activationData={activationData}
                 agentsData={agentsData}
                 crmData={crmData}
+                financeData={financeData}
                 marketingData={marketingData}
                 approvalsData={approvalsData}
                 integrationsData={integrationsData}
@@ -2004,128 +2124,115 @@ export default function UnionGrowthOSPortal() {
         </main>
       </div>
 
-      {passwordModalOpen && (
-        <div
-          className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Alterar Senha Executiva"
-        >
-          <div className="ug-card rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[var(--ug-border-subtle)] pb-3">
-              <div className="flex items-center gap-2">
-                <KeyRound className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
-                <h2 className="text-sm font-bold text-[var(--ug-text-primary)]">Atualizar Senha & Revogar Sessões</h2>
-              </div>
+      <ModalShell
+        open={passwordModalOpen}
+        onClose={() => setPasswordModalOpen(false)}
+        title="Atualizar Senha & Revogar Sessões"
+        subtitle="Acesso seguro sem interrupção do seu trabalho atual"
+        icon={<KeyRound className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />}
+        maxWidthClass="max-w-md"
+        closeLabel="Fechar modal de alteração de senha"
+      >
+        <div className="space-y-4">
+          {pwdError && (
+            <div role="alert" className="p-2.5 rounded-lg bg-red-500/15 border border-red-500/40 text-[var(--ug-danger-fg)] text-xs">
+              {pwdError}
+            </div>
+          )}
+          <form onSubmit={handlePasswordRotateSubmit} className="space-y-3 text-xs">
+            <div>
+              <label htmlFor="ug-modal-cur-pwd" className="block text-[var(--ug-text-secondary)] font-medium mb-1">
+                Senha Atual
+              </label>
+              <input
+                id="ug-modal-cur-pwd"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={currentPwdInput}
+                onChange={(e) => setCurrentPwdInput(e.target.value)}
+                className="ug-input"
+              />
+            </div>
+            <div>
+              <label htmlFor="ug-modal-new-pwd" className="block text-[var(--ug-text-secondary)] font-medium mb-1">
+                Nova Senha Forte (mín. 10 caracteres)
+              </label>
+              <input
+                id="ug-modal-new-pwd"
+                type="password"
+                autoComplete="new-password"
+                required
+                value={newPwdInput}
+                onChange={(e) => setNewPwdInput(e.target.value)}
+                className="ug-input"
+              />
+            </div>
+            <div>
+              <label htmlFor="ug-modal-confirm-pwd" className="block text-[var(--ug-text-secondary)] font-medium mb-1">
+                Confirmar Nova Senha
+              </label>
+              <input
+                id="ug-modal-confirm-pwd"
+                type="password"
+                autoComplete="new-password"
+                required
+                value={confirmPwdInput}
+                onChange={(e) => setConfirmPwdInput(e.target.value)}
+                className="ug-input"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setPasswordModalOpen(false)}
-                aria-label="Fechar modal de alteração de senha"
-                className="min-w-[36px] min-h-[36px] p-1 rounded-lg text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] flex items-center justify-center"
+                className="min-h-[36px] px-3 py-2 rounded-lg border border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
               >
-                <X className="w-4 h-4" />
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={pwdSaving}
+                className="min-h-[36px] px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+              >
+                {pwdSaving ? "Salvando..." : "Salvar & Revogar Sessões"}
               </button>
             </div>
-            {pwdError && (
-              <div role="alert" className="p-2.5 rounded-lg bg-red-500/15 border border-red-500/40 text-[var(--ug-danger-fg)] text-xs">
-                {pwdError}
-              </div>
-            )}
-            <form onSubmit={handlePasswordRotateSubmit} className="space-y-3 text-xs">
-              <div>
-                <label htmlFor="ug-modal-cur-pwd" className="block text-[var(--ug-text-secondary)] font-medium mb-1">
-                  Senha Atual
-                </label>
-                <input
-                  id="ug-modal-cur-pwd"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  value={currentPwdInput}
-                  onChange={(e) => setCurrentPwdInput(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                />
-              </div>
-              <div>
-                <label htmlFor="ug-modal-new-pwd" className="block text-[var(--ug-text-secondary)] font-medium mb-1">
-                  Nova Senha Forte (mín. 10 caracteres)
-                </label>
-                <input
-                  id="ug-modal-new-pwd"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  value={newPwdInput}
-                  onChange={(e) => setNewPwdInput(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                />
-              </div>
-              <div>
-                <label htmlFor="ug-modal-confirm-pwd" className="block text-[var(--ug-text-secondary)] font-medium mb-1">
-                  Confirmar Nova Senha
-                </label>
-                <input
-                  id="ug-modal-confirm-pwd"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  value={confirmPwdInput}
-                  onChange={(e) => setConfirmPwdInput(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                />
-              </div>
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setPasswordModalOpen(false)}
-                  className="px-3 py-2 rounded-lg border border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={pwdSaving}
-                  className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
-                >
-                  {pwdSaving ? "Salvando..." : "Salvar & Revogar Sessões"}
-                </button>
-              </div>
-            </form>
-          </div>
+          </form>
         </div>
-      )}
+      </ModalShell>
 
-      {assistedPackage && (
-        <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50" role="dialog" aria-modal="true" aria-label="Pacote de Publicação Assistida">
-          <div className="ug-card rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl text-xs">
-            <div className="flex items-center justify-between border-b border-[var(--ug-border-subtle)] pb-3">
-              <h2 className="text-sm font-bold text-[var(--ug-text-primary)]">
-                Pacote de Publicação Assistida (1 Clique) — {String(assistedPackage.channel || "").toUpperCase()}
-              </h2>
-              <button type="button" onClick={() => setAssistedPackage(null)} aria-label="Fechar pacote assistido" className="min-w-[36px] min-h-[36px] text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] text-base font-bold">✕</button>
-            </div>
+      <ModalShell
+        open={Boolean(assistedPackage)}
+        onClose={() => setAssistedPackage(null)}
+        title={`Pacote de Publicação Assistida (1 Clique) — ${translateEnumLabel(assistedPackage?.channel || "")}`}
+        maxWidthClass="max-w-2xl"
+        closeLabel="Fechar pacote assistido"
+      >
+        {assistedPackage && (
+          <div className="space-y-4 text-xs">
             <div className="space-y-2">
               <label htmlFor="ug-assisted-copy" className="text-[var(--ug-text-secondary)] font-semibold block">Legenda Formatada com Hashtags:</label>
-              <textarea id="ug-assisted-copy" readOnly rows={6} value={assistedPackage.formatted_copy_for_clipboard || ""} className="w-full bg-[var(--ug-bg)] border border-[var(--ug-border)] rounded-lg p-3 text-[var(--ug-text-primary)] text-xs font-mono" />
+              <textarea id="ug-assisted-copy" readOnly rows={6} value={assistedPackage.formatted_copy_for_clipboard || ""} className="ug-input font-mono" />
               <button
                 type="button"
                 onClick={() => {
                   navigator.clipboard.writeText(assistedPackage.formatted_copy_for_clipboard || "");
                   showNotice("Texto copiado para a área de transferência com sucesso!");
                 }}
-                className="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs"
+                className="w-full min-h-[38px] py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs"
               >
                 Copiar Texto Completo para o Clipboard
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               {assistedPackage.media_download_url && (
-                <a href={assistedPackage.media_download_url} target="_blank" rel="noopener noreferrer" className="py-2 px-3 rounded-lg border border-[var(--ug-border)] text-center text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] font-medium">
+                <a href={assistedPackage.media_download_url} target="_blank" rel="noopener noreferrer" className="min-h-[38px] flex items-center justify-center py-2 px-3 rounded-lg border border-[var(--ug-border)] text-center text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] font-medium">
                   Baixar Mídia / Arte PNG
                 </a>
               )}
               {assistedPackage.platform_upload_url && (
-                <a href={assistedPackage.platform_upload_url} target="_blank" rel="noopener noreferrer" className="py-2 px-3 rounded-lg border border-indigo-500/30 text-center text-[var(--ug-accent-fg)] hover:bg-indigo-500/10 font-medium">
+                <a href={assistedPackage.platform_upload_url} target="_blank" rel="noopener noreferrer" className="min-h-[38px] flex items-center justify-center py-2 px-3 rounded-lg border border-indigo-500/30 text-center text-[var(--ug-accent-fg)] hover:bg-indigo-500/10 font-medium">
                   Abrir Canal para Publicar →
                 </a>
               )}
@@ -2136,8 +2243,8 @@ export default function UnionGrowthOSPortal() {
               </ul>
             )}
           </div>
-        </div>
-      )}
+        )}
+      </ModalShell>
 
       {commandOpen && (
         <CommandCenter

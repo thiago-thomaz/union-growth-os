@@ -13,7 +13,8 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { LegacyMenuId } from "@/lib/navigation";
-import { EmptyState, FilterTabBar, MetricStrip, OriginBadge, StatusPill } from "@/components/DesignSystem";
+import { EmptyState, FilterTabBar, MetricStrip, OriginBadge, SectionCard, StatusPill } from "@/components/DesignSystem";
+import { ExecutiveFunnelChart } from "@/components/Charts";
 import { formatBRL, formatDateBR, formatPercentBR } from "@/lib/formatters";
 import { translateEnumLabel } from "@/lib/plainLanguage";
 
@@ -196,7 +197,7 @@ export function CRMAndLeadsWorkspace({
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3 items-end text-xs">
           <div>
-            <label htmlFor="ug-lead-name-input" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-lead-name-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Nome do Contato *
             </label>
             <input
@@ -204,11 +205,11 @@ export function CRMAndLeadsWorkspace({
               value={leadName}
               onChange={(e) => setLeadName(e.target.value)}
               placeholder="Ex.: Maria Oliveira"
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+              className="ug-input"
             />
           </div>
           <div>
-            <label htmlFor="ug-lead-email-input" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-lead-email-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               E-mail Corporativo *
             </label>
             <input
@@ -217,11 +218,11 @@ export function CRMAndLeadsWorkspace({
               value={leadEmail}
               onChange={(e) => setLeadEmail(e.target.value)}
               placeholder="Ex.: maria@empresa.com.br"
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+              className="ug-input"
             />
           </div>
           <div>
-            <label htmlFor="ug-lead-phone-input" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-lead-phone-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               WhatsApp / Telefone
             </label>
             <input
@@ -229,11 +230,11 @@ export function CRMAndLeadsWorkspace({
               value={leadPhone}
               onChange={(e) => setLeadPhone(e.target.value)}
               placeholder="Ex.: +55 11 99999-0000"
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+              className="ug-input"
             />
           </div>
           <div>
-            <label htmlFor="ug-lead-company-input" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-lead-company-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Empresa
             </label>
             <input
@@ -241,11 +242,11 @@ export function CRMAndLeadsWorkspace({
               value={leadCompany}
               onChange={(e) => setLeadCompany(e.target.value)}
               placeholder="Ex.: Alpha Soluções"
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+              className="ug-input"
             />
           </div>
           <div>
-            <label htmlFor="ug-lead-value-input" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-lead-value-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Valor Estimado (R$)
             </label>
             <input
@@ -254,7 +255,7 @@ export function CRMAndLeadsWorkspace({
               value={leadValue}
               onChange={(e) => setLeadValue(e.target.value)}
               placeholder="Ex.: 15000"
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)] tabular-nums"
+              className="ug-input tabular-nums"
             />
           </div>
           <button
@@ -354,7 +355,7 @@ export function CRMAndLeadsWorkspace({
                       )}
                     </div>
                     <div className="text-[var(--ug-text-muted)]">
-                      {l.email} {l.phone ? `• ${l.phone}` : ""} • Origem: {l.source_channel}
+                      {l.email} {l.phone ? `• ${l.phone}` : ""} • Origem: {translateEnumLabel(l.source_channel)}
                     </div>
                     <div className="text-[var(--ug-accent-fg)] tabular-nums">
                       {translateEnumLabel(l.qualification_status)} • {translateEnumLabel(l.pipeline_stage)} • Est.: {formatBRL(l.estimated_value)}
@@ -381,7 +382,7 @@ export function CRMAndLeadsWorkspace({
                           setFollowUpBusyId(null);
                         }
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-indigo-600/15 border border-indigo-500/30 hover:bg-indigo-600/25 text-indigo-300 text-[11px] font-medium"
+                      className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[var(--ug-accent-soft)] border border-[var(--ug-accent-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-accent-fg)] text-xs font-medium"
                     >
                       Follow-up IA
                     </button>
@@ -399,16 +400,16 @@ export function CRMAndLeadsWorkspace({
                             setFollowUpBusyId(null);
                           }
                         }}
-                        className="px-2.5 py-1 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.05] text-[var(--ug-text-secondary)] text-[11px] font-medium"
+                        className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] text-xs font-medium"
                       >
                         Follow-up
                       </button>
                     )}
                   </div>
                   {smartFollowupByLead[l.id] && (
-                    <div className="w-full mt-2 p-2.5 rounded-lg bg-[var(--ug-bg)] border border-indigo-500/25 text-[11px] space-y-1.5">
+                    <div className="w-full mt-2 p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-accent-border)] text-xs space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-indigo-300">
+                        <span className="font-semibold text-[var(--ug-accent-fg)]">
                           {smartFollowupByLead[l.id].channel_connected
                             ? "Canal conectado • Aguardando Aprovação"
                             : "Modo Manual Seguro (nenhum canal externo conectado)"}
@@ -569,7 +570,7 @@ export function CommercialPipelineWorkspace({
           <button
             type="button"
             onClick={() => onNavigate("multibusiness")}
-            className="text-xs font-medium text-indigo-400 hover:underline inline-flex items-center gap-1"
+            className="text-xs font-medium text-[var(--ug-accent-fg)] hover:underline inline-flex items-center gap-1"
           >
             <FileText className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Gerar Proposta com PDF →</span>
@@ -577,7 +578,7 @@ export function CommercialPipelineWorkspace({
         </div>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end text-xs">
           <div>
-            <label htmlFor="ug-deal-title-input" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-deal-title-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Título da Negociação *
             </label>
             <input
@@ -585,11 +586,11 @@ export function CommercialPipelineWorkspace({
               value={dealTitle}
               onChange={(e) => setDealTitle(e.target.value)}
               placeholder="Ex.: Projeto Automação IA — Sul Logística"
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+              className="ug-input"
             />
           </div>
           <div>
-            <label htmlFor="ug-deal-value-input" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-deal-value-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Valor do Contrato (R$)
             </label>
             <input
@@ -598,18 +599,18 @@ export function CommercialPipelineWorkspace({
               value={dealValue}
               onChange={(e) => setDealValue(e.target.value)}
               placeholder="Ex.: 25000"
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)] tabular-nums"
+              className="ug-input tabular-nums"
             />
           </div>
           <div>
-            <label htmlFor="ug-deal-stage-select" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-deal-stage-select" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Etapa Atual
             </label>
             <select
               id="ug-deal-stage-select"
               value={dealStage}
               onChange={(e) => setDealStage(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+              className="ug-input"
             >
               {PIPELINE_STAGES.map((st) => (
                 <option key={st.id} value={st.id}>
@@ -643,43 +644,74 @@ export function CommercialPipelineWorkspace({
                 showNotice(err?.message || "Erro ao registrar negociação.");
               }
             }}
-            className="py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold h-[34px]"
+            className="min-h-[38px] py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
           >
             Adicionar Negociação ao Funil
           </button>
         </div>
       </section>
 
-      {/* Kanban DS 3.0 responsivo sem quebra vertical de valores */}
-      <div className="overflow-x-auto ug-no-scrollbar">
-        <div className="ug-card rounded-2xl min-w-[960px] xl:min-w-0 grid grid-cols-6 divide-x divide-[var(--ug-border-subtle)] overflow-hidden">
+      {/* Funil Visual Executivo acima do Kanban */}
+      <SectionCard
+        title="Distribuição por Etapa do Funil"
+        subtitle="Contagem e valor contratual acumulado em cada estágio comercial"
+        badge={<OriginBadge origin="REAL" />}
+      >
+        <ExecutiveFunnelChart
+          ariaLabel="Distribuição visual das negociações por etapa"
+          stages={PIPELINE_STAGES.slice(0, 5).map((st) => {
+            const list = (crmData.deals || []).filter((d: any) => d.stage === st.id);
+            const sumVal = list.reduce((acc: number, d: any) => acc + Number(d.value || d.value_brl || 0), 0);
+            return {
+              key: st.id,
+              label: st.label,
+              count: list.length,
+              valueLabel: sumVal > 0 ? formatBRL(sumVal) : undefined,
+            };
+          })}
+        />
+      </SectionCard>
+
+      {/* Kanban Onda 1 com rolagem horizontal fluida e cards espaçosos (264px+) */}
+      <div className="overflow-x-auto pb-2">
+        <div className="flex gap-3 min-w-max">
           {PIPELINE_STAGES.map((stageObj) => {
             const stageDeals = crmData.deals.filter((d: any) => d.stage === stageObj.id);
+            const stageTotal = stageDeals.reduce((sum: number, d: any) => sum + Number(d.value || d.value_brl || 0), 0);
             return (
-              <div key={stageObj.id} className="p-3.5 space-y-2.5 min-w-[180px]">
-                <div className="text-xs font-semibold text-[var(--ug-text-secondary)] flex justify-between gap-1 pb-1.5 border-b border-[var(--ug-border-subtle)]">
-                  <span className="truncate">{stageObj.label}</span>
-                  <span className="tabular-nums text-[var(--ug-accent-fg)] shrink-0">({stageDeals.length})</span>
+              <div key={stageObj.id} className="ug-card rounded-2xl p-3.5 space-y-3 w-[264px] shrink-0 flex flex-col">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--ug-border-subtle)]">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[var(--ug-text-primary)] truncate">{stageObj.label}</div>
+                    {stageTotal > 0 && (
+                      <div className="text-xs text-[var(--ug-success-fg)] font-medium tabular-nums">
+                        {formatBRL(stageTotal)}
+                      </div>
+                    )}
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--ug-accent-soft)] text-xs font-semibold tabular-nums text-[var(--ug-accent-fg)] shrink-0">
+                    {stageDeals.length}
+                  </span>
                 </div>
                 {stageDeals.length === 0 ? (
-                  <div className="py-6 text-center text-xs text-[var(--ug-text-muted)]">
+                  <div className="py-8 text-center text-xs text-[var(--ug-text-muted)] border border-dashed border-[var(--ug-border-subtle)] rounded-xl">
                     Sem itens
                   </div>
                 ) : (
-                  <div className="divide-y divide-[var(--ug-border-subtle)]">
+                  <div className="space-y-2.5">
                     {stageDeals.map((d: any) => (
-                      <div key={d.id} className="py-2.5 text-xs space-y-1.5">
-                        <div className="font-medium text-[var(--ug-text-primary)] flex items-start justify-between gap-1">
-                          <span className="break-words min-w-0">{d.title}</span>
+                      <div key={d.id} className="p-3 rounded-xl bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] text-xs space-y-2">
+                        <div className="font-semibold text-[var(--ug-text-primary)] flex items-start justify-between gap-1.5">
+                          <span className="break-words min-w-0 leading-snug">{d.title}</span>
                           {stalledIds.has(d.id) && (
                             <AlertTriangle className="w-3.5 h-3.5 text-[var(--ug-warning-fg)] shrink-0" aria-label="Negociação parada" />
                           )}
                         </div>
                         <div className="space-y-1">
-                          <div className="text-[var(--ug-success-fg)] font-semibold tabular-nums whitespace-nowrap">
+                          <div className="text-sm text-[var(--ug-success-fg)] font-semibold tabular-nums whitespace-nowrap">
                             {formatBRL(d.value || 0)}
                           </div>
-                          <div className="text-xs text-[var(--ug-text-muted)] tabular-nums inline-flex items-center gap-1 flex-wrap">
+                          <div className="text-xs text-[var(--ug-text-muted)] tabular-nums inline-flex items-center gap-1.5 flex-wrap">
                             <span>Prob.: {d.probability_pct ?? 50}%</span>
                             <OriginBadge origin="ESTIMATED" />
                           </div>
@@ -696,7 +728,7 @@ export function CommercialPipelineWorkspace({
                             await onReload();
                             showNotice(`Negociação movida para ${translateEnumLabel(nextStage)} (Prob. ${mv?.probability_pct ?? "-"}%)!`);
                           }}
-                          className="w-full px-2 py-1 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-secondary)]"
+                          className="w-full min-h-[34px] px-2.5 py-1 rounded-lg bg-[var(--ug-surface)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-secondary)]"
                         >
                           {PIPELINE_STAGES.map((s) => (
                             <option key={s.id} value={s.id}>
@@ -975,14 +1007,14 @@ export function MultiBusinessAndProposalsWorkspace({
               <button
                 type="button"
                 onClick={() => onNavigate("commercial")}
-                className="text-xs font-medium text-indigo-400 hover:underline"
+                className="text-xs font-medium text-[var(--ug-accent-fg)] hover:underline"
               >
                 Ver Pipeline →
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label htmlFor="ug-prop-client-name" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+                <label htmlFor="ug-prop-client-name" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
                   Nome do Decisor *
                 </label>
                 <input
@@ -990,11 +1022,11 @@ export function MultiBusinessAndProposalsWorkspace({
                   value={propClientName}
                   onChange={(e) => setPropClientName(e.target.value)}
                   placeholder="Ex.: Carlos Eduardo Silva"
-                  className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+                  className="ug-input"
                 />
               </div>
               <div>
-                <label htmlFor="ug-prop-client-company" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+                <label htmlFor="ug-prop-client-company" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
                   Empresa Cliente *
                 </label>
                 <input
@@ -1002,11 +1034,11 @@ export function MultiBusinessAndProposalsWorkspace({
                   value={propClientCompany}
                   onChange={(e) => setPropClientCompany(e.target.value)}
                   placeholder="Ex.: Sul Logística Ltda"
-                  className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+                  className="ug-input"
                 />
               </div>
               <div>
-                <label htmlFor="ug-prop-client-email" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+                <label htmlFor="ug-prop-client-email" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
                   E-mail Corporativo *
                 </label>
                 <input
@@ -1015,18 +1047,18 @@ export function MultiBusinessAndProposalsWorkspace({
                   value={propClientEmail}
                   onChange={(e) => setPropClientEmail(e.target.value)}
                   placeholder="Ex.: carlos@sullogistica.com.br"
-                  className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+                  className="ug-input"
                 />
               </div>
               <div>
-                <label htmlFor="ug-prop-service-select" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+                <label htmlFor="ug-prop-service-select" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
                   Serviço Ofertado
                 </label>
                 <select
                   id="ug-prop-service-select"
                   value={propServiceCode}
                   onChange={(e) => setPropServiceCode(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+                  className="ug-input"
                 >
                   {(mbDashboard.services_catalog || []).map((s: any) => (
                     <option key={s.service_code} value={s.service_code}>
@@ -1037,7 +1069,7 @@ export function MultiBusinessAndProposalsWorkspace({
               </div>
             </div>
             <div>
-              <label htmlFor="ug-prop-problem-input" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+              <label htmlFor="ug-prop-problem-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
                 Problema do cliente que esta proposta resolve
               </label>
               <textarea
@@ -1158,7 +1190,7 @@ export function MultiBusinessAndProposalsWorkspace({
                             showNotice(err?.message || "Erro ao carregar PDF da proposta.");
                           }
                         }}
-                        className="px-2.5 py-1 rounded-lg border border-[var(--ug-border)] hover:bg-white/[0.06] text-indigo-400 font-medium"
+                        className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-accent-fg)] font-medium"
                       >
                         PDF
                       </button>
@@ -1178,7 +1210,7 @@ export function MultiBusinessAndProposalsWorkspace({
                               showNotice(err?.message || "Erro ao aprovar proposta.");
                             }
                           }}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium"
+                          className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-medium"
                         >
                           Aprovar &amp; Fechar
                         </button>
@@ -1193,27 +1225,27 @@ export function MultiBusinessAndProposalsWorkspace({
       )}
 
       {subSection === "servicos" && (
-        <section className="ug-card rounded-xl divide-y divide-white/[0.05] text-xs">
+        <section className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)] text-xs">
           {(mbDashboard.services_catalog || []).map((svc: any) => (
             <div key={svc.id} className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-[var(--ug-text-primary)]">{svc.name}</span>
-                  <span className="px-2 py-0.5 rounded bg-white/[0.05] text-[10px] text-[var(--ug-text-muted)]">
+                  <span className="px-2 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-xs text-[var(--ug-text-muted)]">
                     {svc.business_unit_code}
                   </span>
                 </div>
-                <p className="text-[11px] text-[var(--ug-text-muted)]">{svc.problem_solved}</p>
+                <p className="text-xs text-[var(--ug-text-muted)]">{svc.problem_solved}</p>
               </div>
               <div className="flex flex-wrap items-center gap-4 shrink-0 tabular-nums">
                 <div className="text-right">
-                  <div className="text-[11px] text-[var(--ug-text-muted)]">Custo ({svc.pricing_calculator.dev_hours_estimated}h)</div>
-                  <div className="text-[var(--ug-text-secondary)]">R$ {svc.pricing_calculator.estimated_cost_brl}</div>
+                  <div className="text-xs text-[var(--ug-text-muted)]">Custo ({svc.pricing_calculator.dev_hours_estimated}h)</div>
+                  <div className="text-[var(--ug-text-secondary)]">{formatBRL(svc.pricing_calculator.estimated_cost_brl)}</div>
                 </div>
                 <div className="text-right">
-                  <div className="text-[11px] text-[var(--ug-text-muted)]">Setup • MRR</div>
-                  <div className="font-semibold text-emerald-400">
-                    R$ {svc.pricing_calculator.configured_price_brl} • R$ {svc.pricing_calculator.recurring_monthly_brl}/mês
+                  <div className="text-xs text-[var(--ug-text-muted)]">Setup • MRR</div>
+                  <div className="font-semibold text-[var(--ug-success-fg)]">
+                    {formatBRL(svc.pricing_calculator.configured_price_brl)} • {formatBRL(svc.pricing_calculator.recurring_monthly_brl)}/mês
                   </div>
                 </div>
                 <button
@@ -1276,12 +1308,12 @@ export function MultiBusinessAndProposalsWorkspace({
                   id="ug-agency-plan-tier"
                   value={agencyPlanTier}
                   onChange={(e) => setAgencyPlanTier(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+                  className="ug-input"
                 >
-                  <option value="STARTER">STARTER</option>
-                  <option value="PRO">PRO</option>
-                  <option value="BUSINESS">BUSINESS</option>
-                  <option value="ENTERPRISE">ENTERPRISE</option>
+                  <option value="STARTER">Starter</option>
+                  <option value="PRO">Pro</option>
+                  <option value="BUSINESS">Business</option>
+                  <option value="ENTERPRISE">Enterprise</option>
                 </select>
               </div>
               <button
@@ -1304,7 +1336,7 @@ export function MultiBusinessAndProposalsWorkspace({
                   setMbDashboard(res);
                   showNotice("Conta isolada adicionada na UNION AGENCY!");
                 }}
-                className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-medium h-[32px]"
+                className="min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-medium"
               >
                 + Cliente
               </button>
@@ -1313,7 +1345,7 @@ export function MultiBusinessAndProposalsWorkspace({
               {(mbDashboard.agency_clients || []).map((c: any) => (
                 <div key={c.id} className="py-2.5 flex justify-between gap-2">
                   <span className="text-[var(--ug-text-primary)]">
-                    <strong>{c.brand_name}</strong> ({c.client_name}) • {c.plan_tier}
+                    <strong>{c.brand_name}</strong> ({c.client_name}) • {translateEnumLabel(c.plan_tier)}
                   </span>
                   <span className="text-[var(--ug-success-fg)] font-semibold tabular-nums whitespace-nowrap">{formatBRL(c.monthly_retainer_brl)}/mês</span>
                 </div>
@@ -1368,7 +1400,7 @@ export function MultiBusinessAndProposalsWorkspace({
                   });
                   const res = await apiFetch(`/api/v1/commercial/multibusiness-dashboard?unit=${selectedUnit}`);
                   setMbDashboard(res);
-                  showNotice(`Cobrança ${created.external_reference} criada em modo ${created.execution_mode} (PENDING)!`);
+                  showNotice(`Cobrança ${created.external_reference} criada em modo ${translateEnumLabel(created.execution_mode)} (aguardando confirmação)!`);
                 }}
                 className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium"
               >

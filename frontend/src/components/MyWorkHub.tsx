@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { translateEnumLabel } from "@/lib/plainLanguage";
+import { translateAgentLabel, translateEnumLabel } from "@/lib/plainLanguage";
 import { formatDateBR } from "@/lib/formatters";
 import {
   CheckCircle2,
@@ -171,7 +171,7 @@ export function MyWorkHub({
       list.push({
         id: `ai-${ex.execution_uuid}`,
         kind: "AI_EXEC",
-        title: `IA (${ex.task_type}): ${ex.requested_provider}`,
+        title: `IA (${translateEnumLabel(ex.task_type)}): ${translateEnumLabel(ex.requested_provider)}`,
         description: simplifyTechnicalText(
           ex.error_message || `Concluído em ${ex.executed_provider}:${ex.executed_model}.`,
           uiMode
@@ -185,7 +185,7 @@ export function MyWorkHub({
         relatedAgent: ex.agent_id || "AI_ENGINE_HUB",
         primaryActionLabel: isBlocked || isFailed ? "Verificar IA" : "Detalhes",
         targetMenu: "ai_engines",
-        evidence: `ID: ${ex.execution_uuid} • Origem: ${ex.execution_origin} • Política: ${ex.cost_classification}`,
+        evidence: `Execução #${String(ex.execution_uuid || "").slice(0, 8)} • Origem: ${translateEnumLabel(ex.execution_origin)} • Política: ${translateEnumLabel(ex.cost_classification)}`,
       });
     }
 
@@ -443,20 +443,48 @@ export function MyWorkHub({
             </div>
 
             {selectedItem.relatedAgent && (
-              <div className="pt-2 border-t border-[var(--ug-border-subtle)] flex items-center justify-between">
+              <div className="pt-2 border-t border-[var(--ug-border-subtle)] flex items-center justify-between gap-2">
                 <span className="text-[var(--ug-text-muted)]">Responsável / Origem</span>
-                <span className="font-medium text-[var(--ug-accent-fg)]">{selectedItem.relatedAgent}</span>
+                <span className="font-medium text-[var(--ug-accent-fg)]">
+                  {translateAgentLabel(selectedItem.relatedAgent)}
+                </span>
               </div>
             )}
 
-            {selectedItem.evidence && (uiMode === "ADVANCED" || selectedItem.kind === "APPROVAL") && (
-              <div className="p-3 rounded-lg bg-[var(--ug-surface-2)] border border-[var(--ug-border)] space-y-1">
-                <div className="text-xs font-medium text-[var(--ug-text-secondary)]">Registro auditável</div>
-                <p className="text-xs text-[var(--ug-text-muted)] break-all font-mono">
-                  {selectedItem.evidence}
-                </p>
-              </div>
-            )}
+            {selectedItem.evidence && (uiMode === "ADVANCED" || selectedItem.kind === "APPROVAL") && (() => {
+              let parsedEntries: [string, unknown][] | null = null;
+              try {
+                const parsed = JSON.parse(selectedItem.evidence);
+                if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                  parsedEntries = Object.entries(parsed);
+                }
+              } catch {
+                parsedEntries = null;
+              }
+              return (
+                <div className="p-3.5 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border)] space-y-2">
+                  <div className="text-xs font-semibold text-[var(--ug-text-primary)]">
+                    Resumo da Solicitação Auditável
+                  </div>
+                  {parsedEntries && parsedEntries.length > 0 ? (
+                    <div className="space-y-1.5">
+                      {parsedEntries.map(([k, v]) => (
+                        <div key={k} className="flex items-start justify-between gap-3 text-xs border-b border-[var(--ug-border-subtle)] pb-1 last:border-0 last:pb-0">
+                          <span className="text-[var(--ug-text-muted)] font-medium capitalize">{k.replace(/_/g, " ")}</span>
+                          <span className="text-[var(--ug-text-primary)] text-right break-words max-w-[60%]">
+                            {typeof v === "object" ? JSON.stringify(v) : String(v)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[var(--ug-text-secondary)] break-words">
+                      {selectedItem.evidence}
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="pt-3 border-t border-[var(--ug-border)] flex flex-wrap gap-2">
               {selectedItem.canApproveInline && (

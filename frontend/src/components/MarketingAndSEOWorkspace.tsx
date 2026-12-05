@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
-import { EmptyState, MetricStrip, OriginBadge, PlainOrientationBar, StatusPill } from "@/components/DesignSystem";
+import React, { useState } from "react";
+import { EmptyState, MetricStrip, OriginBadge, PaginationBar, PlainOrientationBar, SectionCard, StatusPill } from "@/components/DesignSystem";
+import { ExecutiveBarChart } from "@/components/Charts";
 import { GrowthExecutionCenter } from "@/components/GrowthExecutionCenter";
 import { decodeLegacyHtml, formatBRL, formatDateBR, formatPercentBR } from "@/lib/formatters";
 import { translateEnumLabel } from "@/lib/plainLanguage";
@@ -67,7 +68,7 @@ export function MarketingCampaignsWorkspace({
           <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Personas &amp; Público-Alvo</h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2 items-end text-xs">
             <div>
-              <label htmlFor="ug-persona-name" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+              <label htmlFor="ug-persona-name" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
                 Nome da Persona *
               </label>
               <input
@@ -75,11 +76,11 @@ export function MarketingCampaignsWorkspace({
                 value={personaName}
                 onChange={(e) => setPersonaName(e.target.value)}
                 placeholder="Ex.: Gestor Comercial B2B"
-                className="w-full px-2.5 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+                className="ug-input"
               />
             </div>
             <div>
-              <label htmlFor="ug-persona-vp" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+              <label htmlFor="ug-persona-vp" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
                 Principal Benefício / Oferta
               </label>
               <input
@@ -87,7 +88,7 @@ export function MarketingCampaignsWorkspace({
                 value={personaVP}
                 onChange={(e) => setPersonaVP(e.target.value)}
                 placeholder="Ex.: Reduzir tempo de resposta comercial"
-                className="w-full px-2.5 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+                className="ug-input"
               />
             </div>
             <button
@@ -114,7 +115,7 @@ export function MarketingCampaignsWorkspace({
                   showNotice(err?.message || "Erro ao cadastrar persona.");
                 }
               }}
-              className="py-1.5 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold h-[32px]"
+              className="min-h-[38px] py-1.5 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold"
             >
               Criar Persona
             </button>
@@ -157,7 +158,7 @@ export function MarketingCampaignsWorkspace({
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2 items-end text-xs">
             <div className="lg:col-span-2">
-              <label htmlFor="ug-camp-name-input" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+              <label htmlFor="ug-camp-name-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
                 Nome da Campanha *
               </label>
               <input
@@ -165,18 +166,18 @@ export function MarketingCampaignsWorkspace({
                 value={campName}
                 onChange={(e) => setCampName(e.target.value)}
                 placeholder="Ex.: Captação Leads B2B Q4"
-                className="w-full px-2.5 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+                className="ug-input"
               />
             </div>
             <div>
-              <label htmlFor="ug-camp-channel-select" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+              <label htmlFor="ug-camp-channel-select" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
                 Canal Principal
               </label>
               <select
                 id="ug-camp-channel-select"
                 value={campChannel}
                 onChange={(e) => setCampChannel(e.target.value)}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+                className="ug-input"
               >
                 <option value="Organic SEO + LinkedIn">SEO + LinkedIn</option>
                 <option value="Instagram + Facebook">Instagram + Facebook</option>
@@ -185,14 +186,14 @@ export function MarketingCampaignsWorkspace({
               </select>
             </div>
             <div>
-              <label htmlFor="ug-camp-type-select" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+              <label htmlFor="ug-camp-type-select" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
                 Objetivo / Tipo
               </label>
               <select
                 id="ug-camp-type-select"
                 value={campType}
                 onChange={(e) => setCampType(e.target.value)}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+                className="ug-input"
               >
                 <option value="ACQUISITION">Aquisição de Leads</option>
                 <option value="LAUNCH">Lançamento</option>
@@ -201,7 +202,7 @@ export function MarketingCampaignsWorkspace({
               </select>
             </div>
             <div>
-              <label htmlFor="ug-camp-budget-input" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+              <label htmlFor="ug-camp-budget-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
                 Orçamento Planejado (R$)
               </label>
               <input
@@ -210,7 +211,7 @@ export function MarketingCampaignsWorkspace({
                 value={campBudget}
                 onChange={(e) => setCampBudget(e.target.value)}
                 placeholder="Ex.: 5000"
-                className="w-full px-2.5 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)] tabular-nums"
+                className="ug-input tabular-nums"
               />
             </div>
             <button
@@ -299,6 +300,24 @@ export function SEOWorkspace({
       <div className="px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[var(--ug-text-primary)] text-xs">
         <strong className="text-[var(--ug-warning-fg)]">Transparência SEO:</strong> {seoData.gsc_ranking_status?.notice}
       </div>
+
+      {(seoData?.audits || []).length > 0 && (
+        <SectionCard
+          title="Saúde Técnica das URLs Auditadas"
+          subtitle="Comparativo real de score SEO (0–100) das auditorias mais recentes"
+          badge={<OriginBadge origin="REAL" />}
+        >
+          <ExecutiveBarChart
+            unitLabel="Nota (0–100)"
+            data={(seoData.audits || []).slice(0, 5).map((a: any) => ({
+              key: String(a.id),
+              label: String(a.target_url || "Site").replace(/^https?:\/\//, ""),
+              value: Number(a.overall_score || 0),
+              displayValue: `${a.overall_score}/100`,
+            }))}
+          />
+        </SectionCard>
+      )}
 
       <div className="ug-card rounded-xl grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-[var(--ug-border-subtle)] overflow-hidden">
         <div className="p-4 space-y-3">
@@ -444,7 +463,7 @@ export function SEOWorkspace({
                       <div className="text-xs font-semibold text-[var(--ug-warning-fg)]">Correções Priorizadas por Impacto:</div>
                       {prioRecs.slice(0, 3).map((rec: any) => (
                         <div key={rec.id} className="text-xs text-[var(--ug-text-muted)]">
-                          • [{rec.priority} | Impacto {rec.impact_score}/10] {rec.recommendation}
+                          • [{translateEnumLabel(rec.priority)} | Impacto {rec.impact_score}/10] {rec.recommendation}
                         </div>
                       ))}
                     </div>
@@ -508,6 +527,8 @@ export function SocialAndContentWorkspace({
   onReload,
   showNotice,
 }: any) {
+  const [cfPage, setCfPage] = useState(1);
+
   if (mode === "content_factory") {
     const cfPersonas = marketingData?.personas || [];
     const cfLatestPersona = cfPersonas.length > 0 ? cfPersonas[cfPersonas.length - 1] : null;
@@ -515,6 +536,8 @@ export function SocialAndContentWorkspace({
     const cfTenant = meData?.active_tenant;
     const cfDraftCount = contentFactoryItems.filter((it: any) => it.status !== "PUBLISHED").length;
     const visibleCf = contentFactoryItems.filter((it: any) => cfFilter === "ALL" || it.channel === cfFilter);
+    const cfPageSize = 15;
+    const pagedCf = visibleCf.slice((cfPage - 1) * cfPageSize, cfPage * cfPageSize);
 
     return (
       <div className="space-y-5 max-w-7xl mx-auto ug-fade-in">
@@ -638,13 +661,13 @@ export function SocialAndContentWorkspace({
               key={ch}
               type="button"
               onClick={() => setCfFilter(ch)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+              className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium transition ${
                 cfFilter === ch
                   ? "bg-indigo-600 text-white"
                   : "border border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
               }`}
             >
-              {ch === "ALL" ? "Todos os Canais" : ch.toUpperCase()}
+              {ch === "ALL" ? "Todos os Canais" : translateEnumLabel(ch)}
             </button>
           ))}
         </div>
@@ -659,12 +682,12 @@ export function SocialAndContentWorkspace({
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {visibleCf.map((it: any) => (
+            {pagedCf.map((it: any) => (
               <div key={it.id} className="ug-card rounded-xl p-4 space-y-3 text-xs flex flex-col justify-between min-w-0">
                 <div className="space-y-2 min-w-0">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] font-semibold uppercase text-xs break-words">
-                      {it.channel} • {translateEnumLabel(it.content_type)}
+                    <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] font-semibold text-xs break-words">
+                      {translateEnumLabel(it.channel)} • {translateEnumLabel(it.content_type)}
                     </span>
                     <StatusPill status="EXECUTED" label={`Nota ${it.quality_score}/100`} />
                   </div>
@@ -710,7 +733,7 @@ export function SocialAndContentWorkspace({
                           showNotice(e.message || "Erro ao publicar");
                         }
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium"
+                      className="min-h-[34px] px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium"
                     >
                       ✓
                     </button>
@@ -720,6 +743,13 @@ export function SocialAndContentWorkspace({
             ))}
           </div>
         )}
+        <PaginationBar
+          total={visibleCf.length}
+          pageSize={cfPageSize}
+          page={cfPage}
+          onPageChange={setCfPage}
+          itemLabel="publicações"
+        />
       </div>
     );
   }
@@ -764,7 +794,7 @@ export function SocialAndContentWorkspace({
 
         <div className="grid grid-cols-1 md:grid-cols-5 gap-3 pt-3 border-t border-[var(--ug-border-subtle)] items-end text-xs">
           <div>
-            <label htmlFor="ug-cal-title-input" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-cal-title-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Título da Publicação *
             </label>
             <input
@@ -772,18 +802,18 @@ export function SocialAndContentWorkspace({
               value={calTitle}
               onChange={(e) => setCalTitle(e.target.value)}
               placeholder="Ex.: 3 formas de reduzir retrabalho com IA"
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+              className="ug-input"
             />
           </div>
           <div>
-            <label htmlFor="ug-cal-platform-select" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-cal-platform-select" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Rede Social
             </label>
             <select
               id="ug-cal-platform-select"
               value={calPlatform}
               onChange={(e) => setCalPlatform(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+              className="ug-input"
             >
               <option value="instagram">Instagram</option>
               <option value="linkedin">LinkedIn</option>
@@ -794,14 +824,14 @@ export function SocialAndContentWorkspace({
             </select>
           </div>
           <div>
-            <label htmlFor="ug-cal-format-select" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-cal-format-select" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Formato
             </label>
             <select
               id="ug-cal-format-select"
               value={calFormat}
               onChange={(e) => setCalFormat(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+              className="ug-input"
             >
               <option value="CAROUSEL">Carrossel</option>
               <option value="POST">Post Único</option>
@@ -810,14 +840,14 @@ export function SocialAndContentWorkspace({
             </select>
           </div>
           <div>
-            <label htmlFor="ug-cal-date-input" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+            <label htmlFor="ug-cal-date-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
               Data e Hora (AAAA-MM-DD HH:MM)
             </label>
             <input
               id="ug-cal-date-input"
               value={calDate}
               onChange={(e) => setCalDate(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+              className="ug-input"
             />
           </div>
           <button

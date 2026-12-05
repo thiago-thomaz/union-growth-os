@@ -63,7 +63,7 @@ const AREA_GUIDES: Record<AreaId, AreaGuideContent> = {
     howToStart: "Descreva uma regra em Automações 24/7 ou ajuste permissões dos agentes.",
     whatHappensNext: "Tudo roda em Python nativo na própria nuvem, sem custos surpresa.",
     whatAiDoes: "Analisa negócio, prioriza ações, prepara conteúdos e monitora falhas 24/7.",
-    needsApprovalOrCreds: "Trava gratuita (FREE_ONLY) ativa por padrão: modelos pagos permanecem bloqueados.",
+    needsApprovalOrCreds: "Trava gratuita ativa por padrão: modelos pagos permanecem bloqueados.",
     recommendedLabel: "Criar Automação",
     recommendedTarget: "automations",
   },

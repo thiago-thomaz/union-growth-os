@@ -1,16 +1,41 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.5.3",
+  "current_version": "2.6.0",
   "semver": {
     "major": 2,
-    "minor": 5,
-    "patch": 3
+    "minor": 6,
+    "patch": 0
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.5.3",
-  "phase": "ONDA 0 — VALIDAÇÃO FINAL, REGRESSÃO INTEGRAL & LIBERAÇÃO PARA REDESIGN",
+  "git_tag": "v2.6.0",
+  "phase": "ONDA 1 — RECONSTRUÇÃO VISUAL, UX/UI EXECUTIVA & EXPERIÊNCIA PREMIUM",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.6.0",
+      "git_tag": "v2.6.0",
+      "release_date": "2026-12-04",
+      "phase": "ONDA 1",
+      "title": "Reconstrução Visual Completa (Executive Intelligence), Cockpit Gráfico SVG & Padronização Global de Workspaces",
+      "environment_default": "production",
+      "deploy_status": "PUBLISHED",
+      "features": [
+        "Design System v2.6 Executive Intelligence (globals.css + DesignSystem.tsx + Charts.tsx): tokens Dark/Light elevados, PageHeaderShell, SectionCard, ModalShell, ProgressBar e PaginationBar",
+        "Cockpit Visual com Gráficos SVG nativos em tempo real (ExecutiveFunnelChart, ExecutiveBarChart, ExecutiveDonutChart) no Dashboard Executivo, Pipeline, Financeiro, Analytics, SEO, AI Hub e Auditoria",
+        "Reconstrução completa da tela de Login corporativa (showcase + alternância Claro/Escuro), Sidebar com utilitários móveis, Top Header executivo descongestionado e Kanban horizontal fluido (264px+ por etapa)",
+        "Filtro padrão 'Somente Reais' vs 'Todos / Incluir Testes' no Razão Financeiro, seletor BRL/USD em Planos PLG e resumo legível de aprovações no Drawer de Meu Trabalho"
+      ],
+      "fixes": [
+        "Eliminadas todas as 93 declarações de microtipografia (< 12px), todas as classes white/[...] e utilitários text-*-300/400 sem guarda de tema claro",
+        "Corrigida exibição de enums crus em inglês (SEO LOW/MEDIUM/HIGH, FREE_ONLY, MONTHLY/QUARTERLY/ANNUAL, OPERATIONAL, HEALTHY, STARTER/PRO/BUSINESS/ENTERPRISE, AGENT_*) via plainLanguage.ts ampliado",
+        "Corrigido OriginBadge de NAO_DISPONIVEL para 'Não disponível' e removidas referências hardcoded 2.5.3/2.5.2 nos componentes",
+        "Eliminado cartão órfão na faixa KPI do Dashboard Executivo usando grade simétrica de 4 indicadores com Receita Real integrada"
+      ],
+      "security_improvements": [
+        "Modais de rotação de senha e publicação assistida migrados para ModalShell acessível com ESC, aria-modal e zero vazamento de credenciais em frontend/out"
+      ],
+      "tests_summary": "58/58 pytest + npx tsc --noEmit + npm run build + API Parity + E2E CDP Fases 22–28 + Auditoria Dark/Light 6 viewports"
+    },
     {
       "version": "2.5.3",
       "git_tag": "v2.5.3",

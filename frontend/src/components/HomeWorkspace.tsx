@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
-import { translateEnumLabel } from "@/lib/plainLanguage";
+import { translateAgentLabel, translateEnumLabel } from "@/lib/plainLanguage";
 import { formatBRL } from "@/lib/formatters";
 import {
   Activity,
   ArrowRight,
+  BarChart2,
   Bot,
   Calendar,
   CheckCircle2,
@@ -19,13 +20,16 @@ import {
   Send,
   Sparkles,
   Star,
+  TrendingUp,
   UserPlus,
+  Wallet,
   X,
   XCircle,
 } from "lucide-react";
 import { LegacyMenuId, getResourceMeta } from "@/lib/navigation";
 import { UIMode, simplifyTechnicalText } from "@/lib/plainLanguage";
-import { EmptyState, MetricStrip, OriginBadge, StatusPill } from "@/components/DesignSystem";
+import { EmptyState, MetricStrip, OriginBadge, SectionCard, StatusPill } from "@/components/DesignSystem";
+import { ExecutiveBarChart, ExecutiveFunnelChart } from "@/components/Charts";
 import { BusinessHealthAndScoreDrawer } from "@/components/GrowthCommandCenter";
 import { ProgressiveOnboardingWizard } from "@/components/BrandAndOnboardingHub";
 
@@ -35,6 +39,7 @@ export function HomeWorkspace({
   commandCenterData,
   activationData,
   crmData,
+  financeData,
   marketingData,
   approvalsData,
   integrationsData,
@@ -60,6 +65,7 @@ export function HomeWorkspace({
   activationData?: any;
   agentsData?: any;
   crmData: any;
+  financeData?: any;
   marketingData: any;
   approvalsData: any[];
   integrationsData: any[];
@@ -235,59 +241,109 @@ export function HomeWorkspace({
     }
   };
 
-  // Montar Resumo Inteligente horizontal apenas com indicadores reais úteis
+  // Dados financeiros reais consolidados (fonte única com Financeiro e Relatórios)
+  const realRevenueBrl = Number(
+    financeData?.real_revenue_brl ?? overviewData?.kpis?.real_revenue_brl ?? 0
+  );
+  const realCostBrl = Number(
+    financeData?.real_cost_brl ?? overviewData?.kpis?.real_cost_brl ?? 0
+  );
+  const realProfitBrl = Number(
+    financeData?.real_net_profit_brl ?? (realRevenueBrl - realCostBrl)
+  );
+  const revenueOrigin = financeData?.has_imported_revenue
+    ? "IMPORTED"
+    : realRevenueBrl > 0
+      ? "REAL"
+      : "REAL";
+
+  const todayFormatted = new Intl.DateTimeFormat("pt-BR", {
+    weekday: "long",
+    day: "2-digit",
+    month: "long",
+  }).format(new Date());
+
+  // Dados reais do Funil para visualização executiva SVG
+  const realDeals = (crmData?.deals || []).filter(
+    (d: any) => !["TEST", "SIMULATION", "DEMO"].includes((d.data_origin || "REAL").toUpperCase())
+  );
+  const funnelStageDefs = [
+    { key: "NEW_LEAD", label: "Novos Leads" },
+    { key: "QUALIFICATION", label: "Qualificação" },
+    { key: "PROPOSAL", label: "Proposta Enviada" },
+    { key: "NEGOTIATION", label: "Em Negociação" },
+    { key: "CLOSED_WON", label: "Venda Ganha" },
+  ];
+  const funnelChartData = funnelStageDefs.map((st) => {
+    const stageLeads = realLeads.filter((l: any) => (l.pipeline_stage || "").toUpperCase() === st.key).length;
+    const stageDeals = realDeals.filter((d: any) => (d.stage || d.status || "").toUpperCase() === st.key);
+    const stageValue = stageDeals.reduce((acc: number, d: any) => acc + Number(d.value_brl || 0), 0);
+    return {
+      key: st.key,
+      label: st.label,
+      count: stageDeals.length > 0 ? stageDeals.length : stageLeads,
+      valueLabel: stageValue > 0 ? formatBRL(stageValue) : undefined,
+    };
+  });
+
+  const financialChartData =
+    realRevenueBrl > 0 || realCostBrl > 0
+      ? [
+          { key: "rev", label: "Receita", value: realRevenueBrl, displayValue: formatBRL(realRevenueBrl), color: "var(--ug-chart-2)" },
+          { key: "cost", label: "Custos", value: realCostBrl, displayValue: formatBRL(realCostBrl), color: "var(--ug-chart-4)" },
+          { key: "profit", label: "Lucro Líquido", value: Math.max(0, realProfitBrl), displayValue: formatBRL(realProfitBrl), color: "var(--ug-chart-1)" },
+        ]
+      : (gs.components || []).slice(0, 4).map((c: any) => ({
+          key: c.pillar,
+          label: c.pillar,
+          value: Number(c.score || 0),
+          displayValue: `${c.score}/${c.max}`,
+        }));
+
+  // Resumo Inteligente equilibrado em 4 cartões simétricos (sem linha órfã)
   const summaryMetrics = [
     {
       key: "growth_score",
       label: "Growth Score",
       value: `${gs.score}/100`,
-      subtext: "Ver nota e 12 dimensões →",
+      subtext: "Ver 12 dimensões e diagnóstico →",
       origin: "REAL",
       source: "Auditoria 12 Pilares",
       period: "Atualizado hoje",
       statusLabel: gs.score >= 70 ? "Saudável" : "Em evolução",
       calculationMethod: "Média ponderada real dos 12 pilares operacionais do tenant no PostgreSQL",
+      icon: <TrendingUp className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />,
       onClick: () => setHealthDrawerOpen(true),
     },
     {
-      key: "leads",
-      label: "Leads Reais",
-      value: realLeads.length,
-      subtext: realLeads.length > 0 ? "Base qualificada LGPD" : "Nenhum lead cadastrado",
-      origin: "REAL",
-      source: "CRM PostgreSQL",
-      period: "Acumulado ativo",
-      statusLabel: "LGPD ativo",
-      calculationMethod: "Contagem exata de leads reais com base legal registrada",
-      onClick: () => onNavigate("crm"),
-    },
-    {
-      key: "deals",
-      label: "Oportunidades",
-      value: openDealsCount,
-      subtext: openDealsCount > 0 ? "Em negociação ativa" : "Abrir funil de vendas",
-      origin: openDealsCount > 0 ? "REAL" : "ESTIMATED",
-      source: "Funil Comercial",
-      period: "Em aberto",
-      statusLabel: openDealsCount > 0 ? "Pipeline ativo" : "Sem deals",
-      calculationMethod: "Negócios em estágio diferente de CLOSED_WON / CLOSED_LOST",
-      onClick: () => onNavigate("commercial"),
+      key: "revenue_funnel",
+      label: "Receita & Funil Real",
+      value: formatBRL(realRevenueBrl),
+      subtext: `${realLeads.length} lead(s) real(is) • ${openDealsCount} negociação(ões) aberta(s)`,
+      origin: revenueOrigin,
+      source: "Razão Financeiro & CRM",
+      period: "Acumulado",
+      statusLabel: openDealsCount > 0 ? "Pipeline ativo" : "Abrir CRM",
+      calculationMethod: "Receita real/importada e leads/deals ativos excluindo registros TEST e SANDBOX",
+      icon: <Wallet className="w-3.5 h-3.5 text-[var(--ug-success-fg)]" aria-hidden="true" />,
+      onClick: () => onNavigate("finance"),
     },
     {
       key: "campaigns",
-      label: "Campanhas",
+      label: "Campanhas & Conteúdo",
       value: campaignsCount,
-      subtext: `${readyContentCount} peça(s) pronta(s)`,
+      subtext: `${readyContentCount} peça(s) pronta(s) para revisão`,
       origin: "REAL",
       source: "Marketing & Conteúdo",
       period: "Ativas",
       statusLabel: "Operação pronta",
       calculationMethod: "Total de campanhas e peças prontas na Fábrica de Conteúdo",
+      icon: <Megaphone className="w-3.5 h-3.5 text-[var(--ug-info-fg)]" aria-hidden="true" />,
       onClick: () => onNavigate("marketing"),
     },
     {
       key: "pending",
-      label: "Pendências",
+      label: "Pendências & Alertas",
       value: pendingApprovals.length + openAlerts.length,
       subtext: pendingApprovals.length > 0 ? "Aguardam sua decisão" : "Tudo em dia agora",
       origin: "REAL",
@@ -295,6 +351,7 @@ export function HomeWorkspace({
       period: "Agora",
       statusLabel: pendingApprovals.length + openAlerts.length === 0 ? "Em dia" : "Revisar",
       calculationMethod: "Soma de aprovações pendentes e alertas operacionais abertos",
+      icon: <Activity className="w-3.5 h-3.5 text-[var(--ug-warning-fg)]" aria-hidden="true" />,
       onClick: () => onNavigate("my_work"),
     },
   ];
@@ -304,12 +361,15 @@ export function HomeWorkspace({
       {/* ÁREA 1 — CABEÇALHO CONTEXTUAL + CHECKLIST DISCRETO DE ONBOARDING */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-[var(--ug-text-primary)]">
+          <div className="text-xs font-medium text-[var(--ug-accent-fg)] capitalize">
+            {todayFormatted}
+          </div>
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--ug-text-primary)]">
             {greeting}, {firstName}.
           </h1>
-          <p className="text-xs text-[var(--ug-text-muted)]">
-            Visão executiva de <strong className="text-[var(--ug-text-secondary)] font-medium">{tenantName}</strong>{" "}
-            • dados reais, sem métricas simuladas.
+          <p className="text-xs sm:text-sm text-[var(--ug-text-muted)]">
+            Painel executivo de <strong className="text-[var(--ug-text-secondary)] font-semibold">{tenantName}</strong>{" "}
+            • métricas auditadas em tempo real.
           </p>
         </div>
 
@@ -317,7 +377,7 @@ export function HomeWorkspace({
           <button
             type="button"
             onClick={() => onNavigate("growth")}
-            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
           >
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Centro de Crescimento (0–90d)</span>
@@ -326,13 +386,13 @@ export function HomeWorkspace({
             <button
               type="button"
               onClick={onRestoreOnboarding}
-              className="px-2.5 py-1.5 rounded-lg border border-[var(--ug-border)] text-xs text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] transition inline-flex items-center gap-1.5"
+              className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] text-xs text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] transition inline-flex items-center gap-1.5"
             >
               <Compass className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
               <span>Configuração ({currentObStep}/6)</span>
             </button>
           ) : (
-            <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--ug-border)] bg-[var(--ug-surface)] px-2.5 py-1">
+            <div className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-[var(--ug-border)] bg-[var(--ug-surface)] px-3 py-1">
               <button
                 type="button"
                 onClick={() => setShowOnboardingWizard((v) => !v)}
@@ -349,9 +409,9 @@ export function HomeWorkspace({
                 onClick={onDismissOnboarding}
                 aria-label="Dispensar checklist de onboarding"
                 title="Ocultar barra de onboarding"
-                className="p-0.5 rounded text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)]"
+                className="p-1 rounded text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)]"
               >
-                <X className="w-3 h-3" />
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
           )}
@@ -359,7 +419,7 @@ export function HomeWorkspace({
           <button
             type="button"
             onClick={() => setHealthDrawerOpen(true)}
-            className="px-2.5 py-1.5 rounded-lg border border-[var(--ug-border)] text-xs font-medium text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] transition inline-flex items-center gap-1.5"
+            className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] text-xs font-medium text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] transition inline-flex items-center gap-1.5"
           >
             <Activity className="w-3.5 h-3.5 text-[var(--ug-success-fg)]" aria-hidden="true" />
             <span>Saúde ({health.length || 12} pilares)</span>
@@ -368,7 +428,7 @@ export function HomeWorkspace({
           <button
             type="button"
             onClick={onRunOrchestrator}
-            className="px-3 py-1.5 rounded-lg bg-[var(--ug-surface-2)] hover:bg-[var(--ug-surface-hover)] border border-[var(--ug-border)] text-xs font-medium text-[var(--ug-text-primary)] transition inline-flex items-center gap-1.5"
+            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[var(--ug-surface-2)] hover:bg-[var(--ug-surface-hover)] border border-[var(--ug-border)] text-xs font-medium text-[var(--ug-text-primary)] transition inline-flex items-center gap-1.5"
           >
             <RefreshCw className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
             <span>Analisar Agora</span>
@@ -485,9 +545,59 @@ export function HomeWorkspace({
         )}
       </section>
 
-      {/* ÁREA 2 — RESUMO INTELIGENTE (FAIXA HORIZONTAL STRIPE-STYLE) */}
+      {/* ÁREA 2 — RESUMO INTELIGENTE (4 KPIs EQUILIBRADOS) */}
       <section aria-label="Resumo inteligente do negócio">
         <MetricStrip items={summaryMetrics} />
+      </section>
+
+      {/* ÁREA 2B — COCKPIT VISUAL EXECUTIVO (GRÁFICOS REAIS SVG) */}
+      <section aria-label="Visualização executiva de funil e financeiro" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <SectionCard
+          className="lg:col-span-6"
+          title="Funil Comercial & Pipeline Ativo"
+          subtitle="Distribuição real de oportunidades por estágio"
+          icon={<TrendingUp className="w-4 h-4" aria-hidden="true" />}
+          badge={<OriginBadge origin="REAL" />}
+          action={
+            <button
+              type="button"
+              onClick={() => onNavigate("commercial")}
+              className="text-xs font-medium text-[var(--ug-accent-fg)] hover:underline inline-flex items-center gap-1"
+            >
+              <span>Abrir Pipeline</span>
+              <ArrowRight className="w-3 h-3" aria-hidden="true" />
+            </button>
+          }
+        >
+          <ExecutiveFunnelChart
+            stages={funnelChartData}
+            ariaLabel="Funil comercial real por etapa"
+          />
+        </SectionCard>
+
+        <SectionCard
+          className="lg:col-span-6"
+          title={realRevenueBrl > 0 || realCostBrl > 0 ? "Receita, Custos & Lucro Real" : "Pilares do Growth Score"}
+          subtitle={realRevenueBrl > 0 || realCostBrl > 0 ? "Consolidado financeiro sem simulações QA" : "Desempenho ponderado em tempo real"}
+          icon={<BarChart2 className="w-4 h-4" aria-hidden="true" />}
+          badge={<OriginBadge origin={realRevenueBrl > 0 || realCostBrl > 0 ? revenueOrigin : "REAL"} />}
+          action={
+            <button
+              type="button"
+              onClick={() => onNavigate(realRevenueBrl > 0 || realCostBrl > 0 ? "finance" : "audit")}
+              className="text-xs font-medium text-[var(--ug-accent-fg)] hover:underline inline-flex items-center gap-1"
+            >
+              <span>{realRevenueBrl > 0 || realCostBrl > 0 ? "Ver Financeiro" : "Abrir Auditoria"}</span>
+              <ArrowRight className="w-3 h-3" aria-hidden="true" />
+            </button>
+          }
+        >
+          <ExecutiveBarChart
+            data={financialChartData}
+            unitLabel={realRevenueBrl > 0 || realCostBrl > 0 ? "BRL (R$)" : "Pontos"}
+            ariaLabel={realRevenueBrl > 0 || realCostBrl > 0 ? "Comparativo de receita, custos e lucro real" : "Pontuação por pilar do Growth Score"}
+          />
+        </SectionCard>
       </section>
 
       {/* ÁREAS 3, 4 & 5 — FOCO DO DIA (PRIORIDADES + ATIVIDADE) E INTELIGÊNCIA (AI CEO + OPORTUNIDADES) */}
@@ -617,7 +727,7 @@ export function HomeWorkspace({
                   <div key={log.id || idx} className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
                     <div className="min-w-0">
                       <div className="font-medium text-[var(--ug-text-primary)] truncate">
-                        {log.agent_name || log.agent_id} • {log.task_name || "Execução"}
+                        {log.agent_name || translateAgentLabel(log.agent_id)} • {log.task_name || "Execução"}
                       </div>
                       <div className="text-xs text-[var(--ug-text-muted)] truncate">
                         {simplifyTechnicalText(log.summary || "Concluído sem pendências", uiMode)}

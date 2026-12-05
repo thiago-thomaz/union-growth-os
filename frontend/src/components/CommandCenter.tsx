@@ -3,6 +3,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Search, ArrowRight, Command, Sparkles, Users, Megaphone, FileText, ShieldCheck, Plug, X } from "lucide-react";
 import { LegacyMenuId, RESOURCE_CATALOG } from "@/lib/navigation";
+import { formatBRL } from "@/lib/formatters";
+import { translateAgentLabel, translateEnumLabel } from "@/lib/plainLanguage";
 
 interface SearchResultItem {
   id: string;
@@ -85,7 +87,7 @@ export function CommandCenter({
           id: `lead-${l.id}`,
           group: "Leads no CRM",
           title: `${l.full_name} (${l.company_name || "Contato Direto"})`,
-          subtitle: `${l.email} • Estágio: ${l.pipeline_stage} • Score ${l.lead_score}/100`,
+          subtitle: `${l.email} • Estágio: ${translateEnumLabel(l.pipeline_stage)} • Score ${l.lead_score}/100`,
           targetMenu: "crm",
           badge: l.data_origin === "TEST" ? "Teste QA" : "Lead",
         });
@@ -99,7 +101,7 @@ export function CommandCenter({
           id: `camp-${c.id}`,
           group: "Campanhas",
           title: c.name,
-          subtitle: `Canal: ${c.channel} • Tipo: ${c.campaign_type}`,
+          subtitle: `Canal: ${translateEnumLabel(c.channel)} • Tipo: ${translateEnumLabel(c.campaign_type)}`,
           targetMenu: "marketing",
           badge: "Campanha",
         });
@@ -113,7 +115,7 @@ export function CommandCenter({
           id: `prop-${p.id}`,
           group: "Propostas Comerciais",
           title: `${p.proposal_number} — ${p.client_company}`,
-          subtitle: `Setup R$ ${p.setup_price_brl} • Status: ${p.status}`,
+          subtitle: `Setup ${formatBRL(p.setup_price_brl)} • Status: ${translateEnumLabel(p.status)}`,
           targetMenu: "multibusiness",
           badge: "Proposta",
         });
@@ -127,7 +129,7 @@ export function CommandCenter({
           id: `cf-${cf.id}`,
           group: "Conteúdos",
           title: cf.title || cf.theme || `Peça #${cf.id}`,
-          subtitle: `Canal: ${cf.channel || "Multi"} • Status: ${cf.status || "READY"}`,
+          subtitle: `Canal: ${translateEnumLabel(cf.channel || "Multi")} • Status: ${translateEnumLabel(cf.status || "READY")}`,
           targetMenu: "content_factory",
           badge: "Conteúdo",
         });
@@ -140,9 +142,9 @@ export function CommandCenter({
           id: `ap-${ap.id}`,
           group: "Aprovações",
           title: ap.title,
-          subtitle: `Agente: ${ap.agent_id} • Status: ${ap.status}`,
+          subtitle: `Responsável: ${translateAgentLabel(ap.agent_id)} • Status: ${translateEnumLabel(ap.status)}`,
           targetMenu: "approvals",
-          badge: ap.status,
+          badge: translateEnumLabel(ap.status),
         });
       }
     }
@@ -194,12 +196,12 @@ export function CommandCenter({
   };
 
   const groupIcon = (grp: string) => {
-    if (grp.includes("Leads")) return <Users className="w-3.5 h-3.5 text-emerald-400" />;
-    if (grp.includes("Campanha")) return <Megaphone className="w-3.5 h-3.5 text-purple-400" />;
-    if (grp.includes("Proposta") || grp.includes("Conteúdo")) return <FileText className="w-3.5 h-3.5 text-sky-400" />;
-    if (grp.includes("Aprova")) return <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />;
-    if (grp.includes("Integra")) return <Plug className="w-3.5 h-3.5 text-indigo-400" />;
-    return <Sparkles className="w-3.5 h-3.5 text-indigo-400" />;
+    if (grp.includes("Leads")) return <Users className="w-3.5 h-3.5 text-[var(--ug-success-fg)]" />;
+    if (grp.includes("Campanha")) return <Megaphone className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" />;
+    if (grp.includes("Proposta") || grp.includes("Conteúdo")) return <FileText className="w-3.5 h-3.5 text-[var(--ug-info-fg)]" />;
+    if (grp.includes("Aprova")) return <ShieldCheck className="w-3.5 h-3.5 text-[var(--ug-warning-fg)]" />;
+    if (grp.includes("Integra")) return <Plug className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" />;
+    return <Sparkles className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" />;
   };
 
   let flatCursor = -1;
@@ -218,7 +220,7 @@ export function CommandCenter({
         onKeyDown={handleKeyDown}
       >
         <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--ug-border)]">
-          <Search className="w-4 h-4 text-indigo-400 shrink-0" aria-hidden="true" />
+          <Search className="w-4 h-4 text-[var(--ug-accent-fg)] shrink-0" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"

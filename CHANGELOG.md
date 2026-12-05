@@ -1,5 +1,18 @@
 # Changelog — UNION GROWTH OS
 
+## [2.6.0 — ONDA 1] — 2026-12-04
+
+### Reconstrução Visual Completa (Executive Intelligence), Cockpit Gráfico SVG & UX/UI Classe Mundial
+- **Design System Centralizado (`globals.css`, `DesignSystem.tsx`, `Charts.tsx`, `plainLanguage.ts`)**:
+  - Elevada a identidade visual para **Executive Intelligence** nos modos Obsidian Graphite Dark e Crisp Alabaster Light (WCAG 2.2 AA), adicionando `PageHeaderShell`, `SectionCard`, `ModalShell`, `ProgressBar`, `PaginationBar` e gráficos SVG leves nativos (`ExecutiveBarChart`, `ExecutiveFunnelChart`, `ExecutiveDonutChart`).
+  - Eliminadas integralmente todas as **93** ocorrências de microtipografia (`< 12px`), todas as classes `white/[...]` e `text-*-300/400` de risco em Modo Claro, mantendo zero dependências externas pesadas de gráficos.
+  - Ampliado `ENUM_LABELS_PT` + `translateAgentLabel` em `plainLanguage.ts` traduzindo enums técnicos (`FREE_ONLY`, `OPERATIONAL`, `HEALTHY`, `PRODUCTION`, `STABLE`, `IN_PROGRESS`, `MONTHLY`/`QUARTERLY`/`ANNUAL`, `REVENUE`/`EXPENSE`/`AD_SPEND`, `LOW`/`MEDIUM`/`HIGH` em SEO e nomes amigáveis dos 12 agentes), além de corrigir `OriginBadge` (`NAO_DISPONIVEL`).
+- **Shell Global, Dashboard Executivo & Todos os Workspaces (`UnionGrowthOSPortal.tsx`, `HomeWorkspace.tsx`, `CommercialRevenueWorkspace.tsx`, `MarketingAndSEOWorkspace.tsx`, `ManagementAndIntegrationsWorkspace.tsx`, `MyWorkHub.tsx`, `AIAutonomyAndOpsWorkspace.tsx`, `AIEnginesHubWorkspace.tsx`, `AITeamAndGovernanceView.tsx`, `AuditCenterWorkspace.tsx`, `BrandAndOnboardingHub.tsx`, `CommandCenter.tsx`, `ReleaseHistoryDrawer.tsx`)**:
+  - Tela pública de login renovada em grid executivo com showcase e seletor Claro/Escuro sem expor nenhuma credencial; Top Header e Sidebar refinados com utilitários móveis dentro da gaveta lateral sem comprimir títulos no Tablet (`768px`) e Mobile (`360px`/`390px`).
+  - Dashboard Executivo (`Início`) reconstruído com data contextual `pt-BR`, grade KPI simétrica de **4 indicadores** (eliminando linha órfã), gráficos reais de Funil Comercial e Receita vs. Custos/Pilares, e formatação monetária unificada (`formatBRL`).
+  - Pipeline Kanban convertido para trilha horizontal fluida (`264px` por estágio), Razão Financeiro com filtro padrão *"Somente Reais"* + paginação + gráfico comparativo, Planos PLG com seletor `BRL / USD`, Fábrica de Conteúdo com paginação (`15/página`), Drawer de Meu Trabalho com resumo legível de aprovações e modais padronizados em `ModalShell`.
+- **Versionamento**: SemVer avançado para `v2.6.0` preservando as tags históricas `v2.5.2` e `v2.5.3` intactas.
+
 ## [2.5.3 — FECHAMENTO ONDA 0] — 2026-12-04
 
 ### Validação Final, Alinhamento de Suítes E2E CDP (Fases 22–28) & Liberação Onda 1
