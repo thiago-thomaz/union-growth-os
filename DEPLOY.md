@@ -17,8 +17,8 @@ O **UNION GROWTH OS** foi projetado para rodar 24/7 em servidor Cloud gerenciado
    - Porta Exposta: `8000`.
    - Health Check: `GET /health` (intervalo 20s).
 4. **Persistência e Segurança**:
-   - Banco de Dados PostgreSQL persistente via `DATABASE_URL`.
-   - Volumes persistentes preservados entre deploys (`delete_volumes=false`).
+   - Banco de Dados **PostgreSQL 18 (`postgres:18-alpine`)** persistente em `/var/lib/postgresql` via `DATABASE_URL`, com backup nativo diário (`pg_dump`) configurado no Coolify.
+   - Armazenamento persistente em `/app/data/backups` (`union-growth-os-backups`) preservando os snapshots JSON com verificação SHA-256 entre deploys e reinícios (`delete_volumes=false`).
 
 ---
 
@@ -27,5 +27,5 @@ O **UNION GROWTH OS** foi projetado para rodar 24/7 em servidor Cloud gerenciado
 Caso uma atualização apresente falha no health check (`/health` ou `/ready`):
 1. O container antigo é mantido pelo Traefik até que o novo container passe no health check.
 2. Para reverter manualmente para um commit anterior no Coolify, acione o deploy do SHA anterior ou execute `git revert HEAD && git push origin main`.
-3. Caso necessário restaurar dados, utilize os snapshots gerados em `/app/data/backups` via endpoint `POST /api/v1/system/backup`.
+3. Caso necessário restaurar ou auditar snapshots, utilize os backups gravados em `/app/data/backups` via `POST /api/v1/system/backup`, `GET /api/v1/system/backups/{backup_file}/verify` e `POST /api/v1/system/backup/test-restore`.
 

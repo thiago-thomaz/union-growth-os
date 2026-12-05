@@ -69,7 +69,7 @@ jobs:
       - name: Run Backend Pytest Suite (Unit, Integration & Restore)
         run: |
           export PYTHONPATH="backend"
-          pytest backend/tests/test_union_growth_os.py -v
+          pytest backend/tests/ -v
 
       - name: Security Audit, Secret Leak & SemVer Parity Check
         run: |

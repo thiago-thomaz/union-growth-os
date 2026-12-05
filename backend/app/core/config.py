@@ -21,7 +21,7 @@ def load_release_manifest() -> dict:
                 return json.loads(candidate.read_text(encoding="utf-8"))
             except Exception:
                 pass
-    return {"current_version": "2.8.0", "release_channel": "STABLE", "git_tag": "v2.8.0", "releases": []}
+    return {"current_version": "2.8.1", "release_channel": "STABLE", "git_tag": "v2.8.1", "releases": []}
 
 
 _MANIFEST = load_release_manifest()
@@ -29,7 +29,7 @@ _MANIFEST = load_release_manifest()
 
 class Settings(BaseSettings):
     APP_NAME: str = "UNION GROWTH OS"
-    APP_VERSION: str = str(_MANIFEST.get("current_version", "2.8.0"))
+    APP_VERSION: str = str(_MANIFEST.get("current_version", "2.8.1"))
     ENVIRONMENT: str = os.getenv("ENVIRONMENT") or (
         "production" if os.getenv("SOURCE_COMMIT", "local") not in ("", "local", "unknown") else "development"
     )
@@ -73,12 +73,15 @@ class Settings(BaseSettings):
 
     SCHEDULER_ENABLED: bool = True
     BACKUP_DIR: str = str(DATA_DIR / "backups")
+    BACKUP_RETENTION_DAYS: int = 30
+    BACKUP_MIN_KEPT: int = 5
+    BACKUP_AUTO_PURGE_ENABLED: bool = True
     ASSETS_DIR: str = str(DATA_DIR / "assets")
     DATA_RETENTION_DAYS: int = 365
     RATE_LIMIT_PER_MINUTE: int = 600
 
-    # UNION LOCAL LEADS AI (v2.8.0 — 100% open-source/authorized connectors & WhatsApp Cloud opt-in)
-    LOCAL_LEADS_USER_AGENT: str = "UnionGrowthOS/2.8.0 (responsible-local-discovery; +https://automacao.projetosunion.cloud)"
+    # UNION LOCAL LEADS AI (v2.8.1 — 100% open-source/authorized connectors & WhatsApp Cloud opt-in)
+    LOCAL_LEADS_USER_AGENT: str = "UnionGrowthOS/2.8.1 (responsible-local-discovery; +https://automacao.projetosunion.cloud)"
     LOCAL_LEADS_DIRECTORY_URL: str = ""
     LOCAL_LEADS_CACHE_TTL_HOURS: int = 24
     WHATSAPP_BUSINESS_TOKEN: str = ""

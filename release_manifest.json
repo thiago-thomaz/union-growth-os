@@ -1,16 +1,39 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.8.0",
+  "current_version": "2.8.1",
   "semver": {
     "major": 2,
     "minor": 8,
-    "patch": 0
+    "patch": 1
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.8.0",
-  "phase": "UNION LOCAL LEADS AI",
+  "git_tag": "v2.8.1",
+  "phase": "CONFIABILIDADE DE BACKUPS, CI/CD & DOCUMENTAÇÃO",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.8.1",
+      "git_tag": "v2.8.1",
+      "release_date": "2026-12-05",
+      "phase": "CONFIABILIDADE DE BACKUPS, CI/CD & DOCUMENTAÇÃO",
+      "title": "Backups Persistentes em Volume Dedicado (/app/data/backups), CI/CD Completo (pytest backend/tests/) & Documentação Alinhada (PostgreSQL 18)",
+      "environment_default": "production",
+      "deploy_status": "PUBLISHED",
+      "features": [
+        "Armazenamento persistente configurado em /app/data/backups preservando backups lógicos da aplicação entre deploys e reinícios no Coolify",
+        "Verificação imediata de integridade SHA-256 pós-gravação + endpoint somente leitura GET /api/v1/system/backups/{backup_file}/verify + suporte completo às 9 tabelas do Union Local Leads AI no restore isolado",
+        "Política configurável de retenção (BACKUP_RETENTION_DAYS, BACKUP_MIN_KEPT, BACKUP_AUTO_PURGE_ENABLED) e geração de incidente CRITICAL/ERROR em falhas ou corrupção de backup"
+      ],
+      "fixes": [
+        "Pipeline CI/CD (.github/workflows/ci-cd.yml) atualizado para executar toda a suíte pytest backend/tests/ -v (incluindo test_local_leads_ai.py) como portão bloqueante",
+        "Documentação técnica alinhada para PostgreSQL 18 (postgres:18-alpine) mantendo integridade do volume do banco e zero impacto nos demais projetos da VPS"
+      ],
+      "security_improvements": [
+        "Nomes únicos não sobrescritíveis nos arquivos de backup e exclusão automática de colunas sensíveis (senhas, tokens, API keys e payloads de credenciais criptografadas) dos snapshots JSON",
+        "Detecção real de mount persistente em /proc/mounts sem falsos alertas quando o volume está montado"
+      ],
+      "tests_summary": "pytest backend/tests/ -v (suíte completa unificada) + tsc --noEmit + npm run build + prova em produção de persistência de backup SHA-256 após reinício controlado"
+    },
     {
       "version": "2.8.0",
       "git_tag": "v2.8.0",

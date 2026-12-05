@@ -469,39 +469,77 @@ def run_continuous_monitoring_cycle(
             _resolve_incident_if_open(db, "http_5xx_spike", "Taxa de erros HTTP 5xx normalizada (<3/15m).")
         checks_recorded.append({"service": "api_http", "status": http_status, "errors_5xx_15m": err5xx})
 
-        # 5. Backups & Retenção Segura
-        purged = enforce_backup_retention(retention_days=30, min_backups_kept=5)
+        # 5. Backups & Retenção Segura Configurável + Notificação de Falhas
+        purged = (
+            enforce_backup_retention(
+                retention_days=settings.BACKUP_RETENTION_DAYS,
+                min_backups_kept=settings.BACKUP_MIN_KEPT,
+            )
+            if settings.BACKUP_AUTO_PURGE_ENABLED
+            else []
+        )
         if purged:
             actions_taken.append({"action": "enforce_backup_retention", "purged": purged})
         latest_bkp = get_latest_backup_audit_summary(db)
+        backup_error_detail = ""
         if not latest_bkp.get("local_file_exists") and source in ("SCHEDULER", "API"):
-            snap = create_database_backup(db, tenant_id=None)
-            actions_taken.append({"action": "create_missing_baseline_backup", "backup_file": snap.get("backup_file")})
-            latest_bkp = get_latest_backup_audit_summary(db)
+            try:
+                snap = create_database_backup(db, tenant_id=None)
+                actions_taken.append({"action": "create_missing_baseline_backup", "backup_file": snap.get("backup_file")})
+                latest_bkp = get_latest_backup_audit_summary(db)
+            except Exception as bkp_exc:
+                backup_error_detail = f"Falha ao criar snapshot automático: {type(bkp_exc).__name__}"
 
-        bkp_ok = bool(latest_bkp.get("has_record") or latest_bkp.get("local_file_exists"))
+        bkp_ok = False if backup_error_detail else bool(latest_bkp.get("local_file_exists"))
         if latest_bkp.get("local_file_exists") and latest_bkp.get("local_latest_path"):
             try:
-                verif = verify_backup_integrity(latest_bkp["local_latest_path"])
+                latest_name = latest_bkp.get("local_latest_file")
+                audit_row = (
+                    db.query(BackupAuditRecord)
+                    .filter(BackupAuditRecord.backup_file == latest_name)
+                    .order_by(BackupAuditRecord.id.desc())
+                    .first()
+                )
+                expected_sha = audit_row.sha256 if audit_row and audit_row.sha256 else None
+                verif = verify_backup_integrity(latest_bkp["local_latest_path"], expected_sha256=expected_sha)
                 bkp_ok = bool(verif.get("valid"))
-            except Exception:
+                if not bkp_ok:
+                    backup_error_detail = str(verif.get("error") or "Falha de integridade no backup.")
+            except Exception as ver_exc:
                 bkp_ok = False
+                backup_error_detail = f"Erro de validação do backup: {type(ver_exc).__name__}"
         _record_check(
             db,
             service_name="backups",
             status="OK" if bkp_ok else "DEGRADED",
-            severity="INFO" if bkp_ok else "WARNING",
+            severity="INFO" if bkp_ok else "ERROR",
             latency_ms=2.0,
             source=source,
+            error_message=backup_error_detail,
             details=latest_bkp,
         )
         if bkp_ok:
             _resolve_incident_if_open(db, "backup_missing_or_corrupt", "Snapshot e integridade SHA-256 verificados.")
+            _resolve_incident_if_open(db, "backup_creation_failed", "Novo snapshot validado com sucesso.")
         else:
+            from app.services.plans_and_audit import record_audit_log
+
             _open_or_update_incident(
-                db, incident_key="backup_missing_or_corrupt", service_name="backups", severity="WARNING",
-                title="Snapshot de backup local ausente ou corrompido",
-                description="Execute POST /api/v1/system/backup ou habilite agenda no Coolify.",
+                db,
+                incident_key="backup_missing_or_corrupt",
+                service_name="backups",
+                severity="ERROR",
+                title="Snapshot de backup local ausente, divergente no SHA-256 ou corrompido",
+                description=backup_error_detail or "Verifique volume persistente /app/data/backups ou execute POST /api/v1/system/backup.",
+            )
+            record_audit_log(
+                db,
+                tenant_id=1,
+                user_id=None,
+                actor="system:monitoring_backups",
+                action="SYSTEM_BACKUP_FAILURE_ALERT",
+                resource_type="backup",
+                details={"error": backup_error_detail or "Backup ausente ou inválido"},
             )
         checks_recorded.append({"service": "backups", "status": "OK" if bkp_ok else "DEGRADED"})
 

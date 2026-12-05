@@ -293,8 +293,46 @@ def get_system_backups_history(
                 "engine_source": b.engine_source,
                 "restore_verified": b.restore_verified,
                 "restore_verified_at": b.restore_verified_at.isoformat() if b.restore_verified_at else None,
+                "error_message": b.error_message,
                 "created_at": b.created_at.isoformat() if b.created_at else None,
             }
             for b in records
         ],
+    }
+
+
+@phase28_router.get("/system/backups/{backup_file}/verify")
+def verify_persisted_backup_endpoint(
+    backup_file: str,
+    user: User = Depends(require_roles("owner", "admin", "manager")),
+    db: Session = Depends(get_db),
+):
+    """Valida existência física em disco, estrutura JSON e SHA-256 de um backup específico."""
+    from pathlib import Path
+    from app.core.config import settings
+    from app.core.database import verify_backup_integrity
+    from app.models.entities import BackupAuditRecord
+
+    _ = get_active_tenant_id(user)
+    safe_name = Path(backup_file).name
+    if safe_name != backup_file or not safe_name.endswith(".json") or ".." in backup_file:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Nome de arquivo de backup inválido.")
+
+    backup_dir = Path(settings.BACKUP_DIR).resolve()
+    target = (backup_dir / safe_name).resolve()
+    if target.parent != backup_dir or not target.exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Backup físico não encontrado no armazenamento.")
+
+    audit_rec = (
+        db.query(BackupAuditRecord)
+        .filter(BackupAuditRecord.backup_file == safe_name)
+        .order_by(BackupAuditRecord.id.desc())
+        .first()
+    )
+    expected_sha = audit_rec.sha256 if audit_rec and audit_rec.sha256 else None
+    report = verify_backup_integrity(target, expected_sha256=expected_sha)
+    return {
+        **report,
+        "audit_record_found": audit_rec is not None,
+        "expected_sha256": expected_sha,
     }

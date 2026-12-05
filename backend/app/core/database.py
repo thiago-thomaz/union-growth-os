@@ -3,6 +3,7 @@ import json
 import logging
 import shutil
 import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Generator
@@ -13,6 +14,41 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from app.core.config import settings
 
 logger = logging.getLogger("union_growth_os.database")
+
+_SENSITIVE_COL_MARKERS = (
+    "password",
+    "hashed_password",
+    "secret",
+    "encrypted_",
+    "access_token",
+    "permanent_access_token",
+    "refresh_token",
+    "api_key",
+    "private_key",
+    "token_hash",
+    "client_secret",
+)
+
+
+def _is_backup_dir_persistent(backup_dir: Path) -> bool:
+    """Detecta se o diretório de backups está apoiado por um volume/mount dedicado em produção."""
+    if ACTIVE_DB_URL.startswith("sqlite"):
+        return True
+    try:
+        resolved = str(backup_dir.resolve())
+        proc_mounts = Path("/proc/mounts")
+        if proc_mounts.exists():
+            mounts: list[str] = []
+            for line in proc_mounts.read_text(encoding="utf-8", errors="ignore").splitlines():
+                parts = line.split()
+                if len(parts) >= 2:
+                    mnt = parts[1].rstrip("/") or "/"
+                    if mnt != "/" and (resolved == mnt or resolved.startswith(mnt + "/")):
+                        mounts.append(mnt)
+            return len(mounts) > 0
+    except Exception:
+        pass
+    return False
 
 
 def _configure_sqlite_pragmas(eng) -> None:
@@ -264,7 +300,9 @@ def create_database_backup(db: Session, tenant_id: int | None = None) -> dict:
     backup_dir.mkdir(parents=True, exist_ok=True)
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
     suffix = f"tenant_{tenant_id}" if tenant_id else "full"
-    backup_file = backup_dir / f"backup_{suffix}_{ts}.json"
+    backup_file = backup_dir / f"backup_{suffix}_{ts}_{uuid.uuid4().hex[:6]}.json"
+    while backup_file.exists():
+        backup_file = backup_dir / f"backup_{suffix}_{ts}_{uuid.uuid4().hex[:6]}.json"
 
     def _serialize_rows(model_cls):
         q = db.query(model_cls)
@@ -276,6 +314,9 @@ def create_database_backup(db: Session, tenant_id: int | None = None) -> dict:
         for obj in q.all():
             item = {}
             for col in obj.__table__.columns:
+                cname_low = col.name.lower()
+                if any(marker in cname_low for marker in _SENSITIVE_COL_MARKERS):
+                    continue
                 val = getattr(obj, col.name)
                 if isinstance(val, datetime):
                     val = val.isoformat()
@@ -283,109 +324,170 @@ def create_database_backup(db: Session, tenant_id: int | None = None) -> dict:
             rows.append(item)
         return rows
 
-    payload = {
-        "metadata": {
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "version": settings.APP_VERSION,
-            "tenant_id": tenant_id,
-            "engine": "sqlite" if ACTIVE_DB_URL.startswith("sqlite") else "postgresql",
-        },
-        "data": {
-            "tenants": _serialize_rows(Tenant),
-            "users_count": len(_serialize_rows(User)),
-            "strategic_goals": _serialize_rows(StrategicGoal),
-            "ceo_briefings": _serialize_rows(CEODailyBriefing),
-            "marketing_campaigns": _serialize_rows(MarketingCampaign),
-            "seo_audits": _serialize_rows(SEOAuditReport),
-            "seo_articles": _serialize_rows(SEOArticle),
-            "editorial_calendar": _serialize_rows(EditorialCalendarItem),
-            "creative_assets": _serialize_rows(CreativeAsset),
-            "copy_items": _serialize_rows(CopyItem),
-            "growth_experiments": _serialize_rows(GrowthExperiment),
-            "crm_leads": _serialize_rows(CRMLead),
-            "crm_deals": _serialize_rows(CRMDeal),
-            "competitors": _serialize_rows(Competitor),
-            "financial_records": _serialize_rows(FinancialRecord),
-            "customer_feedbacks": _serialize_rows(CustomerFeedback),
-            "automation_rules": _serialize_rows(AutomationRule),
-            "content_factory_items": _serialize_rows(ContentFactoryItem),
-            "ceo_delegated_tasks": _serialize_rows(CEODelegatedTask),
-            "business_units": _serialize_rows(BusinessUnit),
-            "product_services": _serialize_rows(ProductService),
-            "commercial_offers": _serialize_rows(CommercialOffer),
-            "market_opportunities": _serialize_rows(MarketOpportunity),
-            "landing_pages": _serialize_rows(LandingPage),
-            "commercial_proposals": _serialize_rows(CommercialProposal),
-            "agency_client_accounts": _serialize_rows(AgencyClientAccount),
-            "affiliate_programs": _serialize_rows(AffiliateProgram),
-            "affiliate_products": _serialize_rows(AffiliateProduct),
-            "affiliate_clicks": _serialize_rows(AffiliateClick),
-            "affiliate_conversions": _serialize_rows(AffiliateConversion),
-            "payment_transactions": _serialize_rows(PaymentTransaction),
-            "service_delivery_projects": _serialize_rows(ServiceDeliveryProject),
-            "system_audit_snapshots": _serialize_rows(SystemAuditSnapshot),
-            "growth_plans": _serialize_rows(GrowthPlanRecord),
-            "growth_plan_steps": _serialize_rows(GrowthPlanStepRecord),
-            "pendency_resolutions": _serialize_rows(PendencyResolutionRecord),
-            "ai_engine_configs": _serialize_rows(AIEngineConfigurationRecord),
-            "monitoring_incidents": _serialize_rows(MonitoringIncidentRecord) if tenant_id is None else [],
-            "release_records": _serialize_rows(ReleaseRecord) if tenant_id is None else [],
-            "local_leads": _serialize_rows(LocalLead),
-            "lead_consents": _serialize_rows(LocalLeadConsent),
-            "lead_interactions": _serialize_rows(LocalLeadInteraction),
-            "lead_suppression": _serialize_rows(LocalLeadSuppression),
-            "local_prospecting_configs": _serialize_rows(LocalProspectingConfig),
-            "local_prospecting_searches": _serialize_rows(LocalProspectingSearch),
-            "local_message_templates": _serialize_rows(LocalMessageTemplate),
-            "local_communication_queue": _serialize_rows(LocalCommunicationQueue),
-            "local_scheduler_runs": _serialize_rows(LocalSchedulerRun) if tenant_id is None else [],
-            "audit_logs_count": len(_serialize_rows(AuditLog)),
-            "integrations_count": len(_serialize_rows(IntegrationConnection)),
-        },
-    }
-
-    raw_json = json.dumps(payload, ensure_ascii=False, indent=2)
-    backup_file.write_text(raw_json, encoding="utf-8")
-    computed_sha256 = hashlib.sha256(raw_json.encode("utf-8")).hexdigest()
-    purged_files = enforce_backup_retention(retention_days=30, min_backups_kept=5)
-
-    if ACTIVE_DB_URL.startswith("sqlite:///"):
-        sqlite_path = Path(ACTIVE_DB_URL.replace("sqlite:///", ""))
-        if sqlite_path.exists():
-            shutil.copy2(sqlite_path, backup_dir / f"sqlite_snapshot_{ts}.db")
-
-    total_recs = sum(len(v) for v in payload["data"].values() if isinstance(v, list))
-    list_tables_cnt = sum(1 for v in payload["data"].values() if isinstance(v, list))
-    file_size = backup_file.stat().st_size
-
     try:
-        db.add(
-            BackupAuditRecord(
-                tenant_id=tenant_id,
-                backup_file=backup_file.name,
-                size_bytes=file_size,
-                sha256=computed_sha256,
-                total_records=total_recs,
-                tables_count=list_tables_cnt,
-                engine_source=payload["metadata"]["engine"],
-                restore_verified=False,
-            )
-        )
-        db.commit()
-    except Exception:
-        db.rollback()
+        payload = {
+            "metadata": {
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "version": settings.APP_VERSION,
+                "tenant_id": tenant_id,
+                "engine": "sqlite" if ACTIVE_DB_URL.startswith("sqlite") else "postgresql",
+            },
+            "data": {
+                "tenants": _serialize_rows(Tenant),
+                "users_count": len(_serialize_rows(User)),
+                "strategic_goals": _serialize_rows(StrategicGoal),
+                "ceo_briefings": _serialize_rows(CEODailyBriefing),
+                "marketing_campaigns": _serialize_rows(MarketingCampaign),
+                "seo_audits": _serialize_rows(SEOAuditReport),
+                "seo_articles": _serialize_rows(SEOArticle),
+                "editorial_calendar": _serialize_rows(EditorialCalendarItem),
+                "creative_assets": _serialize_rows(CreativeAsset),
+                "copy_items": _serialize_rows(CopyItem),
+                "growth_experiments": _serialize_rows(GrowthExperiment),
+                "crm_leads": _serialize_rows(CRMLead),
+                "crm_deals": _serialize_rows(CRMDeal),
+                "competitors": _serialize_rows(Competitor),
+                "financial_records": _serialize_rows(FinancialRecord),
+                "customer_feedbacks": _serialize_rows(CustomerFeedback),
+                "automation_rules": _serialize_rows(AutomationRule),
+                "content_factory_items": _serialize_rows(ContentFactoryItem),
+                "ceo_delegated_tasks": _serialize_rows(CEODelegatedTask),
+                "business_units": _serialize_rows(BusinessUnit),
+                "product_services": _serialize_rows(ProductService),
+                "commercial_offers": _serialize_rows(CommercialOffer),
+                "market_opportunities": _serialize_rows(MarketOpportunity),
+                "landing_pages": _serialize_rows(LandingPage),
+                "commercial_proposals": _serialize_rows(CommercialProposal),
+                "agency_client_accounts": _serialize_rows(AgencyClientAccount),
+                "affiliate_programs": _serialize_rows(AffiliateProgram),
+                "affiliate_products": _serialize_rows(AffiliateProduct),
+                "affiliate_clicks": _serialize_rows(AffiliateClick),
+                "affiliate_conversions": _serialize_rows(AffiliateConversion),
+                "payment_transactions": _serialize_rows(PaymentTransaction),
+                "service_delivery_projects": _serialize_rows(ServiceDeliveryProject),
+                "system_audit_snapshots": _serialize_rows(SystemAuditSnapshot),
+                "growth_plans": _serialize_rows(GrowthPlanRecord),
+                "growth_plan_steps": _serialize_rows(GrowthPlanStepRecord),
+                "pendency_resolutions": _serialize_rows(PendencyResolutionRecord),
+                "ai_engine_configs": _serialize_rows(AIEngineConfigurationRecord),
+                "monitoring_incidents": _serialize_rows(MonitoringIncidentRecord) if tenant_id is None else [],
+                "release_records": _serialize_rows(ReleaseRecord) if tenant_id is None else [],
+                "local_leads": _serialize_rows(LocalLead),
+                "lead_consents": _serialize_rows(LocalLeadConsent),
+                "lead_interactions": _serialize_rows(LocalLeadInteraction),
+                "lead_suppression": _serialize_rows(LocalLeadSuppression),
+                "local_prospecting_configs": _serialize_rows(LocalProspectingConfig),
+                "local_prospecting_searches": _serialize_rows(LocalProspectingSearch),
+                "local_message_templates": _serialize_rows(LocalMessageTemplate),
+                "local_communication_queue": _serialize_rows(LocalCommunicationQueue),
+                "local_scheduler_runs": _serialize_rows(LocalSchedulerRun) if tenant_id is None else [],
+                "audit_logs_count": len(_serialize_rows(AuditLog)),
+                "integrations_count": len(_serialize_rows(IntegrationConnection)),
+            },
+        }
 
-    return {
-        "backup_file": backup_file.name,
-        "path": str(backup_file),
-        "size_bytes": file_size,
-        "sha256": computed_sha256,
-        "total_records": total_recs,
-        "tables_count": list_tables_cnt,
-        "purged_old_backups": purged_files,
-        "created_at": payload["metadata"]["created_at"],
-        "tenant_id": tenant_id,
-    }
+        raw_json = json.dumps(payload, ensure_ascii=False, indent=2)
+        backup_file.write_text(raw_json, encoding="utf-8")
+        computed_sha256 = hashlib.sha256(raw_json.encode("utf-8")).hexdigest()
+        integrity_check = verify_backup_integrity(backup_file, expected_sha256=computed_sha256)
+        if not integrity_check.get("valid"):
+            raise ValueError(f"Falha na validação imediata do backup: {integrity_check.get('error')}")
+
+        purged_files = (
+            enforce_backup_retention(
+                retention_days=settings.BACKUP_RETENTION_DAYS,
+                min_backups_kept=settings.BACKUP_MIN_KEPT,
+            )
+            if settings.BACKUP_AUTO_PURGE_ENABLED
+            else []
+        )
+
+        if ACTIVE_DB_URL.startswith("sqlite:///"):
+            sqlite_path = Path(ACTIVE_DB_URL.replace("sqlite:///", ""))
+            if sqlite_path.exists():
+                shutil.copy2(sqlite_path, backup_dir / f"sqlite_snapshot_{ts}.db")
+
+        total_recs = sum(len(v) for v in payload["data"].values() if isinstance(v, list))
+        list_tables_cnt = sum(1 for v in payload["data"].values() if isinstance(v, list))
+        file_size = backup_file.stat().st_size
+
+        try:
+            db.add(
+                BackupAuditRecord(
+                    tenant_id=tenant_id,
+                    backup_file=backup_file.name,
+                    size_bytes=file_size,
+                    sha256=computed_sha256,
+                    total_records=total_recs,
+                    tables_count=list_tables_cnt,
+                    engine_source=payload["metadata"]["engine"],
+                    restore_verified=False,
+                )
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+
+        return {
+            "backup_file": backup_file.name,
+            "path": str(backup_file),
+            "persistent_storage_detected": _is_backup_dir_persistent(backup_dir),
+            "size_bytes": file_size,
+            "sha256": computed_sha256,
+            "integrity_verified": True,
+            "total_records": total_recs,
+            "tables_count": list_tables_cnt,
+            "purged_old_backups": purged_files,
+            "created_at": payload["metadata"]["created_at"],
+            "tenant_id": tenant_id,
+        }
+    except Exception as exc:
+        logger.error("Falha ao criar/validar backup em %s: %s", backup_dir.name, type(exc).__name__)
+        try:
+            db.rollback()
+            now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+            db.add(
+                BackupAuditRecord(
+                    tenant_id=tenant_id,
+                    backup_file=backup_file.name,
+                    size_bytes=0,
+                    sha256="",
+                    total_records=0,
+                    tables_count=0,
+                    engine_source="sqlite" if ACTIVE_DB_URL.startswith("sqlite") else "postgresql",
+                    restore_verified=False,
+                    error_message=str(exc)[:500],
+                )
+            )
+            inc = (
+                db.query(MonitoringIncidentRecord)
+                .filter(MonitoringIncidentRecord.incident_key == "backup_creation_failed")
+                .first()
+            )
+            if inc:
+                inc.status = "OPEN"
+                inc.severity = "CRITICAL"
+                inc.occurrences = int(inc.occurrences or 0) + 1
+                inc.last_error = str(exc)[:400]
+                inc.last_seen_at = now_naive
+            else:
+                db.add(
+                    MonitoringIncidentRecord(
+                        incident_key="backup_creation_failed",
+                        service_name="backups",
+                        severity="CRITICAL",
+                        status="OPEN",
+                        title="Falha crítica na criação ou validação de backup",
+                        description=f"Erro ao gerar/validar snapshot: {type(exc).__name__}",
+                        last_error=str(exc)[:400],
+                        first_seen_at=now_naive,
+                        last_seen_at=now_naive,
+                    )
+                )
+            db.commit()
+        except Exception:
+            db.rollback()
+        raise
 
 
 def mark_backup_restore_verified(
@@ -427,6 +529,7 @@ def get_latest_backup_audit_summary(db: Session) -> dict[str, Any]:
         .order_by(BackupAuditRecord.id.desc())
         .first()
     )
+    persistent_ok = _is_backup_dir_persistent(backup_dir)
     return {
         "has_record": latest_rec is not None,
         "local_files_count": len(local_files),
@@ -434,13 +537,22 @@ def get_latest_backup_audit_summary(db: Session) -> dict[str, Any]:
         "local_latest_file": local_files[0].name if local_files else None,
         "local_latest_path": str(local_files[0]) if local_files else None,
         "local_total_size_bytes": sum(f.stat().st_size for f in local_files),
-        "ephemeral_container_warning": (not ACTIVE_DB_URL.startswith("sqlite")) and settings.ENVIRONMENT.lower() == "production",
+        "backup_dir": str(backup_dir),
+        "persistent_storage_detected": persistent_ok,
+        "ephemeral_container_warning": (not ACTIVE_DB_URL.startswith("sqlite")) and settings.ENVIRONMENT.lower() == "production" and not persistent_ok,
+        "retention_policy": {
+            "retention_days": settings.BACKUP_RETENTION_DAYS,
+            "min_backups_kept": settings.BACKUP_MIN_KEPT,
+            "auto_purge_enabled": settings.BACKUP_AUTO_PURGE_ENABLED,
+        },
         "latest_audit": {
             "backup_file": latest_rec.backup_file,
             "sha256": latest_rec.sha256,
             "size_bytes": latest_rec.size_bytes,
             "total_records": latest_rec.total_records,
+            "tables_count": latest_rec.tables_count,
             "restore_verified": latest_rec.restore_verified,
+            "error_message": latest_rec.error_message,
             "created_at": latest_rec.created_at.isoformat() if latest_rec.created_at else None,
         }
         if latest_rec
@@ -453,23 +565,32 @@ def get_latest_backup_audit_summary(db: Session) -> dict[str, Any]:
     }
 
 
-def verify_backup_integrity(backup_path: str | Path) -> dict[str, Any]:
-    """Valida integridade estrutural, parse JSON e contagem de tabelas de um arquivo de backup."""
+def verify_backup_integrity(backup_path: str | Path, expected_sha256: str | None = None) -> dict[str, Any]:
+    """Valida integridade estrutural, parse JSON, contagem de tabelas e checksum SHA-256 de um backup."""
     path = Path(backup_path)
     if not path.exists():
         raise FileNotFoundError(f"Arquivo de backup não encontrado: {path}")
 
     raw = path.read_text(encoding="utf-8")
     sha256 = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    sha256_match = True if not expected_sha256 else (sha256 == expected_sha256.strip().lower())
+    if not sha256_match:
+        return {
+            "valid": False,
+            "error": "Divergência de checksum SHA-256 no arquivo de backup.",
+            "sha256": sha256,
+            "expected_sha256": expected_sha256,
+            "sha256_match": False,
+        }
     try:
         data = json.loads(raw)
     except Exception as exc:
-        return {"valid": False, "error": f"JSON inválido ou corrompido: {exc}", "sha256": sha256}
+        return {"valid": False, "error": f"JSON inválido ou corrompido: {exc}", "sha256": sha256, "sha256_match": sha256_match}
 
     meta = data.get("metadata", {})
     tables = data.get("data", {})
     if not isinstance(tables, dict):
-        return {"valid": False, "error": "Chave 'data' ausente ou inválida no backup", "sha256": sha256}
+        return {"valid": False, "error": "Chave 'data' ausente ou inválida no backup", "sha256": sha256, "sha256_match": sha256_match}
 
     total_records = 0
     table_counts: dict[str, int] = {}
@@ -487,10 +608,12 @@ def verify_backup_integrity(backup_path: str | Path) -> dict[str, Any]:
         "path": str(path),
         "size_bytes": path.stat().st_size,
         "sha256": sha256,
+        "sha256_match": sha256_match,
         "created_at": meta.get("created_at"),
         "version": meta.get("version"),
         "tenant_id": meta.get("tenant_id"),
         "engine_source": meta.get("engine"),
+        "tables_count": sum(1 for v in tables.values() if isinstance(v, list)),
         "total_records": total_records,
         "table_counts": table_counts,
     }
@@ -634,6 +757,15 @@ def restore_database_from_backup(
             ("ai_engine_configs", AIEngineConfigurationRecord),
             ("monitoring_incidents", MonitoringIncidentRecord),
             ("release_records", ReleaseRecord),
+            ("local_prospecting_configs", LocalProspectingConfig),
+            ("local_prospecting_searches", LocalProspectingSearch),
+            ("local_leads", LocalLead),
+            ("lead_consents", LocalLeadConsent),
+            ("lead_interactions", LocalLeadInteraction),
+            ("lead_suppression", LocalLeadSuppression),
+            ("local_message_templates", LocalMessageTemplate),
+            ("local_communication_queue", LocalCommunicationQueue),
+            ("local_scheduler_runs", LocalSchedulerRun),
         ]
 
         for key, model_cls in model_map:
@@ -669,7 +801,9 @@ def restore_database_from_backup(
 
 
 def enforce_backup_retention(retention_days: int = 30, min_backups_kept: int = 5) -> list[str]:
-    """Exclui backups mais antigos que retention_days, preservando no mínimo min_backups_kept."""
+    """Exclui backups apenas quando política configurada é válida, preservando no mínimo min_backups_kept."""
+    if not settings.BACKUP_AUTO_PURGE_ENABLED or retention_days < 1 or min_backups_kept < 1:
+        return []
     backup_dir = Path(settings.BACKUP_DIR)
     if not backup_dir.exists():
         return []

@@ -13,6 +13,8 @@ import httpx
 import websockets
 
 ROOT = Path(__file__).resolve().parent.parent
+_MANIFEST = json.loads((ROOT / "release_manifest.json").read_text(encoding="utf-8"))
+EXPECTED_VERSION = str(_MANIFEST.get("current_version", "2.8.1"))
 CHROME = os.environ.get("CHROME_BIN", r"C:\Program Files\Google\Chrome\Application\chrome.exe")
 PRIMARY_URL = os.environ.get("UG_PROD_URL", "https://automacao.projetosunion.cloud").rstrip("/")
 ALT_URL = os.environ.get("UG_ALT_URL", "https://uniongrowth.72.62.13.62.sslip.io").rstrip("/")
@@ -187,7 +189,7 @@ def check_live_apis_and_real_osm_discovery(admin_email, admin_pwd):
                 "scheduler_jobs": h_json.get("scheduler", {}).get("jobs_count"),
             }
             assert h.status_code == 200 and r.status_code == 200 and d.status_code == 200
-            assert out["endpoints"][name]["version"] == "2.8.0", out["endpoints"][name]
+            assert out["endpoints"][name]["version"] == EXPECTED_VERSION, out["endpoints"][name]
 
         arena = client.get(ARENA_URL)
         out["arena_play"] = {"url": ARENA_URL, "status": arena.status_code}
@@ -302,7 +304,7 @@ async def run_browser_e2e(qa_tok, adm_tok):
                 await asyncio.sleep(0.35)
             await asyncio.sleep(0.6)
             ver_badge = await c.ev("document.querySelector('#ug-version-badge-btn')?.innerText || ''")
-            assert "2.8.0" in ver_badge, f"Badge versão esperada 2.8.0, obtido: {ver_badge}"
+            assert EXPECTED_VERSION in ver_badge, f"Badge versão esperada {EXPECTED_VERSION}, obtido: {ver_badge}"
             rep["ui_flows"]["home_version_badge"] = ver_badge
             await c.shot("01_home_v280_dark")
 

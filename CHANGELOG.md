@@ -1,5 +1,15 @@
 # Changelog — UNION GROWTH OS
 
+## [2.8.1 — CONFIABILIDADE BACKUPS, CI/CD & DOCUMENTAÇÃO] — 2026-12-05
+
+### Hardening de Backups Persistentes, Suíte Completa no CI/CD & Documentação PostgreSQL 18
+- **Persistência & Integridade de Backups (`config.py`, `database.py`, `monitoring_service.py`, `phase28_routes.py`, `.env.example`)**:
+  - Volume Docker persistente dedicado montado em `/app/data/backups` na aplicação `union-growth-os`, somado ao agendamento nativo diário de `pg_dump` já ativo em `union-growth-os-db` (`PostgreSQL 18`).
+  - Nomes únicos não sobrescritíveis com sufixo UUID, exclusão automática de colunas sensíveis de credenciais/tokens nos snapshots JSON, verificação SHA-256 imediata pós-gravação e novo endpoint `GET /api/v1/system/backups/{backup_file}/verify`.
+  - Suporte integral às 9 entidades do módulo `UNION LOCAL LEADS AI` em `restore_database_from_backup()`, detecção real via `/proc/mounts` em `get_latest_backup_audit_summary()`, retenção parametrizável (`BACKUP_RETENTION_DAYS`, `BACKUP_MIN_KEPT`, `BACKUP_AUTO_PURGE_ENABLED`) e registro automático de incidentes `CRITICAL`/`ERROR` em caso de falha ou divergência de checksum.
+- **CI/CD Completo (`.github/workflows/ci-cd.yml`)**: Atualizado passo de testes backend para `pytest backend/tests/ -v`, executando `test_union_growth_os.py` e `test_local_leads_ai.py` como portão obrigatório antes do deploy.
+- **Documentação Alinhada (`README.md`, `docs/LOCAL_LEADS_AI_DOCUMENTATION.md`)**: Atualizada referência de banco para `PostgreSQL 18 (postgres:18-alpine)` refletindo a imagem real de produção sem custos adicionais nem alterações nos demais projetos.
+
 ## [2.8.0 — UNION LOCAL LEADS AI] — 2026-12-05
 
 ### Módulo Completo de Prospecção Local, Inteligência Comercial & WhatsApp com Consentimento LGPD

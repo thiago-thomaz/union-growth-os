@@ -4,7 +4,7 @@
 
 - **Python**: 3.12+
 - **Node.js**: 20+ / 22+ e npm
-- **Banco de Dados**: PostgreSQL 15+ (produção) ou SQLite nativo (desenvolvimento/fallback automático)
+- **Banco de Dados**: PostgreSQL 18 (`postgres:18-alpine`) recomendado em produção (compatível com PostgreSQL 15+) ou SQLite nativo (desenvolvimento/fallback automático)
 
 ---
 

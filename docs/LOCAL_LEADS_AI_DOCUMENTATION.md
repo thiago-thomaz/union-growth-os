@@ -1,4 +1,4 @@
-# UNION LOCAL LEADS AI — Documentação Técnica, Operacional e LGPD (v2.8.0)
+# UNION LOCAL LEADS AI — Documentação Técnica, Operacional e LGPD (v2.8.1)
 
 ## 1. Arquitetura do Módulo
 
@@ -15,7 +15,7 @@ O **UNION LOCAL LEADS AI** integra-se nativamente ao **UNION GROWTH OS** sem cri
 
 ## 2. Banco de Dados e Persistência
 
-Foram adicionadas 10 entidades SQLAlchemy compatíveis com **SQLite** (testes locais) e **PostgreSQL 16** (produção):
+Foram adicionadas 10 entidades SQLAlchemy compatíveis com **SQLite** (testes locais) e **PostgreSQL 18 (`postgres:18-alpine`)** (produção):
 
 - `local_leads`: Cadastro normalizado com `UniqueConstraint("tenant_id", "phone_e164")`, origem verificável, coordenadas, score `0–100`, base legal e retenção LGPD.
 - `lead_consents`: Histórico completo de consentimentos (`GRANTED`, `REVOKED`, `PENDING`), fonte, evidência, finalidade, timestamp e operador responsável.
@@ -70,6 +70,7 @@ Todas opcionais e já declaradas em `.env.example` (nunca armazene segredos em c
 - `LOCAL_LEADS_DIRECTORY_URL`: Endpoint HTTP(S) público opcional para diretório estruturado autorizado.
 - `LOCAL_LEADS_CACHE_TTL_HOURS`: Tempo de vida do cache local em horas (padrão `24`).
 - `WHATSAPP_BUSINESS_TOKEN` e `WHATSAPP_PHONE_NUMBER_ID`: Opcionais para uso global; o recomendado em multi-tenant é armazenar via **Integrações** no cofre criptografado Fernet (`provider_key="whatsapp_business"`).
+- `BACKUP_RETENTION_DAYS`, `BACKUP_MIN_KEPT` e `BACKUP_AUTO_PURGE_ENABLED`: Política de retenção dos snapshots JSON em `/app/data/backups` (volume Docker persistente no Coolify; padrão `30` dias, mínimo `5` backups mantidos e expurgo seguro habilitado), além de verificação sob demanda em `GET /api/v1/system/backups/{backup_file}/verify`.
 
 ## 6. Guia de Conformidade LGPD e WhatsApp Oficial
 
@@ -88,5 +89,5 @@ Todas opcionais e já declaradas em `.env.example` (nunca armazene segredos em c
 
 ## 7. Relatório de Segurança e Custos
 
-- **Custos recorrentes adicionais**: **R$ 0,00 / US$ 0,00**. Utiliza apenas infraestrutura existente na VPS (Coolify + PostgreSQL 16 + processo Python/APScheduler único) e fontes públicas gratuitas com cache.
+- **Custos recorrentes adicionais**: **R$ 0,00 / US$ 0,00**. Utiliza apenas infraestrutura existente na VPS (Coolify + PostgreSQL 18 `postgres:18-alpine` + volume persistente `/app/data/backups` + processo Python/APScheduler único) e fontes públicas gratuitas com cache.
 - **Proteções implementadas**: Isolamento estrito multi-tenant em todas as consultas/chaves únicas, proteção SSRF nas coletas Web, sanitização XSS nos inputs e notas, neutralização de injeção de fórmulas em CSV, RBAC negando exportação e mutações a perfis somente-leitura, idempotência nas rotinas e fila, zero exposição de segredos em código ou respostas HTTP.

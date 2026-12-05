@@ -1,4 +1,4 @@
-"""Suíte abrangente (21 casos) do módulo UNION LOCAL LEADS AI (v2.8.0)."""
+"""Suíte abrangente (23 casos) do módulo UNION LOCAL LEADS AI + confiabilidade v2.8.1."""
 
 from __future__ import annotations
 
@@ -1150,11 +1150,14 @@ def test_18_all_8_native_apscheduler_routines_and_jobs_registered(client: TestCl
     assert len(r_routines.json()["items"]) == 8
 
 
-def test_19_version_and_health_preserve_280_on_backend(client: TestClient):
-    """Confirma versão SemVer 2.8.0 e saúde geral preservando demais rotas do sistema."""
+def test_19_version_and_health_preserve_manifest_on_backend(client: TestClient):
+    """Confirma versão SemVer alinhada ao release_manifest.json e saúde geral."""
+    from app.core.config import load_release_manifest
+
+    expected_version = str(load_release_manifest().get("current_version", "2.8.1"))
     r_ver = client.get("/api/v1/system/version")
     assert r_ver.status_code == 200
-    assert r_ver.json()["version"] == "2.8.0"
+    assert r_ver.json()["version"] == expected_version
 
 
 def test_20_static_routes_do_not_collide_with_lead_id(client: TestClient):
@@ -1181,3 +1184,170 @@ def test_21_openapi_contract_exposes_local_leads_without_secrets(client: TestCli
     spec_text = r.text
     assert "/api/v1/local-leads/search" in spec_text
     assert "permanent_access_token" not in spec_text
+
+
+def test_22_backup_unique_names_no_secrets_and_sha256_verify(client: TestClient, tmp_path: Path):
+    """Garante nomes únicos sem sobrescrita, exclusão de segredos e validação SHA-256."""
+    from app.core.config import settings
+    from app.core.database import verify_backup_integrity
+
+    tok, _tid, _ = _register_tenant(client, "t22")
+    viewer_tok = _create_viewer_for_tenant(_tid, "t22")
+    isolated_dir = tmp_path / "bkp_unique"
+    isolated_dir.mkdir(parents=True, exist_ok=True)
+
+    with patch.object(settings, "BACKUP_DIR", str(isolated_dir)):
+        r1 = client.post("/api/v1/system/backup", headers=_h(tok))
+        r2 = client.post("/api/v1/system/backup", headers=_h(tok))
+        assert r1.status_code == 201, r1.text
+        assert r2.status_code == 201, r2.text
+        b1 = r1.json()
+        b2 = r2.json()
+        assert b1["backup_file"] != b2["backup_file"]
+        assert b1["integrity_verified"] is True
+        assert b2["integrity_verified"] is True
+        assert (isolated_dir / b1["backup_file"]).exists()
+        assert (isolated_dir / b2["backup_file"]).exists()
+
+        raw_txt = (isolated_dir / b1["backup_file"]).read_text(encoding="utf-8")
+        for secret_key in ("hashed_password", "encrypted_credentials", "permanent_access_token", "client_secret"):
+            assert secret_key not in raw_txt
+
+        # Endpoint /verify OK e viewer pode ser bloqueado por RBAC
+        r_ver_v = client.get(f"/api/v1/system/backups/{b1['backup_file']}/verify", headers=_h(viewer_tok))
+        assert r_ver_v.status_code == 403
+        r_ver = client.get(f"/api/v1/system/backups/{b1['backup_file']}/verify", headers=_h(tok))
+        assert r_ver.status_code == 200
+        vr = r_ver.json()
+        assert vr["valid"] is True and vr["sha256_match"] is True and vr["audit_record_found"] is True
+
+        # Path traversal bloqueado
+        r_trav = client.get("/api/v1/system/backups/..test.json/verify", headers=_h(tok))
+        assert r_trav.status_code == 400
+
+        # Adulteração detectada via SHA-256
+        p2 = isolated_dir / b2["backup_file"]
+        p2.write_text(p2.read_text(encoding="utf-8") + " ", encoding="utf-8")
+        tampered = verify_backup_integrity(p2, expected_sha256=b2["sha256"])
+        assert tampered["valid"] is False and tampered["sha256_match"] is False
+        r_bad = client.get(f"/api/v1/system/backups/{b2['backup_file']}/verify", headers=_h(tok))
+        assert r_bad.status_code == 200 and r_bad.json()["valid"] is False
+
+
+def test_23_backup_retention_failure_alert_and_local_leads_restore(client: TestClient, tmp_path: Path):
+    """Testa retenção parametrizável, incidentes CRITICAL/ERROR por falha e restore de tabelas Local Leads."""
+    from app.core.config import settings
+    from app.core.database import (
+        create_database_backup,
+        enforce_backup_retention,
+        restore_database_from_backup,
+    )
+    from app.models.entities import BackupAuditRecord, MonitoringIncidentRecord
+    from app.services.monitoring_service import run_continuous_monitoring_cycle
+
+    tok, tid, _ = _register_tenant(client, "t23")
+    ret_dir = tmp_path / "bkp_retention"
+    ret_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1. Cria 5 backups sintéticos antigos (> 40 dias) e valida retenção com auto_purge e min_kept
+    old_ts = datetime.now(timezone.utc).timestamp() - (45 * 86400)
+    names = []
+    for i in range(5):
+        fp = ret_dir / f"backup_full_2025010{i}_000000_aaaaaa.json"
+        fp.write_text('{"metadata":{},"data":{}}', encoding="utf-8")
+        os.utime(fp, (old_ts + i * 60, old_ts + i * 60))
+        names.append(fp.name)
+
+    with patch.object(settings, "BACKUP_DIR", str(ret_dir)):
+        with patch.object(settings, "BACKUP_AUTO_PURGE_ENABLED", False):
+            assert enforce_backup_retention(retention_days=30, min_backups_kept=3) == []
+            assert len(list(ret_dir.glob("backup_*.json"))) == 5
+        with patch.object(settings, "BACKUP_AUTO_PURGE_ENABLED", True):
+            purged = enforce_backup_retention(retention_days=30, min_backups_kept=3)
+            assert len(purged) == 2
+            assert len(list(ret_dir.glob("backup_*.json"))) == 3
+
+    # 2. Cria dados offline em Local Leads AI e valida backup + restore isolado incluindo essas entidades
+    mock_item = DiscoveredBusiness(
+        business_name="Eletrica Curitiba Confiabilidade Ltda",
+        category="Eletricista",
+        phone_original="(41) 99123-4567",
+        address="Rua XV de Novembro, 500",
+        city="Curitiba",
+        state="PR",
+        source_name="OPENSTREETMAP",
+        source_url="https://openstreetmap.org/node/998877",
+    )
+    with patch.object(OpenStreetMapConnector, "discover", return_value=[mock_item]):
+        r_srch = client.post(
+            "/api/v1/local-leads/search",
+            headers=_h(tok),
+            json={
+                "city": "Curitiba",
+                "state": "PR",
+                "category": "Eletricista",
+                "sources": ["openstreetmap"],
+            },
+        )
+    assert r_srch.status_code in (200, 201), r_srch.text
+
+    restore_dir = tmp_path / "bkp_restore"
+    restore_dir.mkdir(parents=True, exist_ok=True)
+    with patch.object(settings, "BACKUP_DIR", str(restore_dir)):
+        r_bkp = client.post("/api/v1/system/backup", headers=_h(tok))
+        assert r_bkp.status_code == 201
+        bkp_path = r_bkp.json()["path"]
+        restored = restore_database_from_backup(bkp_path)
+        assert restored["status"] == "RESTORE_SUCCESS"
+        assert "local_leads" in restored["restored_tables"]
+        assert restored["restored_tables"]["local_leads"] >= 1
+        assert "local_message_templates" in restored["restored_tables"]
+        assert restored["restored_tables"]["local_message_templates"] >= 5
+
+    # 3. Falha na validação de backup gera incidente CRITICAL e alerta no monitoramento
+    fail_dir = tmp_path / "bkp_fail"
+    fail_dir.mkdir(parents=True, exist_ok=True)
+    db = SessionLocal()
+    try:
+        with (
+            patch.object(settings, "BACKUP_DIR", str(fail_dir)),
+            patch("app.core.database.verify_backup_integrity", side_effect=RuntimeError("Falha simulada SHA256")),
+        ):
+            with pytest.raises(RuntimeError):
+                create_database_backup(db, tenant_id=tid)
+        inc_crit = (
+            db.query(MonitoringIncidentRecord)
+            .filter(MonitoringIncidentRecord.incident_key == "backup_creation_failed")
+            .first()
+        )
+        bkp_err = (
+            db.query(BackupAuditRecord)
+            .filter(BackupAuditRecord.error_message.isnot(None))
+            .order_by(BackupAuditRecord.id.desc())
+            .first()
+        )
+        assert inc_crit is not None and inc_crit.severity == "CRITICAL" and inc_crit.status == "OPEN"
+        assert bkp_err is not None and "Falha simulada SHA256" in (bkp_err.error_message or "")
+
+        with patch.object(settings, "BACKUP_DIR", str(tmp_path / "bkp_empty")):
+            run_continuous_monitoring_cycle(db, check_public_urls=False, source="pytest_backup_fail")
+        inc_err = (
+            db.query(MonitoringIncidentRecord)
+            .filter(MonitoringIncidentRecord.incident_key == "backup_missing_or_corrupt")
+            .first()
+        )
+        alert_log = (
+            db.query(AuditLog)
+            .filter(AuditLog.action == "SYSTEM_BACKUP_FAILURE_ALERT")
+            .order_by(AuditLog.id.desc())
+            .first()
+        )
+        assert inc_err is not None and inc_err.status == "OPEN"
+        assert alert_log is not None
+    finally:
+        # Limpa incidentes sintéticos de falha de backup para não poluir testes subsequentes na suíte unificada
+        db.query(MonitoringIncidentRecord).filter(
+            MonitoringIncidentRecord.incident_key.in_(["backup_creation_failed", "backup_missing_or_corrupt"])
+        ).update({"status": "RESOLVED"}, synchronize_session=False)
+        db.commit()
+        db.close()

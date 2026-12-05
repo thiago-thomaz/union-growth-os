@@ -7,7 +7,7 @@ Plataforma completa e autônoma de gestão empresarial, marketing digital, SEO, 
 ## 1. Visão Geral da Arquitetura
 
 - **Backend**: Python 3.12 + FastAPI + SQLAlchemy 2.0 + Pydantic v2 + APScheduler (100% nativo em Python, sem dependência de n8n).
-- **Banco de Dados**: PostgreSQL 16 em produção (persistente via volume dedicado) + SQLite automático para desenvolvimento e fallback de alta disponibilidade.
+- **Banco de Dados**: PostgreSQL 18 (`postgres:18-alpine`) em produção (persistente via volume dedicado `/var/lib/postgresql` + backups persistentes em `/app/data/backups`) + SQLite automático para desenvolvimento e fallback de alta disponibilidade.
 - **Frontend**: Next.js 15 + TypeScript + Tailwind CSS (Painel Executivo SaaS Dark Mode com 20 módulos integrados).
 - **Inteligência Artificial**: Arquitetura multiagente com Orquestrador Central, contratos JSON tipados, prevenção de ciclos infinitos, suporte a modelos locais (Ollama), provedores externos compatíveis com OpenAI e Motor Especialista Determinístico embutido (funciona 100% sem exigir chaves pagas).
 
