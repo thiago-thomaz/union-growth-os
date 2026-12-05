@@ -25,6 +25,8 @@ export function CommandCenter({
   approvalsData,
   integrationsData,
   contentFactoryItems,
+  dailyPlan,
+  systemAlerts,
 }: {
   open: boolean;
   onClose: () => void;
@@ -35,6 +37,8 @@ export function CommandCenter({
   approvalsData: any[];
   integrationsData: any[];
   contentFactoryItems: any[];
+  dailyPlan?: any;
+  systemAlerts?: any[];
 }) {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -58,6 +62,8 @@ export function CommandCenter({
       { id: "act-seo", group: "Ações Rápidas", title: "Executar Auditoria Técnica SEO", subtitle: "Marketing → SEO & Artigos", targetMenu: "seo", badge: "Ação" },
       { id: "act-gemini", group: "Ações Rápidas", title: "Configurar ou Testar Motor Google Gemini", subtitle: "IA → Modelos & Provedores", targetMenu: "ai_engines", badge: "IA" },
       { id: "act-prop", group: "Ações Rápidas", title: "Gerar Proposta Comercial ou Ver PDF", subtitle: "Comercial → Propostas & 3 Unidades", targetMenu: "multibusiness", badge: "Comercial" },
+      { id: "act-fin", group: "Ações Rápidas", title: "Consultar Caixa, Receita & Pagamentos", subtitle: "Gestão → Financeiro", targetMenu: "finance", badge: "Financeiro" },
+      { id: "act-auto", group: "Ações Rápidas", title: "Ver Automações & Regras Ativas", subtitle: "IA → Automações", targetMenu: "automations", badge: "Rotina" },
       { id: "act-rep", group: "Ações Rápidas", title: "Ver Relatório Executivo & Backup", subtitle: "Gestão → Relatórios", targetMenu: "reports", badge: "Gestão" },
     ];
     for (const act of quickActions) {
@@ -163,8 +169,50 @@ export function CommandCenter({
       }
     }
 
-    return out.slice(0, q ? 24 : 14);
-  }, [query, crmData, marketingData, mbDashboard, contentFactoryItems, approvalsData, integrationsData]);
+    for (const d of (crmData?.deals || []).slice(0, 40)) {
+      const hay = `${d.title || ""} ${d.stage || ""} ${d.next_action || ""}`.toLowerCase();
+      if (q && hay.includes(q)) {
+        out.push({
+          id: `deal-${d.id}`,
+          group: "Pipeline & Negociações",
+          title: d.title || `Negócio #${d.id}`,
+          subtitle: `Etapa: ${translateEnumLabel(d.stage)} • Valor: ${formatBRL(d.value_brl || 0)}`,
+          targetMenu: "commercial",
+          badge: "Pipeline",
+        });
+      }
+    }
+
+    for (const t of (dailyPlan?.tasks || []).slice(0, 15)) {
+      const hay = `${t.title || ""} ${t.reason || ""} ${t.agent || ""}`.toLowerCase();
+      if (q && hay.includes(q)) {
+        out.push({
+          id: `task-${t.id || t.title}`,
+          group: "Plano Diário",
+          title: t.title || "Tarefa prioritária",
+          subtitle: `${t.reason || "Prioridade executiva do dia"} • Responsável: ${translateAgentLabel(t.agent || "CEO")}`,
+          targetMenu: "ceo_plan",
+          badge: translateEnumLabel(t.priority || "NORMAL"),
+        });
+      }
+    }
+
+    for (const al of (systemAlerts || []).slice(0, 15)) {
+      const hay = `${al.title || ""} ${al.description || ""} ${al.severity || ""}`.toLowerCase();
+      if (q && hay.includes(q)) {
+        out.push({
+          id: `alert-${al.id || al.title}`,
+          group: "Alertas Operacionais",
+          title: al.title || "Alerta operacional",
+          subtitle: al.description || "Verificar pendência na caixa de trabalho",
+          targetMenu: "my_work",
+          badge: translateEnumLabel(al.severity || "INFO"),
+        });
+      }
+    }
+
+    return out.slice(0, q ? 28 : 14);
+  }, [query, crmData, marketingData, mbDashboard, contentFactoryItems, approvalsData, integrationsData, dailyPlan, systemAlerts]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -196,10 +244,10 @@ export function CommandCenter({
   };
 
   const groupIcon = (grp: string) => {
-    if (grp.includes("Leads")) return <Users className="w-3.5 h-3.5 text-[var(--ug-success-fg)]" />;
+    if (grp.includes("Leads") || grp.includes("Pipeline")) return <Users className="w-3.5 h-3.5 text-[var(--ug-success-fg)]" />;
     if (grp.includes("Campanha")) return <Megaphone className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" />;
-    if (grp.includes("Proposta") || grp.includes("Conteúdo")) return <FileText className="w-3.5 h-3.5 text-[var(--ug-info-fg)]" />;
-    if (grp.includes("Aprova")) return <ShieldCheck className="w-3.5 h-3.5 text-[var(--ug-warning-fg)]" />;
+    if (grp.includes("Proposta") || grp.includes("Conteúdo") || grp.includes("Plano")) return <FileText className="w-3.5 h-3.5 text-[var(--ug-info-fg)]" />;
+    if (grp.includes("Aprova") || grp.includes("Alerta")) return <ShieldCheck className="w-3.5 h-3.5 text-[var(--ug-warning-fg)]" />;
     if (grp.includes("Integra")) return <Plug className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" />;
     return <Sparkles className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" />;
   };
@@ -297,10 +345,10 @@ export function CommandCenter({
           )}
         </div>
 
-        <div className="px-4 py-2.5 border-t border-[var(--ug-border)] flex items-center justify-between text-xs text-[var(--ug-text-muted)]">
-          <div className="flex items-center gap-2">
+        <div className="px-4 py-2.5 border-t border-[var(--ug-border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ug-text-muted)]">
+          <div className="flex flex-wrap items-center gap-2">
             <Command className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>↑ ↓ para navegar • Enter para abrir</span>
+            <span>↑ ↓ navegar • Enter abrir • Atalhos: Ctrl+K / • ? Ajuda • g+i Início</span>
           </div>
           <button
             type="button"

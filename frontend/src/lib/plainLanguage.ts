@@ -188,3 +188,60 @@ export function translateEnumLabel(raw: string | null | undefined, fallback?: st
   const key = String(raw).trim().toUpperCase();
   return ENUM_LABELS_PT[key] || fallback || String(raw);
 }
+
+/**
+ * Calcula cores com contraste WCAG 2.2 AA (>= 4.5:1) para emblemas e monogramas com cor de marca customizável.
+ */
+export function getContrastBadgeColors(hexColor?: string | null): {
+  backgroundColor: string;
+  color: string;
+  borderColor: string;
+} {
+  const clean = String(hexColor || "#6366F1").trim();
+  const hexMatch = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(clean);
+  let r = 99;
+  let g = 102;
+  let b = 241;
+  if (hexMatch) {
+    let h = hexMatch[1];
+    if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+    r = parseInt(h.slice(0, 2), 16);
+    g = parseInt(h.slice(2, 4), 16);
+    b = parseInt(h.slice(4, 6), 16);
+  }
+  const lum = (rv: number, gv: number, bv: number) => {
+    const ch = [rv, gv, bv].map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  };
+  const ratio = (l1: number, l2: number) => (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+
+  const lBg = lum(r, g, b);
+  const ratioWhite = ratio(lBg, 1.0);
+  const lDarkText = lum(15, 23, 42); // #0f172a
+  const ratioDark = ratio(lBg, lDarkText);
+  const originalHex = `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
+
+  if (ratioWhite >= 4.6) {
+    return { backgroundColor: originalHex, color: "#ffffff", borderColor: originalHex };
+  }
+  if (ratioDark >= 4.6) {
+    return { backgroundColor: originalHex, color: "#0f172a", borderColor: originalHex };
+  }
+  // Faixa intermediária (ex.: #6366F1): escurece suavemente o fundo até atingir >= 5.1:1 com texto branco
+  let factor = 0.85;
+  let ar = r;
+  let ag = g;
+  let ab = b;
+  for (let i = 0; i < 6; i++) {
+    ar = Math.max(0, Math.round(r * factor));
+    ag = Math.max(0, Math.round(g * factor));
+    ab = Math.max(0, Math.round(b * factor));
+    if (ratio(lum(ar, ag, ab), 1.0) >= 5.1) break;
+    factor -= 0.1;
+  }
+  const safeBg = `#${ar.toString(16).padStart(2, "0")}${ag.toString(16).padStart(2, "0")}${ab.toString(16).padStart(2, "0")}`;
+  return { backgroundColor: safeBg, color: "#ffffff", borderColor: originalHex };
+}

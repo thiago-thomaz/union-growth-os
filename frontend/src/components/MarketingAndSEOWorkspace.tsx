@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { EmptyState, MetricStrip, OriginBadge, PaginationBar, PlainOrientationBar, SectionCard, StatusPill } from "@/components/DesignSystem";
+import { EmptyState, FilterTabBar, MetricStrip, OriginBadge, PaginationBar, PlainOrientationBar, SectionCard, StatusPill } from "@/components/DesignSystem";
 import { ExecutiveBarChart } from "@/components/Charts";
 import { GrowthExecutionCenter } from "@/components/GrowthExecutionCenter";
 import { decodeLegacyHtml, formatBRL, formatDateBR, formatPercentBR } from "@/lib/formatters";
@@ -286,216 +286,309 @@ export function SEOWorkspace({
   onReload,
   showNotice,
 }: any) {
+  const [seoTab, setSeoTab] = useState<"DIAGNOSTIC" | "KEYWORDS" | "ARTICLES">("DIAGNOSTIC");
+  const [seoBusy, setSeoBusy] = useState<string>("");
+  const [seoPage, setSeoPage] = useState(1);
+
+  const audits: any[] = seoData?.audits || [];
+  const clusters: any[] = seoData?.keyword_clusters || [];
+  const articles: any[] = seoData?.articles || [];
+  const latestAudit = audits[0];
+  const latestRecs: any[] = latestAudit?.prioritized_recommendations || latestAudit?.generated_schema?.prioritized_recommendations || [];
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
-      <div>
-        <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
-          Auditoria &amp; Inteligência SEO
-        </h1>
-        <p className="text-xs text-[var(--ug-text-muted)]">
-          Auditoria técnica HTTP ao vivo, clusters de busca e produção de artigos estruturados.
-        </p>
+    <div className="space-y-5 max-w-7xl mx-auto ug-fade-in">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
+            Auditoria &amp; Inteligência SEO
+          </h1>
+          <p className="text-xs text-[var(--ug-text-muted)]">
+            Auditoria técnica HTTP ao vivo, clusters de busca e produção de artigos estruturados.
+          </p>
+        </div>
+        <FilterTabBar
+          ariaLabel="Seções do módulo SEO"
+          activeId={seoTab}
+          onChange={(id) => {
+            setSeoTab(id as any);
+            setSeoPage(1);
+          }}
+          tabs={[
+            { id: "DIAGNOSTIC", label: "Diagnóstico & Prioridades", count: audits.length },
+            { id: "KEYWORDS", label: "Palavras-chave & Clusters", count: clusters.length },
+            { id: "ARTICLES", label: "Artigos SEO", count: articles.length },
+          ]}
+        />
       </div>
 
       <div className="px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[var(--ug-text-primary)] text-xs">
         <strong className="text-[var(--ug-warning-fg)]">Transparência SEO:</strong> {seoData.gsc_ranking_status?.notice}
       </div>
 
-      {(seoData?.audits || []).length > 0 && (
-        <SectionCard
-          title="Saúde Técnica das URLs Auditadas"
-          subtitle="Comparativo real de score SEO (0–100) das auditorias mais recentes"
-          badge={<OriginBadge origin="REAL" />}
-        >
-          <ExecutiveBarChart
-            unitLabel="Nota (0–100)"
-            data={(seoData.audits || []).slice(0, 5).map((a: any) => ({
-              key: String(a.id),
-              label: String(a.target_url || "Site").replace(/^https?:\/\//, ""),
-              value: Number(a.overall_score || 0),
-              displayValue: `${a.overall_score}/100`,
-            }))}
-          />
-        </SectionCard>
-      )}
+      {seoTab === "DIAGNOSTIC" && (
+        <div className="space-y-5">
+          {audits.length > 0 && (
+            <SectionCard
+              title="Saúde Técnica das URLs Auditadas"
+              subtitle="Comparativo real de score SEO (0–100) das auditorias mais recentes"
+              badge={<OriginBadge origin="REAL" />}
+            >
+              <ExecutiveBarChart
+                unitLabel="Nota (0–100)"
+                data={audits.slice(0, 5).map((a: any) => ({
+                  key: String(a.id),
+                  label: String(a.target_url || "Site").replace(/^https?:\/\//, ""),
+                  value: Number(a.overall_score || 0),
+                  displayValue: `${a.overall_score}/100`,
+                }))}
+              />
+            </SectionCard>
+          )}
 
-      <div className="ug-card rounded-xl grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-[var(--ug-border-subtle)] overflow-hidden">
-        <div className="p-4 space-y-3">
-          <h2 className="text-xs font-semibold text-[var(--ug-text-primary)]">1. Auditoria Técnica (Live HTTP)</h2>
-          <input
-            value={seoUrlInput}
-            onChange={(e) => setSeoUrlInput(e.target.value)}
-            aria-label="URL do site para auditoria SEO"
-            className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
-            placeholder="https://seudominio.com.br"
-          />
-          <button
-            type="button"
-            onClick={async () => {
-              await apiFetch("/api/v1/seo/audit", {
-                method: "POST",
-                body: JSON.stringify({ target_url: seoUrlInput, target_keyword: seoKwInput }),
-              });
-              await onReload();
-              showNotice("Auditoria técnica de SEO concluída!");
-            }}
-            className="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
-          >
-            Executar Auditoria Técnica Real
-          </button>
-        </div>
-
-        <div className="p-4 space-y-3">
-          <h2 className="text-xs font-semibold text-[var(--ug-text-primary)]">2. Pesquisa de Palavras-Chave &amp; Clusters</h2>
-          <input
-            value={seoKwInput}
-            onChange={(e) => setSeoKwInput(e.target.value)}
-            aria-label="Palavra-chave semente"
-            className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
-            placeholder="Palavra-chave semente"
-          />
-          <button
-            type="button"
-            onClick={async () => {
-              await apiFetch("/api/v1/seo/keywords", {
-                method: "POST",
-                body: JSON.stringify({ seed_keyword: seoKwInput }),
-              });
-              await onReload();
-              showNotice("Cluster de palavras-chave e cauda longa gerado!");
-            }}
-            className="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
-          >
-            Descobrir Cauda Longa &amp; Clusters
-          </button>
-        </div>
-
-        <div className="p-4 space-y-3">
-          <h2 className="text-xs font-semibold text-[var(--ug-text-primary)]">3. SEO Content Factory (Gerar Artigo)</h2>
-          <input
-            value={seoTopicInput}
-            onChange={(e) => setSeoTopicInput(e.target.value)}
-            aria-label="Título ou tópico do artigo SEO"
-            className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
-            placeholder="Título / Tópico do Artigo"
-          />
-          <button
-            type="button"
-            onClick={async () => {
-              await apiFetch("/api/v1/seo/articles/generate", {
-                method: "POST",
-                body: JSON.stringify({
-                  topic: seoTopicInput,
-                  target_keyword: seoKwInput,
-                  search_intent: "COMMERCIAL",
-                }),
-              });
-              await onReload();
-              showNotice("Artigo otimizado com Schema.org gerado pela SEO Content Factory!");
-            }}
-            className="w-full py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold"
-          >
-            Produzir Artigo Otimizado
-          </button>
-        </div>
-      </div>
-
-      {seoData.keyword_clusters?.length > 0 && (
-        <div className="ug-card rounded-xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
-            Clusters de Conteúdo &amp; Cauda Longa ({seoData.keyword_clusters.length})
-          </div>
-          <div className="divide-y divide-[var(--ug-border-subtle)] text-xs">
-            {seoData.keyword_clusters.map((kc: any) => (
-              <div key={kc.id} className="px-5 py-3 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[var(--ug-accent-fg)]">{decodeLegacyHtml(kc.seed_keyword)}</span>
-                  <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] text-xs">
-                    Intenção: {translateEnumLabel(kc.search_intent)}
-                  </span>
-                </div>
-                <div className="text-[var(--ug-text-secondary)]">
-                  <strong>Cauda Longa:</strong> {kc.long_tail_keywords.slice(0, 6).join(" • ")}
-                </div>
+          {latestRecs.length > 0 && (
+            <div className="ug-card rounded-xl p-4 space-y-2 border-l-4 border-l-amber-500">
+              <div className="text-xs font-semibold text-[var(--ug-warning-fg)]">
+                Principais Correções Priorizadas ({latestAudit?.target_url})
               </div>
-            ))}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+                {latestRecs.slice(0, 3).map((rec: any) => (
+                  <div key={rec.id} className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] space-y-1">
+                    <div className="font-semibold text-[var(--ug-accent-fg)]">
+                      {translateEnumLabel(rec.priority)} • Impacto {rec.impact_score}/10
+                    </div>
+                    <p className="text-[var(--ug-text-secondary)] leading-relaxed">{rec.recommendation}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="ug-card rounded-xl p-4 flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
+            <div className="flex-1 space-y-1">
+              <label htmlFor="ug-seo-url-input" className="block text-xs font-semibold text-[var(--ug-text-primary)]">
+                Executar Nova Auditoria Técnica (Live HTTP)
+              </label>
+              <input
+                id="ug-seo-url-input"
+                value={seoUrlInput}
+                onChange={(e) => setSeoUrlInput(e.target.value)}
+                aria-label="URL do site para auditoria SEO"
+                className="ug-input"
+                placeholder="https://seudominio.com.br"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={seoBusy === "audit"}
+              onClick={async () => {
+                setSeoBusy("audit");
+                try {
+                  await apiFetch("/api/v1/seo/audit", {
+                    method: "POST",
+                    body: JSON.stringify({ target_url: seoUrlInput, target_keyword: seoKwInput }),
+                  });
+                  await onReload();
+                  showNotice("Auditoria técnica de SEO concluída!");
+                } catch (err: any) {
+                  showNotice(err?.message || "Erro ao executar auditoria SEO.");
+                } finally {
+                  setSeoBusy("");
+                }
+              }}
+              className="px-4 py-2 min-h-[38px] rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-semibold shrink-0"
+            >
+              {seoBusy === "audit" ? "Auditando..." : "Executar Auditoria Técnica Real"}
+            </button>
+          </div>
+
+          <div className="ug-card rounded-xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
+              Últimas Auditorias Técnicas ({audits.length})
+            </div>
+            <div className="divide-y divide-[var(--ug-border-subtle)]">
+              {audits.slice((seoPage - 1) * 10, seoPage * 10).map((a: any) => {
+                const sig = a.technical_signals || a.generated_schema?.technical_signals || {};
+                const prioRecs = a.prioritized_recommendations || a.generated_schema?.prioritized_recommendations || [];
+                return (
+                  <div key={a.id} className="px-5 py-3.5 text-xs space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[var(--ug-accent-fg)] truncate">{a.target_url}</span>
+                      <OriginBadge origin={a.data_origin} />
+                    </div>
+                    <div className="tabular-nums text-[var(--ug-text-secondary)]">
+                      Score: <strong className="text-[var(--ug-success-fg)]">{a.overall_score}/100</strong> • {a.response_time_ms}ms • robots:{" "}
+                      {a.has_robots_txt ? "Sim" : "Não"} • sitemap: {a.has_sitemap_xml ? "Sim" : "Não"}
+                    </div>
+                    {Object.keys(sig).length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 text-xs">
+                        <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
+                          Canonical: {sig.has_canonical ? "OK" : "Ausente"}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
+                          Mobile Viewport: {sig.has_viewport_mobile ? "OK" : "Ausente"}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
+                          OpenGraph: {sig.has_open_graph ? "OK" : "Incompleto"}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)] tabular-nums">
+                          {sig.body_word_count || 0} palavras • H1: {sig.h1_count ?? "-"}
+                        </span>
+                      </div>
+                    )}
+                    {prioRecs.length > 0 && (
+                      <div className="pt-1 space-y-1">
+                        <div className="text-xs font-semibold text-[var(--ug-warning-fg)]">Correções Priorizadas por Impacto:</div>
+                        {prioRecs.slice(0, 3).map((rec: any) => (
+                          <div key={rec.id} className="text-xs text-[var(--ug-text-muted)]">
+                            • [{translateEnumLabel(rec.priority)} | Impacto {rec.impact_score}/10] {rec.recommendation}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="text-[var(--ug-text-muted)]">
+                      Sugestão Title: <span className="text-[var(--ug-text-primary)]">{decodeLegacyHtml(a.suggested_title)}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="px-5 py-3 border-t border-[var(--ug-border-subtle)]">
+              <PaginationBar total={audits.length} pageSize={10} page={seoPage} onPageChange={setSeoPage} itemLabel="auditorias" />
+            </div>
           </div>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="ug-card rounded-xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
-            Últimas Auditorias Técnicas ({seoData.audits.length})
+      {seoTab === "KEYWORDS" && (
+        <div className="space-y-5">
+          <div className="ug-card rounded-xl p-4 flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
+            <div className="flex-1 space-y-1">
+              <label htmlFor="ug-seo-kw-input" className="block text-xs font-semibold text-[var(--ug-text-primary)]">
+                Pesquisa de Palavras-Chave &amp; Clusters
+              </label>
+              <input
+                id="ug-seo-kw-input"
+                value={seoKwInput}
+                onChange={(e) => setSeoKwInput(e.target.value)}
+                aria-label="Palavra-chave semente"
+                className="ug-input"
+                placeholder="Palavra-chave semente"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={seoBusy === "keywords"}
+              onClick={async () => {
+                setSeoBusy("keywords");
+                try {
+                  await apiFetch("/api/v1/seo/keywords", {
+                    method: "POST",
+                    body: JSON.stringify({ seed_keyword: seoKwInput }),
+                  });
+                  await onReload();
+                  showNotice("Cluster de palavras-chave e cauda longa gerado!");
+                } finally {
+                  setSeoBusy("");
+                }
+              }}
+              className="px-4 py-2 min-h-[38px] rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-semibold shrink-0"
+            >
+              {seoBusy === "keywords" ? "Mapeando..." : "Descobrir Cauda Longa & Clusters"}
+            </button>
           </div>
-          <div className="divide-y divide-[var(--ug-border-subtle)]">
-            {seoData.audits.map((a: any) => {
-              const sig = a.technical_signals || a.generated_schema?.technical_signals || {};
-              const prioRecs = a.prioritized_recommendations || a.generated_schema?.prioritized_recommendations || [];
-              return (
-                <div key={a.id} className="px-5 py-3.5 text-xs space-y-2">
+
+          <div className="ug-card rounded-xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
+              Clusters de Conteúdo &amp; Cauda Longa ({clusters.length})
+            </div>
+            <div className="divide-y divide-[var(--ug-border-subtle)] text-xs">
+              {clusters.slice((seoPage - 1) * 10, seoPage * 10).map((kc: any) => (
+                <div key={kc.id} className="px-5 py-3 space-y-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[var(--ug-accent-fg)] truncate">{a.target_url}</span>
-                    <OriginBadge origin={a.data_origin} />
+                    <span className="font-semibold text-[var(--ug-accent-fg)]">{decodeLegacyHtml(kc.seed_keyword)}</span>
+                    <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] text-xs">
+                      Intenção: {translateEnumLabel(kc.search_intent)}
+                    </span>
                   </div>
-                  <div className="tabular-nums text-[var(--ug-text-secondary)]">
-                    Score: <strong className="text-[var(--ug-success-fg)]">{a.overall_score}/100</strong> • {a.response_time_ms}ms • robots:{" "}
-                    {a.has_robots_txt ? "Sim" : "Não"} • sitemap: {a.has_sitemap_xml ? "Sim" : "Não"}
-                  </div>
-                  {Object.keys(sig).length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 text-xs">
-                      <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
-                        Canonical: {sig.has_canonical ? "OK" : "Ausente"}
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
-                        Mobile Viewport: {sig.has_viewport_mobile ? "OK" : "Ausente"}
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
-                        OpenGraph: {sig.has_open_graph ? "OK" : "Incompleto"}
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)] tabular-nums">
-                        {sig.body_word_count || 0} palavras • H1: {sig.h1_count ?? "-"}
-                      </span>
-                    </div>
-                  )}
-                  {prioRecs.length > 0 && (
-                    <div className="pt-1 space-y-1">
-                      <div className="text-xs font-semibold text-[var(--ug-warning-fg)]">Correções Priorizadas por Impacto:</div>
-                      {prioRecs.slice(0, 3).map((rec: any) => (
-                        <div key={rec.id} className="text-xs text-[var(--ug-text-muted)]">
-                          • [{translateEnumLabel(rec.priority)} | Impacto {rec.impact_score}/10] {rec.recommendation}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  <div className="text-[var(--ug-text-muted)]">
-                    Sugestão Title: <span className="text-[var(--ug-text-primary)]">{decodeLegacyHtml(a.suggested_title)}</span>
+                  <div className="text-[var(--ug-text-secondary)]">
+                    <strong>Cauda Longa:</strong> {kc.long_tail_keywords.slice(0, 6).join(" • ")}
                   </div>
                 </div>
-              );
-            })}
+              ))}
+            </div>
+            <div className="px-5 py-3 border-t border-[var(--ug-border-subtle)]">
+              <PaginationBar total={clusters.length} pageSize={10} page={seoPage} onPageChange={setSeoPage} itemLabel="clusters" />
+            </div>
           </div>
         </div>
+      )}
 
-        <div className="ug-card rounded-xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
-            Artigos da SEO Content Factory ({seoData.articles.length})
+      {seoTab === "ARTICLES" && (
+        <div className="space-y-5">
+          <div className="ug-card rounded-xl p-4 flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
+            <div className="flex-1 space-y-1">
+              <label htmlFor="ug-seo-topic-input" className="block text-xs font-semibold text-[var(--ug-text-primary)]">
+                SEO Content Factory — Gerar Artigo Otimizado
+              </label>
+              <input
+                id="ug-seo-topic-input"
+                value={seoTopicInput}
+                onChange={(e) => setSeoTopicInput(e.target.value)}
+                aria-label="Título ou tópico do artigo SEO"
+                className="ug-input"
+                placeholder="Título / Tópico do Artigo"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={seoBusy === "article"}
+              onClick={async () => {
+                setSeoBusy("article");
+                try {
+                  await apiFetch("/api/v1/seo/articles/generate", {
+                    method: "POST",
+                    body: JSON.stringify({
+                      topic: seoTopicInput,
+                      target_keyword: seoKwInput,
+                      search_intent: "COMMERCIAL",
+                    }),
+                  });
+                  await onReload();
+                  showNotice("Artigo otimizado com Schema.org gerado pela SEO Content Factory!");
+                } finally {
+                  setSeoBusy("");
+                }
+              }}
+              className="px-4 py-2 min-h-[38px] rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-60 text-white text-xs font-semibold shrink-0"
+            >
+              {seoBusy === "article" ? "Produzindo..." : "Produzir Artigo Otimizado"}
+            </button>
           </div>
-          <div className="divide-y divide-[var(--ug-border-subtle)]">
-            {seoData.articles.map((art: any) => (
-              <div key={art.id} className="px-5 py-3.5 text-xs space-y-1.5">
-                <div className="font-semibold text-[var(--ug-text-primary)]">{decodeLegacyHtml(art.title)}</div>
-                <div className="text-[var(--ug-text-muted)] tabular-nums">
-                  Keyword: {art.target_keyword} • {art.word_count} palavras • Densidade: {art.keyword_density_pct}%
+
+          <div className="ug-card rounded-xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
+              Artigos da SEO Content Factory ({articles.length})
+            </div>
+            <div className="divide-y divide-[var(--ug-border-subtle)]">
+              {articles.slice((seoPage - 1) * 10, seoPage * 10).map((art: any) => (
+                <div key={art.id} className="px-5 py-3.5 text-xs space-y-1.5">
+                  <div className="font-semibold text-[var(--ug-text-primary)]">{decodeLegacyHtml(art.title)}</div>
+                  <div className="text-[var(--ug-text-muted)] tabular-nums">
+                    Keyword: {art.target_keyword} • {art.word_count} palavras • Densidade: {art.keyword_density_pct}%
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] text-xs text-[var(--ug-text-secondary)] max-h-40 overflow-y-auto whitespace-pre-wrap">
+                    {decodeLegacyHtml(art.content_markdown)}
+                  </div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] text-xs text-[var(--ug-text-secondary)] max-h-40 overflow-y-auto whitespace-pre-wrap">
-                  {decodeLegacyHtml(art.content_markdown)}
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
+            <div className="px-5 py-3 border-t border-[var(--ug-border-subtle)]">
+              <PaginationBar total={articles.length} pageSize={10} page={seoPage} onPageChange={setSeoPage} itemLabel="artigos" />
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -528,6 +621,10 @@ export function SocialAndContentWorkspace({
   showNotice,
 }: any) {
   const [cfPage, setCfPage] = useState(1);
+  const [calStatusTab, setCalStatusTab] = useState<"ALL" | "DRAFT" | "PENDING" | "SCHEDULED" | "PUBLISHED">("ALL");
+  const [calViewMode, setCalViewMode] = useState<"cards" | "table">("cards");
+  const [calPage, setCalPage] = useState(1);
+  const [calBusy, setCalBusy] = useState<string>("");
 
   if (mode === "content_factory") {
     const cfPersonas = marketingData?.personas || [];
@@ -754,6 +851,19 @@ export function SocialAndContentWorkspace({
     );
   }
 
+  const matchCalTab = (item: any, tab: string) => {
+    if (tab === "ALL") return true;
+    const ap = String(item.approval_status || "").toUpperCase();
+    const ps = String(item.publish_status || "").toUpperCase();
+    if (tab === "PUBLISHED") return ps === "PUBLISHED" || ps === "SENT";
+    if (tab === "SCHEDULED") return ap === "APPROVED" && ps !== "PUBLISHED" && ps !== "SENT";
+    if (tab === "PENDING") return ap !== "APPROVED" && ps !== "DRAFT";
+    return ps === "DRAFT" || ps === "ASSISTED_EXPORT";
+  };
+  const filteredCalendar = (calendarData || []).filter((it: any) => matchCalTab(it, calStatusTab));
+  const calPageSize = 12;
+  const pagedCalendar = filteredCalendar.slice((calPage - 1) * calPageSize, calPage * calPageSize);
+
   return (
     <div className="space-y-5 max-w-7xl mx-auto ug-fade-in">
       <div className="ug-card rounded-xl p-5 space-y-4">
@@ -776,18 +886,22 @@ export function SocialAndContentWorkspace({
             </button>
             <button
               type="button"
+              disabled={calBusy === "batch"}
               onClick={async () => {
+                setCalBusy("batch");
                 try {
                   await apiFetch("/api/v1/agents/AGENT_04_SOCIAL/execute", { method: "POST", body: JSON.stringify({}) });
                   await onReload();
                   showNotice("Calendário multicanal gerado!");
                 } catch (err: any) {
                   showNotice(err?.message || "Erro ao gerar calendário automático.");
+                } finally {
+                  setCalBusy("");
                 }
               }}
-              className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
+              className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-semibold"
             >
-              Gerar Lote de Posts Multicanal com IA
+              {calBusy === "batch" ? "Gerando lote..." : "Gerar Lote de Posts Multicanal com IA"}
             </button>
           </div>
         </div>
@@ -852,11 +966,13 @@ export function SocialAndContentWorkspace({
           </div>
           <button
             type="button"
+            disabled={calBusy === "create"}
             onClick={async () => {
               if (!calTitle.trim()) {
                 showNotice("Informe o Título da Publicação antes de agendar.");
                 return;
               }
+              setCalBusy("create");
               try {
                 await apiFetch("/api/v1/social/calendar", {
                   method: "POST",
@@ -873,59 +989,172 @@ export function SocialAndContentWorkspace({
                 showNotice("Publicação agendada e enviada para aprovação!");
               } catch (err: any) {
                 showNotice(err?.message || "Erro ao agendar publicação.");
+              } finally {
+                setCalBusy("");
               }
             }}
-            className="py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold h-[34px]"
+            className="py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-60 text-white text-xs font-semibold h-[34px]"
           >
-            Agendar no Calendário
+            {calBusy === "create" ? "Agendando..." : "Agendar no Calendário"}
           </button>
         </div>
       </div>
 
-      {calendarData.length === 0 ? (
+      {calendarData.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <FilterTabBar
+            ariaLabel="Filtrar publicações por status"
+            activeId={calStatusTab}
+            onChange={(id) => {
+              setCalStatusTab(id as any);
+              setCalPage(1);
+            }}
+            tabs={[
+              { id: "ALL", label: "Todas", count: calendarData.length },
+              { id: "DRAFT", label: "Rascunhos", count: calendarData.filter((x: any) => matchCalTab(x, "DRAFT")).length },
+              { id: "PENDING", label: "Aguardando Aprovação", count: calendarData.filter((x: any) => matchCalTab(x, "PENDING")).length },
+              { id: "SCHEDULED", label: "Agendadas", count: calendarData.filter((x: any) => matchCalTab(x, "SCHEDULED")).length },
+              { id: "PUBLISHED", label: "Publicadas", count: calendarData.filter((x: any) => matchCalTab(x, "PUBLISHED")).length },
+            ]}
+          />
+          <div className="flex items-center gap-1.5" role="group" aria-label="Alternar visualização do calendário">
+            <button
+              type="button"
+              onClick={() => setCalViewMode("cards")}
+              className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium border transition ${
+                calViewMode === "cards"
+                  ? "bg-indigo-600 text-white border-indigo-500"
+                  : "border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
+              }`}
+            >
+              Cards
+            </button>
+            <button
+              type="button"
+              onClick={() => setCalViewMode("table")}
+              className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium border transition ${
+                calViewMode === "table"
+                  ? "bg-indigo-600 text-white border-indigo-500"
+                  : "border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
+              }`}
+            >
+              Lista / Tabela
+            </button>
+          </div>
+        </div>
+      )}
+
+      {filteredCalendar.length === 0 ? (
         <EmptyState
           headingLevel={2}
-          title="Nenhuma publicação no calendário ainda"
-          description="Agende um post acima ou gere 30 peças na Fábrica de Conteúdo."
-          actionLabel="Abrir Fábrica de Conteúdo"
-          onAction={() => navigateTo("content_factory")}
+          title={calendarData.length === 0 ? "Nenhuma publicação no calendário ainda" : "Nenhuma publicação neste filtro"}
+          description={
+            calendarData.length === 0
+              ? "Agende um post acima ou gere 30 peças na Fábrica de Conteúdo."
+              : "Altere a aba de status acima para ver todas as publicações agendadas."
+          }
+          actionLabel={calendarData.length === 0 ? "Abrir Fábrica de Conteúdo" : "Ver todas"}
+          onAction={calendarData.length === 0 ? () => navigateTo("content_factory") : () => setCalStatusTab("ALL")}
         />
+      ) : calViewMode === "table" ? (
+        <div className="ug-card rounded-xl overflow-hidden">
+          <div className="ug-table-wrap">
+            <table className="ug-table">
+              <thead>
+                <tr>
+                  <th>Rede &amp; Formato</th>
+                  <th>Publicação</th>
+                  <th>Data</th>
+                  <th>Aprovação / Envio</th>
+                  <th>Ação</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pagedCalendar.map((item: any) => (
+                  <tr key={item.id}>
+                    <td className="uppercase font-medium text-[var(--ug-accent-fg)] whitespace-nowrap">
+                      {item.platform} • {translateEnumLabel(item.content_format)}
+                    </td>
+                    <td className="font-medium text-[var(--ug-text-primary)] max-w-xs truncate">
+                      {decodeLegacyHtml(item.title)}
+                    </td>
+                    <td className="tabular-nums whitespace-nowrap">{formatDateBR(item.scheduled_for)}</td>
+                    <td className="whitespace-nowrap text-[var(--ug-warning-fg)]">
+                      {item.approval_status === "APPROVED" ? "Aprovado" : "Aguardando"} • {translateEnumLabel(item.publish_status)}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        disabled={calBusy === `pub-${item.id}`}
+                        onClick={async () => {
+                          setCalBusy(`pub-${item.id}`);
+                          try {
+                            const r = await apiFetch(`/api/v1/social/calendar/${item.id}/publish`, { method: "POST" });
+                            await onReload();
+                            showNotice(r.message || "Status atualizado.");
+                          } catch (err: any) {
+                            showNotice(err?.message || "Erro ao publicar.");
+                          } finally {
+                            setCalBusy("");
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs whitespace-nowrap"
+                      >
+                        Aprovar &amp; Verificar Envio
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="px-5 py-3 border-t border-[var(--ug-border-subtle)]">
+            <PaginationBar total={filteredCalendar.length} pageSize={calPageSize} page={calPage} onPageChange={setCalPage} itemLabel="publicações" />
+          </div>
+        </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {calendarData.map((item: any) => (
-            <div key={item.id} className="ug-card rounded-xl p-4 space-y-2 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] font-semibold uppercase text-xs">
-                  {item.platform} • {translateEnumLabel(item.content_format)}
-                </span>
-                <span className="text-[var(--ug-text-muted)] tabular-nums">{formatDateBR(item.scheduled_for)}</span>
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {pagedCalendar.map((item: any) => (
+              <div key={item.id} className="ug-card rounded-xl p-4 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] font-semibold uppercase text-xs">
+                    {item.platform} • {translateEnumLabel(item.content_format)}
+                  </span>
+                  <span className="text-[var(--ug-text-muted)] tabular-nums">{formatDateBR(item.scheduled_for)}</span>
+                </div>
+                <div className="font-semibold text-[var(--ug-text-primary)] text-sm">{decodeLegacyHtml(item.title)}</div>
+                <p className="text-[var(--ug-text-secondary)] whitespace-pre-line">{decodeLegacyHtml(item.caption)}</p>
+                <div className="flex items-center justify-between pt-2 border-t border-[var(--ug-border-subtle)] gap-2">
+                  <span className="text-xs text-[var(--ug-warning-fg)]">
+                    Aprovação: <strong>{item.approval_status === "APPROVED" ? "Aprovado" : "Aguardando"}</strong> • Envio:{" "}
+                    <strong>{translateEnumLabel(item.publish_status)}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={calBusy === `pub-${item.id}`}
+                    onClick={async () => {
+                      setCalBusy(`pub-${item.id}`);
+                      try {
+                        const r = await apiFetch(`/api/v1/social/calendar/${item.id}/publish`, { method: "POST" });
+                        await onReload();
+                        showNotice(r.message || "Status atualizado.");
+                      } catch (err: any) {
+                        showNotice(err?.message || "Erro ao publicar.");
+                      } finally {
+                        setCalBusy("");
+                      }
+                    }}
+                    className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs shrink-0"
+                  >
+                    Aprovar &amp; Verificar Envio
+                  </button>
+                </div>
+                {item.last_error && <div className="text-xs text-[var(--ug-warning-fg)]">{item.last_error}</div>}
               </div>
-              <div className="font-semibold text-[var(--ug-text-primary)] text-sm">{decodeLegacyHtml(item.title)}</div>
-              <p className="text-[var(--ug-text-secondary)] whitespace-pre-line">{decodeLegacyHtml(item.caption)}</p>
-              <div className="flex items-center justify-between pt-2 border-t border-[var(--ug-border-subtle)] gap-2">
-                <span className="text-xs text-[var(--ug-warning-fg)]">
-                  Aprovação: <strong>{item.approval_status === "APPROVED" ? "Aprovado" : "Aguardando"}</strong> • Envio:{" "}
-                  <strong>{translateEnumLabel(item.publish_status)}</strong>
-                </span>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      const r = await apiFetch(`/api/v1/social/calendar/${item.id}/publish`, { method: "POST" });
-                      await onReload();
-                      showNotice(r.message || "Status atualizado.");
-                    } catch (err: any) {
-                      showNotice(err?.message || "Erro ao publicar.");
-                    }
-                  }}
-                  className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs shrink-0"
-                >
-                  Aprovar &amp; Verificar Envio
-                </button>
-              </div>
-              {item.last_error && <div className="text-xs text-[var(--ug-warning-fg)]">{item.last_error}</div>}
-            </div>
-          ))}
+            ))}
+          </div>
+          <PaginationBar total={filteredCalendar.length} pageSize={calPageSize} page={calPage} onPageChange={setCalPage} itemLabel="publicações" />
         </div>
       )}
     </div>
@@ -967,7 +1196,14 @@ export function CreativeCopyAndGrowthLabWorkspace({
   onNavigate,
   showNotice,
 }: any) {
+  const [crePage, setCrePage] = useState(1);
+  const [creBusy, setCreBusy] = useState(false);
+  const [expPage, setExpPage] = useState(1);
+  const [expBusy, setExpBusy] = useState(false);
+
   if (mode === "creative") {
+    const crePageSize = 12;
+    const pagedCreative = (creativeData || []).slice((crePage - 1) * crePageSize, crePage * crePageSize);
     return (
       <div className="space-y-5 max-w-7xl mx-auto ug-fade-in">
         <div>
@@ -1015,28 +1251,34 @@ export function CreativeCopyAndGrowthLabWorkspace({
             />
             <button
               type="button"
+              disabled={creBusy}
               onClick={async () => {
-                await apiFetch("/api/v1/creative/assets/generate", {
-                  method: "POST",
-                  body: JSON.stringify({
-                    title: creativeTitle,
-                    asset_type: creativeType,
-                    platform: "instagram",
-                    headline_text: creativeHeadline,
-                    cta_text: creativeCta,
-                  }),
-                });
-                await onReload();
-                showNotice("Ativo visual renderizado em PNG com sucesso!");
+                setCreBusy(true);
+                try {
+                  await apiFetch("/api/v1/creative/assets/generate", {
+                    method: "POST",
+                    body: JSON.stringify({
+                      title: creativeTitle,
+                      asset_type: creativeType,
+                      platform: "instagram",
+                      headline_text: creativeHeadline,
+                      cta_text: creativeCta,
+                    }),
+                  });
+                  await onReload();
+                  showNotice("Ativo visual renderizado em PNG com sucesso!");
+                } finally {
+                  setCreBusy(false);
+                }
               }}
-              className="py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+              className="py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-semibold"
             >
-              Produzir Ativo Visual
+              {creBusy ? "Renderizando..." : "Produzir Ativo Visual"}
             </button>
           </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {creativeData.map((asset: any) => (
+          {pagedCreative.map((asset: any) => (
             <div key={asset.id} className="ug-card rounded-xl overflow-hidden flex flex-col">
               {asset.preview_data_uri && (
                 <img src={asset.preview_data_uri} alt={asset.title} className="w-full h-56 object-contain bg-[var(--ug-bg)] border-b border-[var(--ug-border-subtle)]" />
@@ -1057,6 +1299,7 @@ export function CreativeCopyAndGrowthLabWorkspace({
             </div>
           ))}
         </div>
+        <PaginationBar total={(creativeData || []).length} pageSize={12} page={crePage} onPageChange={setCrePage} itemLabel="criativos" />
       </div>
     );
   }
@@ -1168,6 +1411,7 @@ export function CreativeCopyAndGrowthLabWorkspace({
             </div>
           ))}
         </div>
+        <PaginationBar total={(creativeData || []).length} pageSize={12} page={crePage} onPageChange={setCrePage} itemLabel="criativos" />
       </div>
     );
   }
@@ -1197,26 +1441,32 @@ export function CreativeCopyAndGrowthLabWorkspace({
           <input value={expHyp} onChange={(e) => setExpHyp(e.target.value)} placeholder="Hipótese Testável" aria-label="Hipótese do Experimento" className="px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]" />
           <button
             type="button"
+            disabled={expBusy}
             onClick={async () => {
-              if (!expTitle || !expHyp) return;
-              await apiFetch("/api/v1/growth/experiments", {
-                method: "POST",
-                body: JSON.stringify({ title: expTitle, channel: expChannel, hypothesis: expHyp, objective: expObj, impact: 9, confidence: 8, ease: 8 }),
-              });
-              setExpTitle("");
-              setExpHyp("");
-              await onReload();
-              showNotice("Experimento registrado!");
+              if (!expTitle || !expHyp || expBusy) return;
+              setExpBusy(true);
+              try {
+                await apiFetch("/api/v1/growth/experiments", {
+                  method: "POST",
+                  body: JSON.stringify({ title: expTitle, channel: expChannel, hypothesis: expHyp, objective: expObj, impact: 9, confidence: 8, ease: 8 }),
+                });
+                setExpTitle("");
+                setExpHyp("");
+                await onReload();
+                showNotice("Experimento registrado!");
+              } finally {
+                setExpBusy(false);
+              }
             }}
-            className="py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
+            className="py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-60 text-white font-semibold"
           >
-            Registrar Experimento
+            {expBusy ? "Registrando..." : "Registrar Experimento"}
           </button>
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {growthData.map((exp: any) => (
+        {(growthData || []).slice((expPage - 1) * 10, expPage * 10).map((exp: any) => (
           <div key={exp.id} className="ug-card rounded-xl p-5 space-y-2 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-[var(--ug-text-primary)] text-sm">{exp.title}</span>
@@ -1254,6 +1504,7 @@ export function CreativeCopyAndGrowthLabWorkspace({
           </div>
         ))}
       </div>
+      <PaginationBar total={(growthData || []).length} pageSize={10} page={expPage} onPageChange={setExpPage} itemLabel="experimentos" />
     </div>
   );
 }

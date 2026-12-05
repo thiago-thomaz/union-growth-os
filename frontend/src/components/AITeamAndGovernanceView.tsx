@@ -195,9 +195,33 @@ export function AITeamAndGovernanceView({
           Equipe Digital de Agentes &amp; Inteligência Artificial
         </h1>
         <p className="text-xs text-[var(--ug-text-muted)]">
-          Configuração gratuita por padrão (FREE_ONLY), especialistas sob demanda e histórico transparente.
+          {showTechnicalDetails || uiMode === "ADVANCED"
+            ? `Política ativa: ${costPolicy} • Especialistas sob demanda com trilha auditável.`
+            : "Modo gratuito protegido ativo por padrão, especialistas sob demanda e histórico transparente."}
         </p>
       </div>
+
+      {/* CLAREZA: RECOMENDAÇÕES/RASCUNHOS VS. AÇÕES EXECUTADAS */}
+      <section aria-label="O que a IA pode fazer neste workspace" className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+        <div className="ug-card rounded-xl p-4 space-y-1.5">
+          <div className="font-semibold text-[var(--ug-text-primary)] flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
+            <span>Recomendações &amp; Rascunhos (sem efeito externo automático)</span>
+          </div>
+          <p className="text-[var(--ug-text-secondary)] leading-relaxed">
+            Diagnósticos de SEO, copies A/B, propostas comerciais, roteiros de vídeo e pacotes sociais 1-clique permanecem em rascunho para sua revisão.
+          </p>
+        </div>
+        <div className="ug-card rounded-xl p-4 space-y-1.5">
+          <div className="font-semibold text-[var(--ug-text-primary)] flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-[var(--ug-success-fg)]" aria-hidden="true" />
+            <span>Ações Executadas (Nível {currentAutonomy} de Autonomia)</span>
+          </div>
+          <p className="text-[var(--ug-text-secondary)] leading-relaxed">
+            Atualizações internas no CRM, agendamento e tarefas executadas pelos agentes ficam registradas com data e custo R$ 0,00; envios externos exigem aprovação.
+          </p>
+        </div>
+      </section>
 
       {/* ASSISTENTE DE IA EM FAIXA ÚNICA (3 PASSOS HORIZONTAIS) */}
       <section aria-label="Assistente guiado de configuração de IA" className="ug-card rounded-2xl overflow-hidden">
@@ -208,7 +232,7 @@ export function AITeamAndGovernanceView({
               <span>Configuração Rápida dos Serviços de IA (3 Passos)</span>
             </h2>
             <p className="text-xs text-[var(--ug-text-muted)] mt-0.5">
-              A trava gratuita (FREE_ONLY) bloqueia qualquer cobrança automática paga por padrão.
+              A trava gratuita por padrão impede qualquer cobrança paga automática sem sua autorização.
             </p>
           </div>
           <StatusPill
@@ -363,8 +387,10 @@ export function AITeamAndGovernanceView({
             </div>
             <div className="text-xs text-[var(--ug-text-muted)]">
               Serviço ativo:{" "}
-              <strong className="text-[var(--ug-text-primary)] uppercase">
-                {geminiProv?.has_credential ? defaultProvider : `NATIVO (${defaultProvider} sem chave)`}
+              <strong className="text-[var(--ug-text-primary)]">
+                {geminiProv?.has_credential
+                  ? String(defaultProvider || "Google Gemini").replace(/^gemini$/i, "Google Gemini")
+                  : "Nativo Gratuito (Gemini sem chave)"}
               </strong>{" "}
               • Conexões: <strong className="text-[var(--ug-text-primary)]">{connectedIntegrations.length}/{(integrationsData || []).length}</strong>
             </div>
@@ -451,7 +477,15 @@ export function AITeamAndGovernanceView({
                             : "bg-[var(--ug-success-bg)] text-[var(--ug-success-fg)]"
                       }`}
                     >
-                      {execMode}
+                      {showTechnicalDetails || uiMode === "ADVANCED"
+                        ? execMode
+                        : execMode === "HYBRID"
+                          ? "IA + Regras"
+                          : execMode === "LLM"
+                            ? "IA Generativa"
+                            : execMode === "BLOCKED"
+                              ? "Bloqueado"
+                              : "Automático (Regras)"}
                     </span>
                     <StatusPill status="EXECUTED" label="Pronto" />
                     <span className="text-xs text-[var(--ug-text-muted)]">• {meta.scheduleHint}</span>
@@ -557,12 +591,15 @@ export function AITeamAndGovernanceView({
                 <div key={ex.execution_uuid} className="px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-3">
                   <div className="space-y-0.5 min-w-0">
                     <div className="font-medium text-[var(--ug-text-primary)]">
-                      {translateEnumLabel(ex.task_type)} ({ex.requested_provider}:{ex.requested_model})
+                      {translateEnumLabel(ex.task_type)}
+                      {(showTechnicalDetails || uiMode === "ADVANCED") && ex.requested_provider
+                        ? ` (${ex.requested_provider}:${ex.requested_model})`
+                        : ""}
                     </div>
                     <div className="text-xs text-[var(--ug-text-muted)]">
                       {ex.executed_provider
-                        ? `${ex.executed_provider}:${ex.executed_model} • ${ex.total_tokens} tokens • R$ ${ex.estimated_cost_brl ?? 0}`
-                        : ex.error_message || "Não executado"}
+                        ? `${showTechnicalDetails || uiMode === "ADVANCED" ? `${ex.executed_provider}:${ex.executed_model}` : "Motor gratuito"} • ${ex.total_tokens} tokens • R$ ${ex.estimated_cost_brl ?? 0}`
+                        : simplifyTechnicalText(ex.error_message || "Não executado", uiMode)}
                     </div>
                   </div>
                   <StatusPill status={pill} label={translateEnumLabel(st)} />

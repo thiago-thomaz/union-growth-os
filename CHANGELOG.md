@@ -1,5 +1,20 @@
 # Changelog — UNION GROWTH OS
 
+## [2.7.0 — ONDA 2] — 2026-12-05
+
+### UX de Excelência, Fluxos 1-Clique, Atalhos Executivos & Zero Pendências WCAG 2.2 AA
+- **Design System 2.0, Acessibilidade & Navegação (`globals.css`, `plainLanguage.ts`, `DesignSystem.tsx`, `CommandCenter.tsx`, `ResourceCenterAndHelp.tsx`, `UnionGrowthOSPortal.tsx`)**:
+  - Resolvido o override de `.text-white` no tema claro via `.ug-contrast-lock` e função `getContrastBadgeColors()`, garantindo contraste >= `4.5:1` nos badges `"UG"` da Sidebar/Login e no monograma customizável em `BrandAndOnboardingHub.tsx`.
+  - Eliminado o truncamento do título no Header em notebooks (`1366x768`), adicionado botão **Fixar Favorito (`★`)** diretamente no Header e implementados atalhos produtivos (`Ctrl+K` / `/`, `?` para ajuda de atalhos, `g + i/t/l/p/m/s/a/f` e `Esc`).
+  - Busca Global (`CommandCenter`) ampliada para indexar **Pipeline & Negociações**, **Plano Diário** e **Alertas Operacionais**, além de atalhos diretos para Financeiro e Automações.
+  - Adicionados indicadores de variação (`delta`) e explicação acessível da metodologia de cálculo (`Info` icon + `aria-label`) no `MetricStrip`.
+- **Experiência Executiva & Otimização de Módulos (`HomeWorkspace.tsx`, `CommercialRevenueWorkspace.tsx`, `MarketingAndSEOWorkspace.tsx`, `ManagementAndIntegrationsWorkspace.tsx`, `ConversationalAutomationAndAnalytics.tsx`, `AITeamAndGovernanceView.tsx`, `MyWorkHub.tsx`)**:
+  - **Início (Dashboard Executivo)**: faixa ao vivo de pulso operacional (automações ativas, integrações conectadas, motores prontos), comparações reais nos KPIs e barra rápida de Favoritos personalizável.
+  - **CRM & Pipeline Comercial**: filtros por estágio na base de leads, conversão direta em 1 clique (**"Criar Negociação →"**), cards Kanban com destaque de próxima ação e botão **1-clique "Avançar Etapa →"**, além de proteção anti-duplo clique.
+  - **Marketing, SEO & Calendário Social**: módulo SEO organizado em abas de trabalho (*Diagnóstico & Prioridades*, *Palavras-chave & Clusters*, *Artigos SEO*) com recomendações prioritárias em destaque; Calendário Social reduzido de 101 cards simultâneos para `12/página` com abas de status e alternância **Cards / Lista Tabela**; paginação em Criativos e Growth Lab.
+  - **Financeiro, Relatórios & Integrações**: filtro de período no Financeiro (`Todo período`, `Mês atual`, `Últimos 30 dias`), `nesting = 0` no `AnalyticsAttributionPanel`, rótulo acessível no download JSON em Relatórios, agrupamento funcional de integrações em 4 categorias e eliminação de termos técnicos crus (`FREE_ONLY`, `HYBRID`, `GEMINI`) no Modo Simples da Equipe de IA.
+- **Versionamento**: SemVer avançado para `v2.7.0` preservando intactas as tags `v2.5.2`, `v2.5.3` e `v2.6.0`.
+
 ## [2.6.0 — ONDA 1] — 2026-12-04
 
 ### Reconstrução Visual Completa (Executive Intelligence), Cockpit Gráfico SVG & UX/UI Classe Mundial

@@ -1,16 +1,40 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.6.0",
+  "current_version": "2.7.0",
   "semver": {
     "major": 2,
-    "minor": 6,
+    "minor": 7,
     "patch": 0
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.6.0",
-  "phase": "ONDA 1 — RECONSTRUÇÃO VISUAL, UX/UI EXECUTIVA & EXPERIÊNCIA PREMIUM",
+  "git_tag": "v2.7.0",
+  "phase": "ONDA 2 — UX DE EXCELÊNCIA, EXPERIÊNCIA EXECUTIVA E DESIGN DE CLASSE MUNDIAL",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.7.0",
+      "git_tag": "v2.7.0",
+      "release_date": "2026-12-05",
+      "phase": "ONDA 2",
+      "title": "UX de Excelência, Navegação Linear-Style (Ctrl+K, /, ?, g+chave), Fluxos 1-Clique e Contraste 100% WCAG 2.2 AA",
+      "environment_default": "production",
+      "deploy_status": "PUBLISHED",
+      "features": [
+        "Design System 2.0 (globals.css + plainLanguage.ts + DesignSystem.tsx): trava .ug-contrast-lock e getContrastBadgeColors garantindo contraste >= 4.5:1 até em emblemas de marca customizados no Modo Claro, deltas e explicação de fórmula nos KPIs",
+        "Produtividade executiva com atalhos de teclado (Ctrl+K, /, ?, g+i/t/l/p/m/s/a/f, Esc), fixação de favoritos diretamente no Header, título responsivo sem truncamento e CommandCenter indexando Pipeline, Plano Diário e Alertas",
+        "Home executiva enriquecida com status operacional ao vivo (automações, integrações e IA pronta), CRM com filtros por etapa e botão 'Criar Negociação ->' em 1 clique, Kanban com avanço em 1 clique e Financeiro com filtro de período e proteções contra duplo clique",
+        "Módulos SEO com abas de fluxo (Diagnóstico, Palavras-chave, Artigos) + paginação, Calendário Social com filtros de status, alternância Lista/Tabela e paginação (101 cards -> 12/pág.), Integrações agrupadas por categoria e Time de IA claro no Modo Simples"
+      ],
+      "fixes": [
+        "Corrigidas as únicas falhas restantes de contraste WCAG 2.2 AA em Modo Claro: badge 'UG' na Sidebar/Login (2.84:1 -> >= 4.5:1) e monograma customizado da marca em Brand Intelligence (4.0:1 -> >= 4.6:1)",
+        "Eliminado último botão sem rótulo acessível em Relatórios (Exportação JSON dentro de <details>) e removidos 4 cartões aninhados em AnalyticsAttributionPanel (nesting=0)",
+        "Substituídos termos crus em inglês no Modo Simples da Equipe de IA (FREE_ONLY, HYBRID, GEMINI) e na Matriz de Conectores sem alterar compatibilidade da Central Avançada"
+      ],
+      "security_improvements": [
+        "Backup pré-Onda 2 completo no PostgreSQL com hash SHA-256 antes do deploy e verificação integral de zero vazamento de credenciais ou source maps em produção"
+      ],
+      "tests_summary": "pytest + npx tsc --noEmit + npm run build + API Parity + Wave 0 Audit + E2E Fases 22–28 + Suíte E2E Onda 2 (Jornadas, Atalhos, Dark/Light & 8 Viewports)"
+    },
     {
       "version": "2.6.0",
       "git_tag": "v2.6.0",

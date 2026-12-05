@@ -185,6 +185,8 @@ export default function UnionGrowthOSPortal() {
   const [themeMode, setThemeMode] = useState<"dark" | "light">("dark");
   const [commandOpen, setCommandOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [helpInitialTab, setHelpInitialTab] = useState<"contextual" | "glossary" | "shortcuts">("contextual");
+  const lastGoKeyAtRef = useRef<number>(0);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [favoriteIds, setFavoriteIds] = useState<LegacyMenuId[]>(["crm", "marketing", "ai_engines"]);
   const [recentIds, setRecentIds] = useState<LegacyMenuId[]>(["overview"]);
@@ -682,43 +684,21 @@ export default function UnionGrowthOSPortal() {
   }, [themeMode]);
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        closeAllOverlays("command");
-        setCommandOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
     const onTokenUpdated = (e: Event) => {
       const nextToken = (e as CustomEvent<string>).detail;
       if (nextToken) setToken(nextToken);
     };
     window.addEventListener("ug:token-updated", onTokenUpdated);
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("ug:token-updated", onTokenUpdated);
     };
-  }, [closeAllOverlays]);
+  }, []);
 
   useEffect(() => {
     if (token) {
       loadAllActiveData();
     }
   }, [token, activeTenantId, loadAllActiveData]);
-
-  // Pre-aquece chunks dos workspaces após autenticação para navegação instantânea sem flash de skeleton
-  useEffect(() => {
-    if (!token) return;
-    void import("@/components/MyWorkHub");
-    void import("@/components/CommercialRevenueWorkspace");
-    void import("@/components/MarketingAndSEOWorkspace");
-    void import("@/components/AIAutonomyAndOpsWorkspace");
-    void import("@/components/AITeamAndGovernanceView");
-    void import("@/components/ManagementAndIntegrationsWorkspace");
-    void import("@/components/ResourceCenterAndHelp");
-    void import("@/components/AIEnginesHubWorkspace");
-  }, [token]);
 
   // Sincroniza automaticamente campos de Marketing (SEO, Criativos, Copy A/B e Fábrica) ao trocar de empresa sem vazar dados entre tenants
   useEffect(() => {
@@ -773,6 +753,59 @@ export default function UnionGrowthOSPortal() {
       return next;
     });
   }, []);
+
+  useEffect(() => {
+    const goTargets: Record<string, LegacyMenuId> = {
+      i: "overview",
+      t: "my_work",
+      l: "crm",
+      p: "commercial",
+      m: "marketing",
+      s: "seo",
+      a: "ai_team_overview",
+      f: "finance",
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        closeAllOverlays("command");
+        setCommandOpen((prev) => !prev);
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toUpperCase() || "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) {
+        return;
+      }
+      if (e.key === "/") {
+        e.preventDefault();
+        closeAllOverlays("command");
+        setCommandOpen(true);
+        return;
+      }
+      if (e.key === "?") {
+        e.preventDefault();
+        closeAllOverlays("help");
+        setHelpInitialTab("shortcuts");
+        setHelpOpen(true);
+        return;
+      }
+      const lower = e.key.toLowerCase();
+      if (lower === "g" && !e.shiftKey) {
+        lastGoKeyAtRef.current = Date.now();
+        return;
+      }
+      if (Date.now() - lastGoKeyAtRef.current < 1000 && goTargets[lower]) {
+        e.preventDefault();
+        lastGoKeyAtRef.current = 0;
+        closeAllOverlays();
+        navigateTo(goTargets[lower]);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [closeAllOverlays, navigateTo]);
 
   const currentAreaId = getAreaForView(activeMenu);
   const currentAreaConfig = PRIMARY_AREAS.find((a) => a.id === currentAreaId);
@@ -868,14 +901,14 @@ export default function UnionGrowthOSPortal() {
         {/* Discreet top bar on login with Theme toggle */}
         <div className="w-full max-w-6xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-sm text-white shadow-sm">
+            <div className="ug-contrast-lock h-9 w-9 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-sm text-white shadow-sm">
               UG
             </div>
             <div>
               <div className="text-sm font-semibold tracking-tight text-[var(--ug-text-primary)]">
                 UNION GROWTH OS
               </div>
-              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.6.0"} • Workspace Executivo</div>
+              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.7.0"} • Workspace Executivo</div>
             </div>
           </div>
           <button
@@ -956,18 +989,16 @@ export default function UnionGrowthOSPortal() {
                 <button
                   type="button"
                   onClick={() => setAuthMode("login")}
-                  className={`flex-1 min-h-[36px] py-2 text-xs font-semibold rounded-lg transition ${
-                    authMode === "login" ? "bg-indigo-600 text-white shadow-sm" : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
-                  }`}
+                  className={`flex-1 min-h-[36px] py-2 text-xs font-semibold rounded-lg transition ${authMode === "login" ? "bg-indigo-600 text-white shadow-sm" : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
+                    }`}
                 >
                   Entrar no Sistema
                 </button>
                 <button
                   type="button"
                   onClick={() => setAuthMode("register")}
-                  className={`flex-1 min-h-[36px] py-2 text-xs font-semibold rounded-lg transition ${
-                    authMode === "register" ? "bg-indigo-600 text-white shadow-sm" : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
-                  }`}
+                  className={`flex-1 min-h-[36px] py-2 text-xs font-semibold rounded-lg transition ${authMode === "register" ? "bg-indigo-600 text-white shadow-sm" : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
+                    }`}
                 >
                   Nova Empresa (Multi-Tenant)
                 </button>
@@ -1073,14 +1104,13 @@ export default function UnionGrowthOSPortal() {
       {/* SIDEBAR EXECUTIVE INTELLIGENCE (Linear / Attio inspired) */}
       <aside
         aria-label="Navegação principal"
-        className={`fixed lg:sticky top-0 left-0 z-40 h-screen ug-sidebar border-r flex flex-col shrink-0 transition-all duration-200 ${
-          sidebarCollapsed ? "w-16" : "w-64"
-        } ${mobileMenuOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+        className={`fixed lg:sticky top-0 left-0 z-40 h-screen ug-sidebar border-r flex flex-col shrink-0 transition-all duration-200 ${sidebarCollapsed ? "w-16" : "w-64"
+          } ${mobileMenuOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
       >
         <div className="p-3 border-b border-[var(--ug-border-subtle)] space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="h-8 w-8 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-sm">
+              <div className="ug-contrast-lock h-8 w-8 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-sm">
                 UG
               </div>
               {!sidebarCollapsed && (
@@ -1089,7 +1119,7 @@ export default function UnionGrowthOSPortal() {
                     UNION GROWTH OS
                   </div>
                   <div className="text-xs text-[var(--ug-text-muted)] truncate">
-                    v{versionInfo?.version || "2.6.0"}
+                    v{versionInfo?.version || "2.7.0"}
                   </div>
                 </div>
               )}
@@ -1195,13 +1225,11 @@ export default function UnionGrowthOSPortal() {
                             setExpandedArea(area.id);
                           }
                         }}
-                        className={`relative flex-1 flex items-center ${
-                          sidebarCollapsed ? "justify-center px-2" : "justify-between px-2.5"
-                        } py-2 rounded-lg text-xs transition ${
-                          isAreaActive
+                        className={`relative flex-1 flex items-center ${sidebarCollapsed ? "justify-center px-2" : "justify-between px-2.5"
+                          } py-2 rounded-lg text-xs transition ${isAreaActive
                             ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-semibold border border-[var(--ug-border-subtle)]"
                             : "text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)] hover:text-[var(--ug-text-primary)] font-medium"
-                        }`}
+                          }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <AreaIcon
@@ -1240,11 +1268,10 @@ export default function UnionGrowthOSPortal() {
                                 key={sub.id}
                                 type="button"
                                 onClick={() => navigateTo(sub.id)}
-                                className={`w-full text-left px-2 py-1.5 rounded-md text-xs transition ${
-                                  isSubActive
-                                    ? "text-[var(--ug-accent-fg)] font-semibold bg-indigo-500/10"
-                                    : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)]"
-                                }`}
+                                className={`w-full text-left px-2 py-1.5 rounded-md text-xs transition ${isSubActive
+                                  ? "text-[var(--ug-accent-fg)] font-semibold bg-indigo-500/10"
+                                  : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)]"
+                                  }`}
                               >
                                 {sub.label}
                               </button>
@@ -1285,13 +1312,11 @@ export default function UnionGrowthOSPortal() {
                   title={sidebarCollapsed ? "Todos os recursos" : undefined}
                   aria-current={activeMenu === "all_resources" ? "page" : undefined}
                   onClick={() => navigateTo("all_resources")}
-                  className={`w-full flex items-center ${
-                    sidebarCollapsed ? "justify-center px-2" : "gap-2.5 px-2.5"
-                  } py-2 rounded-lg text-xs font-medium transition ${
-                    activeMenu === "all_resources"
+                  className={`w-full flex items-center ${sidebarCollapsed ? "justify-center px-2" : "gap-2.5 px-2.5"
+                    } py-2 rounded-lg text-xs font-medium transition ${activeMenu === "all_resources"
                       ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-semibold border border-[var(--ug-border-subtle)]"
                       : "text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)] hover:text-[var(--ug-text-primary)]"
-                  }`}
+                    }`}
                 >
                   <Grid className="w-4 h-4 shrink-0 text-[var(--ug-text-muted)]" aria-hidden="true" />
                   {!sidebarCollapsed && <span>Todos os recursos</span>}
@@ -1314,13 +1339,14 @@ export default function UnionGrowthOSPortal() {
                 }}
                 className="min-h-[34px] px-2 py-1 rounded-md bg-[var(--ug-success-bg)] text-[var(--ug-success-fg)] font-mono font-semibold text-xs"
               >
-                v{versionInfo?.version || "2.6.0"}
+                v{versionInfo?.version || "2.7.0"}
               </button>
               <button
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
                   closeAllOverlays("help");
+                  setHelpInitialTab("contextual");
                   setHelpOpen(true);
                 }}
                 className="min-h-[34px] px-2 py-1 rounded-md border border-[var(--ug-border)] text-[var(--ug-text-secondary)] text-xs"
@@ -1357,7 +1383,7 @@ export default function UnionGrowthOSPortal() {
                     }}
                     className="font-mono text-[var(--ug-success-fg)] hover:underline"
                   >
-                    v{versionInfo?.version || "2.6.0"}
+                    v{versionInfo?.version || "2.7.0"}
                   </button>
                 </div>
               </div>
@@ -1367,9 +1393,8 @@ export default function UnionGrowthOSPortal() {
               onClick={handleLogout}
               title="Sair da Conta"
               aria-label="Sair da Conta"
-              className={`${
-                sidebarCollapsed ? "w-full justify-center" : ""
-              } min-w-[34px] min-h-[34px] p-2 rounded-lg hover:bg-red-500/15 text-[var(--ug-text-muted)] hover:text-[var(--ug-danger-fg)] flex items-center gap-1.5 transition`}
+              className={`${sidebarCollapsed ? "w-full justify-center" : ""
+                } min-w-[34px] min-h-[34px] p-2 rounded-lg hover:bg-red-500/15 text-[var(--ug-text-muted)] hover:text-[var(--ug-danger-fg)] flex items-center gap-1.5 transition`}
             >
               <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               {!sidebarCollapsed && <span className="sr-only">Sair da Conta</span>}
@@ -1401,8 +1426,9 @@ export default function UnionGrowthOSPortal() {
                   id="ug-header-view-title"
                   className="text-sm font-semibold tracking-tight text-[var(--ug-text-primary)] truncate"
                 >
-                  <span className="lg:hidden">{(currentResourceMeta?.name || "UNION GROWTH OS").split(" — ")[0]}</span>
-                  <span className="hidden lg:inline">{currentResourceMeta?.name || "UNION GROWTH OS"}</span>
+                  {currentAreaConfig?.subtabs?.find(
+                    (s) => s.id === activeMenu || (s.id === "social" && activeMenu === "calendar")
+                  )?.label || (currentResourceMeta?.name || "UNION GROWTH OS").split(" — ")[0]}
                 </div>
                 {meData?.active_tenant?.brand_name && (
                   <span className="hidden 2xl:inline-block text-xs text-[var(--ug-text-muted)] truncate">
@@ -1420,11 +1446,11 @@ export default function UnionGrowthOSPortal() {
                   closeAllOverlays("release");
                   setReleaseDrawerOpen(true);
                 }}
-                aria-label={`Versão ${versionInfo?.version || "2.6.0"} — Abrir histórico de releases e ambiente`}
+                aria-label={`Versão ${versionInfo?.version || "2.7.0"} — Abrir histórico de releases e ambiente`}
                 className="hidden sm:inline-flex min-h-[36px] px-2.5 py-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 hover:bg-emerald-500/20 text-[var(--ug-success-fg)] text-xs font-medium items-center gap-1.5 transition"
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
-                <span className="font-mono font-semibold">v{versionInfo?.version || "2.6.0"}</span>
+                <span className="font-mono font-semibold">v{versionInfo?.version || "2.7.0"}</span>
                 <span className="hidden xl:inline">
                   • {versionInfo?.environment_label || "PRODUCTION"}
                 </span>
@@ -1489,11 +1515,10 @@ export default function UnionGrowthOSPortal() {
                 }}
                 aria-label={uiMode === "SIMPLE" ? "Modo Simples ativo. Alternar para Modo Avançado" : "Modo Avançado ativo. Alternar para Modo Simples"}
                 title="Alternar entre Modo Simples (guiado) e Modo Avançado (controles técnicos completos)"
-                className={`min-h-[36px] px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${
-                  uiMode === "ADVANCED"
-                    ? "bg-indigo-500/15 border-indigo-500/40 text-[var(--ug-accent-fg)]"
-                    : "border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
-                }`}
+                className={`min-h-[36px] px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${uiMode === "ADVANCED"
+                  ? "bg-indigo-500/15 border-indigo-500/40 text-[var(--ug-accent-fg)]"
+                  : "border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
+                  }`}
               >
                 <span className="xl:hidden">{uiMode === "SIMPLE" ? "Simples" : "Avançado"}</span>
                 <span className="hidden xl:inline">{uiMode === "SIMPLE" ? "Modo Simples (Ativo)" : "Modo Avançado (Ativo)"}</span>
@@ -1510,13 +1535,32 @@ export default function UnionGrowthOSPortal() {
               </button>
 
               <button
+                id="ug-header-pin-btn"
+                type="button"
+                onClick={() => toggleFavorite(activeMenu)}
+                aria-label={favoriteIds.includes(activeMenu) ? "Remover tela dos favoritos" : "Fixar tela nos favoritos"}
+                title={favoriteIds.includes(activeMenu) ? "Remover dos favoritos" : "Fixar esta tela nos favoritos"}
+                className="hidden md:inline-flex min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] items-center justify-center transition"
+              >
+                <Star
+                  className={`w-4 h-4 ${
+                    favoriteIds.includes(activeMenu)
+                      ? "text-[var(--ug-warning-fg)] fill-amber-400"
+                      : "text-[var(--ug-text-muted)]"
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              <button
                 type="button"
                 onClick={() => {
                   closeAllOverlays("help");
+                  setHelpInitialTab("contextual");
                   setHelpOpen(true);
                 }}
                 aria-label="Abrir Central de Ajuda"
-                title="Ajuda, Glossário e Atalhos"
+                title="Ajuda, Glossário e Atalhos (?)"
                 className="hidden md:inline-flex min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] items-center justify-center transition"
               >
                 <HelpCircle className="w-4 h-4 text-[var(--ug-accent-fg)]" />
@@ -1566,11 +1610,10 @@ export default function UnionGrowthOSPortal() {
                       type="button"
                       onClick={() => navigateTo(sub.id)}
                       title={sub.shortDesc}
-                      className={`min-h-[36px] py-2 text-xs whitespace-nowrap shrink-0 transition border-b-2 -mb-[1px] ${
-                        isSubActive
-                          ? "border-[var(--ug-accent)] text-[var(--ug-text-primary)] font-semibold"
-                          : "border-transparent text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] font-medium"
-                      }`}
+                      className={`min-h-[36px] py-2 text-xs whitespace-nowrap shrink-0 transition border-b-2 -mb-[1px] ${isSubActive
+                        ? "border-[var(--ug-accent)] text-[var(--ug-text-primary)] font-semibold"
+                        : "border-transparent text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] font-medium"
+                        }`}
                     >
                       {sub.label}
                     </button>
@@ -1616,7 +1659,7 @@ export default function UnionGrowthOSPortal() {
                     Ação de Segurança P0 recomendada: atualize sua senha administrativa
                   </div>
                   <p className="text-[var(--ug-text-secondary)]">
-                    Defina uma nova senha exclusiva para revogar sessões antigas e concluir o hardening v{versionInfo?.version || "2.6.0"}.
+                    Defina uma nova senha exclusiva para revogar sessões antigas e concluir o hardening v{versionInfo?.version || "2.7.0"}.
                   </p>
                 </div>
               </div>
@@ -2270,6 +2313,8 @@ export default function UnionGrowthOSPortal() {
           approvalsData={approvalsData}
           integrationsData={integrationsData}
           contentFactoryItems={contentFactoryItems}
+          dailyPlan={ceoDailyPlan}
+          systemAlerts={systemAlerts}
         />
       )}
 
@@ -2278,6 +2323,7 @@ export default function UnionGrowthOSPortal() {
           open={helpOpen}
           onClose={() => setHelpOpen(false)}
           currentView={activeMenu}
+          initialTab={helpInitialTab}
           onRestoreOnboarding={() => {
             setOnboardingDismissed(false);
             if (typeof window !== "undefined") {

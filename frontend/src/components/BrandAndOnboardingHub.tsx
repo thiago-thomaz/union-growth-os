@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Compass, History, Palette, RotateCcw, ShieldAlert, Sparkles } from "lucide-react";
 import { ProgressBar, StatusPill } from "@/components/DesignSystem";
 import { LegacyMenuId } from "@/lib/navigation";
+import { getContrastBadgeColors } from "@/lib/plainLanguage";
 
 export function ProgressiveOnboardingWizard({
   apiFetch,
@@ -397,15 +398,24 @@ export function BrandIntelligenceCenter({
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 text-xs">
-            <span
-              className="w-7 h-7 rounded-md flex items-center justify-center font-bold text-white text-xs"
-              style={{ backgroundColor: bp.primary_color || "#6366F1" }}
-            >
-              {(bp.brand_name || "UG").slice(0, 2).toUpperCase()}
-            </span>
-            <span className="text-[var(--ug-text-secondary)] font-medium">{bp.brand_name}</span>
-          </div>
+          {(() => {
+            const swatch = getContrastBadgeColors(bp.primary_color || "#6366F1");
+            return (
+              <div className="flex items-center gap-2 text-xs">
+                <span
+                  className="ug-contrast-lock w-7 h-7 rounded-md border flex items-center justify-center font-bold text-xs shrink-0"
+                  style={{
+                    backgroundColor: swatch.backgroundColor,
+                    color: swatch.color,
+                    borderColor: swatch.borderColor,
+                  }}
+                >
+                  {(bp.brand_name || "UG").slice(0, 2).toUpperCase()}
+                </span>
+                <span className="text-[var(--ug-text-secondary)] font-medium">{bp.brand_name}</span>
+              </div>
+            );
+          })()}
           <StatusPill
             status={audit.consistency_score >= 85 ? "EXECUTED" : "PENDING"}
             label={`Consistência: ${audit.consistency_score}/100`}

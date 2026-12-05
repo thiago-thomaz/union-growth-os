@@ -223,6 +223,8 @@ export interface MetricStripItem {
   label: string;
   value: string | number;
   subtext?: string;
+  delta?: string;
+  deltaTone?: "positive" | "negative" | "neutral";
   origin?: string;
   source?: string;
   period?: string;
@@ -255,12 +257,19 @@ export function MetricStrip({ items }: { items: MetricStripItem[] }) {
             : count === 4 && idx >= 2
               ? "sm:border-t xl:border-t-0 border-[var(--ug-border-subtle)]"
               : "";
+        const deltaColor =
+          item.deltaTone === "positive"
+            ? "text-[var(--ug-success-fg)] bg-[var(--ug-success-bg)]"
+            : item.deltaTone === "negative"
+              ? "text-[var(--ug-danger-fg)] bg-[var(--ug-danger-bg)]"
+              : "text-[var(--ug-text-secondary)] bg-[var(--ug-surface-2)]";
 
         return (
           <Wrapper
             key={item.key}
             {...(item.onClick ? { type: "button", onClick: item.onClick } : {})}
             title={item.calculationMethod || undefined}
+            aria-label={item.calculationMethod ? `${item.label}: ${item.value}. ${item.calculationMethod}` : undefined}
             className={`min-w-0 px-5 py-4 text-left space-y-2 transition ${spanLastOdd} ${
               item.onClick ? "hover:bg-[var(--ug-surface-hover)] cursor-pointer" : ""
             }`}
@@ -269,11 +278,21 @@ export function MetricStrip({ items }: { items: MetricStripItem[] }) {
               <span className="text-xs font-medium text-[var(--ug-text-muted)] leading-snug break-words min-w-0 inline-flex items-center gap-1.5">
                 {item.icon}
                 <span>{item.label}</span>
+                {item.calculationMethod && (
+                  <Info className="w-3 h-3 text-[var(--ug-text-muted)] shrink-0 opacity-75" aria-hidden="true" />
+                )}
               </span>
               {item.origin && <OriginBadge origin={item.origin} />}
             </div>
-            <div className="text-2xl font-semibold tracking-tight text-[var(--ug-text-primary)] tabular-nums break-words">
-              {item.value}
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span className="text-2xl font-semibold tracking-tight text-[var(--ug-text-primary)] tabular-nums break-words">
+                {item.value}
+              </span>
+              {item.delta && (
+                <span className={`px-2 py-0.5 rounded-full text-xs font-medium tabular-nums shrink-0 ${deltaColor}`}>
+                  {item.delta}
+                </span>
+              )}
             </div>
             {item.subtext && (
               <div className="text-xs font-medium text-[var(--ug-text-secondary)] leading-snug break-words">

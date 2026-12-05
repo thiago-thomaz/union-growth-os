@@ -45,6 +45,8 @@ export function HomeWorkspace({
   integrationsData,
   systemAlerts,
   contentFactoryItems,
+  automationsData,
+  aiEnginesConfig,
   uiMode,
   showOnboardingWizard,
   setShowOnboardingWizard,
@@ -111,15 +113,24 @@ export function HomeWorkspace({
   const openDealsCount =
     crmData?.deals !== undefined
       ? (crmData.deals || []).filter(
-          (d: any) =>
-            !["TEST", "SIMULATION", "DEMO"].includes((d.data_origin || "REAL").toUpperCase()) &&
-            !["CLOSED_WON", "CLOSED_LOST"].includes((d.stage || d.status || "").toUpperCase())
-        ).length
+        (d: any) =>
+          !["TEST", "SIMULATION", "DEMO"].includes((d.data_origin || "REAL").toUpperCase()) &&
+          !["CLOSED_WON", "CLOSED_LOST"].includes((d.stage || d.status || "").toUpperCase())
+      ).length
       : Number(overviewData?.kpis?.open_deals_count ?? crmData?.open_deals_count ?? 0);
   const campaignsCount = (marketingData?.campaigns || []).length;
   const pendingApprovals = (approvalsData || []).filter((a: any) => a.status === "PENDING");
   const openAlerts = (systemAlerts || []).filter((a: any) => !a.is_resolved && a.status !== "RESOLVED");
   const recentLogs: any[] = overviewData?.recent_agent_logs || [];
+  const activeRulesCount = (automationsData?.rules || []).filter((r: any) => r.is_active).length;
+  const totalRulesCount = (automationsData?.rules || []).length;
+  const connectedIntgsCount = (integrationsData || []).filter(
+    (i: any) => (i.unified_status || (i.status === "CONNECTED" ? "CONNECTED" : "UNCONFIGURED")) === "CONNECTED"
+  ).length;
+  const totalIntgsCount = (integrationsData || []).length;
+  const configuredAiCount = (aiEnginesConfig?.engines || aiEnginesConfig?.providers || []).filter(
+    (p: any) => p.configured || p.is_configured || p.status === "CONFIGURED" || p.status === "ACTIVE"
+  ).length;
 
   // Progresso unificado de Onboarding & Ativação (Single Source of Truth)
   const totalObSteps = Number(activationData?.total_milestones || 6);
@@ -290,16 +301,16 @@ export function HomeWorkspace({
   const financialChartData =
     realRevenueBrl > 0 || realCostBrl > 0
       ? [
-          { key: "rev", label: "Receita", value: realRevenueBrl, displayValue: formatBRL(realRevenueBrl), color: "var(--ug-chart-2)" },
-          { key: "cost", label: "Custos", value: realCostBrl, displayValue: formatBRL(realCostBrl), color: "var(--ug-chart-4)" },
-          { key: "profit", label: "Lucro Líquido", value: Math.max(0, realProfitBrl), displayValue: formatBRL(realProfitBrl), color: "var(--ug-chart-1)" },
-        ]
+        { key: "rev", label: "Receita", value: realRevenueBrl, displayValue: formatBRL(realRevenueBrl), color: "var(--ug-chart-2)" },
+        { key: "cost", label: "Custos", value: realCostBrl, displayValue: formatBRL(realCostBrl), color: "var(--ug-chart-4)" },
+        { key: "profit", label: "Lucro Líquido", value: Math.max(0, realProfitBrl), displayValue: formatBRL(realProfitBrl), color: "var(--ug-chart-1)" },
+      ]
       : (gs.components || []).slice(0, 4).map((c: any) => ({
-          key: c.pillar,
-          label: c.pillar,
-          value: Number(c.score || 0),
-          displayValue: `${c.score}/${c.max}`,
-        }));
+        key: c.pillar,
+        label: c.pillar,
+        value: Number(c.score || 0),
+        displayValue: `${c.score}/${c.max}`,
+      }));
 
   // Resumo Inteligente equilibrado em 4 cartões simétricos (sem linha órfã)
   const summaryMetrics = [
@@ -308,6 +319,8 @@ export function HomeWorkspace({
       label: "Growth Score",
       value: `${gs.score}/100`,
       subtext: "Ver 12 dimensões e diagnóstico →",
+      delta: gs.score >= 70 ? "Acima de 70 pts" : `${Math.max(0, 70 - gs.score)} pts p/ meta`,
+      deltaTone: gs.score >= 70 ? ("positive" as const) : ("neutral" as const),
       origin: "REAL",
       source: "Auditoria 12 Pilares",
       period: "Atualizado hoje",
@@ -321,6 +334,8 @@ export function HomeWorkspace({
       label: "Receita & Funil Real",
       value: formatBRL(realRevenueBrl),
       subtext: `${realLeads.length} lead(s) real(is) • ${openDealsCount} negociação(ões) aberta(s)`,
+      delta: realRevenueBrl > 0 ? `Lucro ${formatBRL(realProfitBrl)}` : `${openDealsCount} abertas no funil`,
+      deltaTone: realProfitBrl > 0 ? ("positive" as const) : ("neutral" as const),
       origin: revenueOrigin,
       source: "Razão Financeiro & CRM",
       period: "Acumulado",
@@ -334,6 +349,8 @@ export function HomeWorkspace({
       label: "Campanhas & Conteúdo",
       value: campaignsCount,
       subtext: `${readyContentCount} peça(s) pronta(s) para revisão`,
+      delta: readyContentCount > 0 ? `${readyContentCount} prontas` : "Sem fila pronta",
+      deltaTone: readyContentCount > 0 ? ("positive" as const) : ("neutral" as const),
       origin: "REAL",
       source: "Marketing & Conteúdo",
       period: "Ativas",
@@ -347,6 +364,8 @@ export function HomeWorkspace({
       label: "Pendências & Alertas",
       value: pendingApprovals.length + openAlerts.length,
       subtext: pendingApprovals.length > 0 ? "Aguardam sua decisão" : "Tudo em dia agora",
+      delta: pendingApprovals.length + openAlerts.length === 0 ? "Em dia" : `${pendingApprovals.length} aprovações`,
+      deltaTone: pendingApprovals.length + openAlerts.length === 0 ? ("positive" as const) : ("negative" as const),
       origin: "REAL",
       source: "Governança & Alertas",
       period: "Agora",
@@ -358,27 +377,51 @@ export function HomeWorkspace({
   ];
 
   return (
-    <div className="space-y-3 sm:space-y-6 max-w-7xl mx-auto ug-fade-in">
+    <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
       {/* ÁREA 1 — CABEÇALHO CONTEXTUAL + CHECKLIST DISCRETO DE ONBOARDING */}
-      <div className="flex flex-wrap items-end justify-between gap-2 sm:gap-4">
-        <div className="space-y-0.5 sm:space-y-1">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
           <div className="text-xs font-medium text-[var(--ug-accent-fg)]">
             {todayFormatted}
           </div>
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--ug-text-primary)]">
             {greeting}, {firstName}.
           </h1>
-          <p className="hidden sm:block text-xs sm:text-sm text-[var(--ug-text-muted)]">
+          <p className="text-xs sm:text-sm text-[var(--ug-text-muted)]">
             Painel executivo de <strong className="text-[var(--ug-text-secondary)] font-semibold">{tenantName}</strong>{" "}
             • métricas auditadas em tempo real.
           </p>
+          <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
+            <button
+              type="button"
+              onClick={() => onNavigate("automations")}
+              className="px-2 py-0.5 rounded-md bg-[var(--ug-surface)] border border-[var(--ug-border-subtle)] hover:border-[var(--ug-border)] text-[var(--ug-text-secondary)] inline-flex items-center gap-1.5 transition"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+              <span>Automações: {activeRulesCount}/{totalRulesCount || activeRulesCount} ativa(s)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("integrations")}
+              className="px-2 py-0.5 rounded-md bg-[var(--ug-surface)] border border-[var(--ug-border-subtle)] hover:border-[var(--ug-border)] text-[var(--ug-text-secondary)] inline-flex items-center gap-1.5 transition"
+            >
+              <span>Integrações: {connectedIntgsCount}/{totalIntgsCount || connectedIntgsCount} conectada(s)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate("ai_engines")}
+              className="px-2 py-0.5 rounded-md bg-[var(--ug-surface)] border border-[var(--ug-border-subtle)] hover:border-[var(--ug-border)] text-[var(--ug-text-secondary)] inline-flex items-center gap-1.5 transition"
+            >
+              <span>IA pronta: {Math.max(1, configuredAiCount)} motor(es)</span>
+            </button>
+          </div>
         </div>
 
-        <div className="w-full sm:w-auto flex flex-nowrap sm:flex-wrap items-center gap-1.5 sm:gap-2 overflow-x-auto ug-no-scrollbar">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => onNavigate("growth")}
-            className="min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition"
+            className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
           >
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Centro de Crescimento (0–90d)</span>
@@ -387,17 +430,17 @@ export function HomeWorkspace({
             <button
               type="button"
               onClick={onRestoreOnboarding}
-              className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] text-xs text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] text-xs text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] transition inline-flex items-center gap-1.5"
             >
               <Compass className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
               <span>Configuração ({currentObStep}/6)</span>
             </button>
           ) : (
-            <div className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-[var(--ug-border)] bg-[var(--ug-surface)] px-2.5 sm:px-3 py-1 whitespace-nowrap shrink-0">
+            <div className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-[var(--ug-border)] bg-[var(--ug-surface)] px-3 py-1">
               <button
                 type="button"
                 onClick={() => setShowOnboardingWizard((v) => !v)}
-                className="inline-flex items-center gap-2 text-xs text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] transition whitespace-nowrap"
+                className="inline-flex items-center gap-2 text-xs text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] transition"
               >
                 <Compass className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
                 <span>Onboarding 6 Etapas</span>
@@ -410,7 +453,7 @@ export function HomeWorkspace({
                 onClick={onDismissOnboarding}
                 aria-label="Dispensar checklist de onboarding"
                 title="Ocultar barra de onboarding"
-                className="p-1 rounded text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] shrink-0"
+                className="p-1 rounded text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)]"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -420,7 +463,7 @@ export function HomeWorkspace({
           <button
             type="button"
             onClick={() => setHealthDrawerOpen(true)}
-            className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] text-xs font-medium text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] text-xs font-medium text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] transition inline-flex items-center gap-1.5"
           >
             <Activity className="w-3.5 h-3.5 text-[var(--ug-success-fg)]" aria-hidden="true" />
             <span>Saúde ({health.length || 12} pilares)</span>
@@ -429,7 +472,7 @@ export function HomeWorkspace({
           <button
             type="button"
             onClick={onRunOrchestrator}
-            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[var(--ug-surface-2)] hover:bg-[var(--ug-surface-hover)] border border-[var(--ug-border)] text-xs font-medium text-[var(--ug-text-primary)] transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[var(--ug-surface-2)] hover:bg-[var(--ug-surface-hover)] border border-[var(--ug-border)] text-xs font-medium text-[var(--ug-text-primary)] transition inline-flex items-center gap-1.5"
           >
             <RefreshCw className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
             <span>Analisar Agora</span>
@@ -449,7 +492,7 @@ export function HomeWorkspace({
       )}
 
       {/* ÁREA 6 (CENTRAL) — ASK UNION SPOTLIGHT STRIP */}
-      <section aria-label="Ask Union — Assistente de Crescimento" className="ug-spotlight-strip rounded-2xl p-3 sm:p-4 space-y-2 sm:space-y-2.5">
+      <section aria-label="Ask Union — Assistente de Crescimento" className="ug-spotlight-strip rounded-2xl p-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="font-semibold tracking-wider text-[var(--ug-accent-fg)] inline-flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
@@ -589,10 +632,10 @@ export function HomeWorkspace({
                     <div className="flex items-start gap-2.5 min-w-0">
                       <span
                         className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${item.priority === "ALTA"
-                            ? "bg-amber-400"
-                            : item.priority === "MÉDIA"
-                              ? "bg-indigo-400"
-                              : "bg-emerald-400"
+                          ? "bg-amber-400"
+                          : item.priority === "MÉDIA"
+                            ? "bg-indigo-400"
+                            : "bg-emerald-400"
                           }`}
                         aria-hidden="true"
                       />
@@ -761,8 +804,8 @@ export function HomeWorkspace({
                       </span>
                       <span
                         className={`text-xs font-semibold px-1.5 py-0.5 rounded ${op.priority === "ALTA"
-                            ? "bg-amber-500/12 text-[var(--ug-warning-fg)]"
-                            : "bg-[var(--ug-surface-2)] text-[var(--ug-text-muted)]"
+                          ? "bg-amber-500/12 text-[var(--ug-warning-fg)]"
+                          : "bg-[var(--ug-surface-2)] text-[var(--ug-text-muted)]"
                           }`}
                       >
                         {op.priority}
@@ -891,7 +934,8 @@ export function HomeWorkspace({
         {(favoriteIds.length > 0 || recentIds.length > 0) && (
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <Star className="w-3 h-3 text-[var(--ug-warning-fg)]" aria-hidden="true" />
-            {(favoriteIds.length > 0 ? favoriteIds : recentIds).slice(0, 3).map((id) => {
+            <span className="text-[var(--ug-text-muted)]">{favoriteIds.length > 0 ? "Favoritos:" : "Recentes:"}</span>
+            {(favoriteIds.length > 0 ? favoriteIds : recentIds).slice(0, 4).map((id) => {
               const meta = getResourceMeta(id);
               if (!meta) return null;
               return (
@@ -905,6 +949,13 @@ export function HomeWorkspace({
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => onNavigate("all_resources")}
+              className="px-2 py-0.5 rounded text-[var(--ug-accent-fg)] hover:underline"
+            >
+              Personalizar →
+            </button>
           </div>
         )}
       </section>

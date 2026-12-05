@@ -354,7 +354,7 @@ export function MyWorkHub({
                       <span>• Prioridade: {translateEnumLabel(item.priority)}</span>
                       <span>• Responsável: {item.ownerLabel}</span>
                       {uiMode === "ADVANCED" && item.relatedAgent && (
-                        <span className="text-[var(--ug-accent-fg)]">• {item.relatedAgent}</span>
+                        <span className="text-[var(--ug-accent-fg)]">• {translateAgentLabel(item.relatedAgent)}</span>
                       )}
                       <span>• {formatDateBR(item.dateLabel)}</span>
                     </div>

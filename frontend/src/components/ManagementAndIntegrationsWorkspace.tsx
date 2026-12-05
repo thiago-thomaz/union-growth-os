@@ -97,11 +97,15 @@ function FreeConnectorsAndMatrixSection({
               <Activity className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
               Matriz Real ({matrixData.total_unique_connectors} conectores únicos):
             </span>
-            {Object.entries(summaryCounts).map(([k, v]: [string, any]) => (
-              <span key={k} className="px-2 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)] tabular-nums">
-                {translateEnumLabel(k)}: <strong>{v}</strong>
-              </span>
-            ))}
+            {Object.entries(summaryCounts).map(([k, v]: [string, any]) => {
+              const pretty = translateEnumLabel(k);
+              const label = pretty.includes("_") ? pretty.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase()) : pretty;
+              return (
+                <span key={k} className="px-2 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)] tabular-nums">
+                  {label}: <strong>{v}</strong>
+                </span>
+              );
+            })}
           </div>
         )}
       </div>
@@ -113,7 +117,7 @@ function FreeConnectorsAndMatrixSection({
             {auditLogs.slice(0, 4).map((ev: any) => (
               <div key={ev.id} className="py-1.5 flex flex-wrap justify-between gap-2 text-xs">
                 <span className="text-[var(--ug-text-secondary)]">
-                  <strong>{ev.connector_key}</strong> ({translateEnumLabel(ev.classification)}) — {ev.message}
+                  <strong>{translateEnumLabel(ev.connector_key).replace(/_/g, " ")}</strong> ({translateEnumLabel(ev.classification)}) — {ev.message}
                 </span>
                 <span className="text-[var(--ug-text-muted)] tabular-nums">
                   HTTP {ev.status_code} • {ev.latency_ms}ms
@@ -145,6 +149,8 @@ export function FinanceAndReportsWorkspace({
   showNotice,
 }: any) {
   const [finShowTestRecords, setFinShowTestRecords] = useState(false);
+  const [finPeriodFilter, setFinPeriodFilter] = useState<"ALL" | "MONTH" | "30D">("ALL");
+  const [finBusy, setFinBusy] = useState(false);
   const [finPage, setFinPage] = useState(1);
 
   if (mode === "finance") {
@@ -152,7 +158,18 @@ export function FinanceAndReportsWorkspace({
     const realRecords = allRecords.filter(
       (r: any) => !["TEST", "SANDBOX", "SIMULATION"].includes((r.data_origin || "REAL").toUpperCase())
     );
-    const filteredRecords = finShowTestRecords ? allRecords : realRecords;
+    const baseRecords = finShowTestRecords ? allRecords : realRecords;
+    const now = new Date();
+    const curMonthPrefix = now.toISOString().slice(0, 7);
+    const cutoff30 = now.getTime() - 30 * 86400 * 1000;
+    const filteredRecords = baseRecords.filter((r: any) => {
+      if (finPeriodFilter === "ALL") return true;
+      const dStr = String(r.period_date || r.created_at || "").slice(0, 10);
+      if (!dStr) return true;
+      if (finPeriodFilter === "MONTH") return dStr.startsWith(curMonthPrefix);
+      const ts = new Date(dStr).getTime();
+      return Number.isNaN(ts) || ts >= cutoff30;
+    });
     const finPageSize = 15;
     const pagedRecords = filteredRecords.slice((finPage - 1) * finPageSize, finPage * finPageSize);
     const revBrl = Number(financeData?.kpis?.real_revenue || 0);
@@ -161,13 +178,38 @@ export function FinanceAndReportsWorkspace({
 
     return (
       <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[var(--ug-text-primary)]">
-            Financeiro, ROI &amp; Razão Contábil
-          </h1>
-          <p className="text-xs sm:text-sm text-[var(--ug-text-muted)]">
-            Separação rigorosa entre lançamentos reais, estimativas, metas e simulações.
-          </p>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-[var(--ug-text-primary)]">
+              Financeiro, ROI &amp; Razão Contábil
+            </h1>
+            <p className="text-xs sm:text-sm text-[var(--ug-text-muted)]">
+              Separação rigorosa entre lançamentos reais, estimativas, metas e simulações.
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5" role="group" aria-label="Filtrar período financeiro">
+            {[
+              { id: "ALL", label: "Todo período" },
+              { id: "MONTH", label: "Mês atual" },
+              { id: "30D", label: "Últimos 30 dias" },
+            ].map((pf) => (
+              <button
+                key={pf.id}
+                type="button"
+                onClick={() => {
+                  setFinPeriodFilter(pf.id as any);
+                  setFinPage(1);
+                }}
+                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium border transition ${
+                  finPeriodFilter === pf.id
+                    ? "bg-indigo-600 text-white border-indigo-500"
+                    : "border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
+                }`}
+              >
+                {pf.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <MetricStrip
@@ -178,15 +220,19 @@ export function FinanceAndReportsWorkspace({
               value: formatBRL(revBrl),
               origin: "IMPORTED",
               source: "Razão Financeiro",
-              period: "Acumulado",
+              period: finPeriodFilter === "MONTH" ? "Mês atual" : finPeriodFilter === "30D" ? "30 dias" : "Acumulado",
+              calculationMethod: "Soma de receitas reais ou importadas (exclui simulações QA e estimativas)",
             },
             {
               key: "prof",
               label: "Lucro Líquido Real",
               value: formatBRL(profitBrl),
+              delta: revBrl > 0 ? formatPercentBR(financeData.kpis.margin_pct || 0) + " margem" : undefined,
+              deltaTone: profitBrl >= 0 ? "positive" : "negative",
               origin: "REAL",
               source: "PostgreSQL",
               period: "Líquido",
+              calculationMethod: "Receita Real menos Custos Operacionais e Investimento em Mídia confirmados",
             },
             {
               key: "roi",
@@ -194,12 +240,14 @@ export function FinanceAndReportsWorkspace({
               value: `${formatPercentBR(financeData.kpis.margin_pct)} | ${financeData.kpis.roas_multiplier}x`,
               subtext: `ROI: ${formatPercentBR(financeData.kpis.roi_pct)}`,
               origin: "REAL",
+              calculationMethod: "Margem = Lucro/Receita • ROAS = Receita/Mídia • ROI = (Receita-Custos)/Custos",
             },
             {
               key: "cac",
               label: "CAC / Ticket Médio",
               value: `${formatBRL(financeData.kpis.cac_brl)} / ${formatBRL(financeData.kpis.average_ticket_brl)}`,
               origin: "ESTIMATED",
+              calculationMethod: "CAC = Investimento em Mídia / Clientes convertidos; Ticket = Receita / Negócios ganhos",
             },
           ]}
         />
@@ -257,23 +305,32 @@ export function FinanceAndReportsWorkspace({
             <input value={finDesc} onChange={(e) => setFinDesc(e.target.value)} placeholder="Descrição" aria-label="Descrição do lançamento" className="ug-input" />
             <button
               type="button"
+              disabled={finBusy}
               onClick={async () => {
-                await apiFetch("/api/v1/finance/records", {
-                  method: "POST",
-                  body: JSON.stringify({
-                    period_date: new Date().toISOString().slice(0, 10),
-                    record_type: finType,
-                    amount: Number(finAmount) || 0,
-                    data_origin: finOrigin,
-                    description: finDesc,
-                  }),
-                });
-                await onReload();
-                showNotice("Lançamento registrado!");
+                if (finBusy) return;
+                setFinBusy(true);
+                try {
+                  await apiFetch("/api/v1/finance/records", {
+                    method: "POST",
+                    body: JSON.stringify({
+                      period_date: new Date().toISOString().slice(0, 10),
+                      record_type: finType,
+                      amount: Number(finAmount) || 0,
+                      data_origin: finOrigin,
+                      description: finDesc,
+                    }),
+                  });
+                  await onReload();
+                  showNotice("Lançamento registrado!");
+                } catch (err: any) {
+                  showNotice(err?.message || "Erro ao registrar lançamento.");
+                } finally {
+                  setFinBusy(false);
+                }
               }}
-              className="min-h-[38px] py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
+              className="min-h-[38px] py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-60 text-white font-semibold"
             >
-              Registrar Lançamento
+              {finBusy ? "Registrando..." : "Registrar Lançamento"}
             </button>
           </div>
         </div>
@@ -285,6 +342,7 @@ export function FinanceAndReportsWorkspace({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
+                aria-label="Baixar snapshot completo do relatório executivo em JSON"
                 onClick={() => {
                   setFinShowTestRecords(false);
                   setFinPage(1);
@@ -299,6 +357,7 @@ export function FinanceAndReportsWorkspace({
               </button>
               <button
                 type="button"
+                aria-label="Baixar snapshot completo do relatório executivo em JSON"
                 onClick={() => {
                   setFinShowTestRecords(true);
                   setFinPage(1);
@@ -458,6 +517,7 @@ export function FinanceAndReportsWorkspace({
               </span>
               <button
                 type="button"
+                aria-label="Baixar snapshot completo do relatório executivo em JSON"
                 onClick={() => {
                   const blob = new Blob([JSON.stringify(reportsData, null, 2)], { type: "application/json" });
                   const url = URL.createObjectURL(blob);
@@ -551,15 +611,27 @@ export function IntegrationsAndSettingsWorkspace({
   const [newPwd, setNewPwd] = useState("");
   const [confPwd, setConfPwd] = useState("");
   const [secBusy, setSecBusy] = useState(false);
+  const [intgCategoryFilter, setIntgCategoryFilter] = useState<string>("ALL");
+  const [intgBusyKey, setIntgBusyKey] = useState<string>("");
+
+  const getIntgCategory = (intg: any): string => {
+    const k = String(intg?.provider_key || intg?.provider_name || "").toLowerCase();
+    if (k.includes("ads") || k.includes("meta_ads") || k.includes("google_ads")) return "Anúncios & Performance";
+    if (k.includes("ga4") || k.includes("analytics") || k.includes("search_console") || k.includes("pagespeed") || k.includes("semrush")) return "Analytics & SEO";
+    if (k.includes("instagram") || k.includes("facebook") || k.includes("linkedin") || k.includes("tiktok") || k.includes("youtube") || k.includes("pinterest") || k.includes("wordpress") || k.includes("canva") || k.includes("whatsapp")) return "Redes Sociais & Conteúdo";
+    return "CRM, Cobrança & Webhooks";
+  };
 
   if (mode === "integrations") {
     const getCanonical = (intg: any) =>
       intg.unified_status || (intg.status === "CONNECTED" && intg.provider_key !== "google_pagespeed_insights" ? "CONNECTED" : "UNCONFIGURED");
     const connectedItems = (integrationsData || []).filter((i: any) => getCanonical(i) === "CONNECTED");
+    const categories = ["Redes Sociais & Conteúdo", "Anúncios & Performance", "Analytics & SEO", "CRM, Cobrança & Webhooks"];
     const filtered = (integrationsData || []).filter((intg: any) => {
       const c = getCanonical(intg);
-      if (intgStatusFilter === "CONNECTED") return c === "CONNECTED";
-      if (intgStatusFilter === "PENDING") return c !== "CONNECTED";
+      if (intgStatusFilter === "CONNECTED" && c !== "CONNECTED") return false;
+      if (intgStatusFilter === "PENDING" && c === "CONNECTED") return false;
+      if (intgCategoryFilter !== "ALL" && getIntgCategory(intg) !== intgCategoryFilter) return false;
       return true;
     });
 
@@ -582,34 +654,68 @@ export function IntegrationsAndSettingsWorkspace({
 
         <FreeConnectorsAndMatrixSection apiFetch={apiFetch} showNotice={showNotice} />
 
-        <div className="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-[var(--ug-border)]">
-          <div>
-            <h2 className="text-base font-semibold text-[var(--ug-text-primary)]">
-              Conectar Ferramentas Externas (Status Real)
-            </h2>
-            <p className="text-xs text-[var(--ug-text-muted)]">
-              Nenhuma conexão externa é simulada; provedores sem chave exibem estado real de configuração.
-            </p>
+        <div className="space-y-3 pb-3 border-b border-[var(--ug-border)]">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-[var(--ug-text-primary)]">
+                Conectar Ferramentas Externas (Status Real)
+              </h2>
+              <p className="text-xs text-[var(--ug-text-muted)]">
+                Nenhuma conexão externa é simulada; provedores sem chave exibem estado real de configuração.
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5" role="group" aria-label="Filtrar status de integrações">
+              {[
+                { id: "ALL", label: `Todas (${integrationsData.length})` },
+                { id: "CONNECTED", label: `Conectadas (${connectedItems.length})` },
+                { id: "PENDING", label: `Pendentes (${integrationsData.length - connectedItems.length})` },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setIntgStatusFilter(f.id as any)}
+                  className={`px-3 py-1 rounded-lg text-xs font-medium border transition ${
+                    intgStatusFilter === f.id
+                      ? "bg-indigo-600 text-white border-indigo-500"
+                      : "border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="flex items-center gap-1.5" role="group" aria-label="Filtrar status de integrações">
-            {[
-              { id: "ALL", label: `Todas (${integrationsData.length})` },
-              { id: "CONNECTED", label: `Conectadas (${connectedItems.length})` },
-              { id: "PENDING", label: `Pendentes (${integrationsData.length - connectedItems.length})` },
-            ].map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setIntgStatusFilter(f.id as any)}
-                className={`px-3 py-1 rounded-lg text-xs font-medium border transition ${
-                  intgStatusFilter === f.id
-                    ? "bg-indigo-600 text-white border-indigo-500"
-                    : "border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
+
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar categoria de integrações">
+            <button
+              type="button"
+              onClick={() => setIntgCategoryFilter("ALL")}
+              className={`px-2.5 py-1 rounded-full text-xs border transition ${
+                intgCategoryFilter === "ALL"
+                  ? "bg-indigo-600/15 border-indigo-500/40 text-[var(--ug-accent-fg)] font-semibold"
+                  : "border-[var(--ug-border-subtle)] text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
+              }`}
+            >
+              Todas as categorias ({integrationsData.length})
+            </button>
+            {categories.map((cat) => {
+              const catItems = (integrationsData || []).filter((i: any) => getIntgCategory(i) === cat);
+              const catConn = catItems.filter((i: any) => getCanonical(i) === "CONNECTED").length;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setIntgCategoryFilter(cat)}
+                  className={`px-2.5 py-1 rounded-full text-xs border transition ${
+                    intgCategoryFilter === cat
+                      ? "bg-indigo-600/15 border-indigo-500/40 text-[var(--ug-accent-fg)] font-semibold"
+                      : "border-[var(--ug-border-subtle)] text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
+                  }`}
+                >
+                  {cat} ({catConn}/{catItems.length})
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -623,10 +729,16 @@ export function IntegrationsAndSettingsWorkspace({
             const pillStatus = isConn ? "EXECUTED" : canonical === "ERROR" ? "FAILED" : isPartial ? "PENDING" : "NEEDS_CREDENTIALS";
             const pillLabel = intg.unified_status_label || translateEnumLabel(canonical);
             const hasOAuth = Boolean(intg.setup_guide?.oauth_authorize_url);
+            const intgCat = getIntgCategory(intg);
             return (
               <div key={intg.provider_key} className="ug-card rounded-xl p-4 space-y-2.5 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[var(--ug-text-primary)] text-sm">{intg.provider_name}</span>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-[var(--ug-text-primary)] text-sm">{intg.provider_name}</div>
+                    <div className="text-xs text-[var(--ug-text-muted)]">
+                      {intgCat} • {reqFields.length} credencial(is) necessária(s)
+                    </div>
+                  </div>
                   <StatusPill status={pillStatus} label={pillLabel} />
                 </div>
                 <div className="text-[var(--ug-text-secondary)]">
@@ -664,6 +776,7 @@ export function IntegrationsAndSettingsWorkspace({
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button
                     type="button"
+                    disabled={intgBusyKey === intg.provider_key}
                     onClick={async () => {
                       const credsObj: Record<string, string> = {};
                       const missing: string[] = [];
@@ -676,25 +789,36 @@ export function IntegrationsAndSettingsWorkspace({
                         showNotice(`Preencha: ${missing.join(", ")}`);
                         return;
                       }
-                      const r = await apiFetch("/api/v1/integrations/connect", {
-                        method: "POST",
-                        body: JSON.stringify({ provider_key: intg.provider_key, credentials: credsObj }),
-                      });
-                      await onReload();
-                      showNotice(`${intg.provider_name}: ${r.message}`);
+                      setIntgBusyKey(intg.provider_key);
+                      try {
+                        const r = await apiFetch("/api/v1/integrations/connect", {
+                          method: "POST",
+                          body: JSON.stringify({ provider_key: intg.provider_key, credentials: credsObj }),
+                        });
+                        await onReload();
+                        showNotice(`${intg.provider_name}: ${r.message}`);
+                      } finally {
+                        setIntgBusyKey("");
+                      }
                     }}
-                    className="flex-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+                    className="flex-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-semibold"
                   >
-                    Salvar &amp; Testar Conexão
+                    {intgBusyKey === intg.provider_key ? "Salvando..." : "Salvar & Testar Conexão"}
                   </button>
                   <button
                     type="button"
+                    disabled={intgBusyKey === intg.provider_key}
                     onClick={async () => {
-                      const r = await apiFetch(`/api/v1/integrations/${intg.provider_key}/test`, { method: "POST" });
-                      await onReload();
-                      showNotice(`${intg.provider_name}: ${r.message}`);
+                      setIntgBusyKey(intg.provider_key);
+                      try {
+                        const r = await apiFetch(`/api/v1/integrations/${intg.provider_key}/test`, { method: "POST" });
+                        await onReload();
+                        showNotice(`${intg.provider_name}: ${r.message}`);
+                      } finally {
+                        setIntgBusyKey("");
+                      }
                     }}
-                    className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
+                    className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] disabled:opacity-60 text-[var(--ug-text-primary)] font-medium"
                   >
                     Testar Conexão
                   </button>

@@ -72,11 +72,25 @@ export function CRMAndLeadsWorkspace({
 }) {
   const [followUpBusyId, setFollowUpBusyId] = useState<number | null>(null);
   const [smartFollowupByLead, setSmartFollowupByLead] = useState<Record<number, any>>({});
+  const [crmStageTab, setCrmStageTab] = useState<"ALL" | "NEW_LEAD" | "QUALIFICATION" | "NEGOTIATION" | "HOT">("ALL");
+  const [leadBusy, setLeadBusy] = useState(false);
+  const [creatingDealLeadId, setCreatingDealLeadId] = useState<number | null>(null);
   const revSum = revenueIntel?.summary;
   const hotLeads: any[] = revenueIntel?.hot_uncontacted_leads || [];
   const hotLeadIds = new Set(hotLeads.map((x) => x.lead_id));
 
+  const matchesStageTab = (l: any, tab: string) => {
+    if (tab === "ALL") return true;
+    const st = String(l.pipeline_stage || "").toUpperCase();
+    if (tab === "HOT") return hotLeadIds.has(l.id) || Number(l.lead_score || 0) >= 70;
+    if (tab === "NEW_LEAD") return st === "NEW_LEAD" || st === "NEW";
+    if (tab === "QUALIFICATION") return st === "QUALIFICATION" || st === "QUALIFIED";
+    if (tab === "NEGOTIATION") return st === "NEGOTIATION" || st === "PROPOSAL";
+    return true;
+  };
+
   const visibleLeads = (crmData?.leads || []).filter((l: any) => {
+    if (!matchesStageTab(l, crmStageTab)) return false;
     const q = crmLeadFilter.trim().toLowerCase();
     if (!q) return true;
     return `${l.full_name || ""} ${l.company_name || ""} ${l.email || ""} ${l.qualification_status || ""} ${l.pipeline_stage || ""}`
@@ -260,7 +274,9 @@ export function CRMAndLeadsWorkspace({
           </div>
           <button
             type="button"
+            disabled={leadBusy}
             onClick={async () => {
+              if (leadBusy) return;
               if (!leadName.trim() || !leadEmail.trim()) {
                 showNotice("Preencha o Nome do Contato e o E-mail Corporativo para registrar o lead.");
                 return;
@@ -269,6 +285,7 @@ export function CRMAndLeadsWorkspace({
                 showNotice("Marque a confirmação de consentimento LGPD antes de cadastrar o lead.");
                 return;
               }
+              setLeadBusy(true);
               try {
                 await apiFetch("/api/v1/crm/leads", {
                   method: "POST",
@@ -291,11 +308,13 @@ export function CRMAndLeadsWorkspace({
                 showNotice("Lead cadastrado, pontuado pelo AI Sales Director e follow-up criado!");
               } catch (err: any) {
                 showNotice(err?.message || "Erro ao registrar lead.");
+              } finally {
+                setLeadBusy(false);
               }
             }}
-            className="py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold h-[34px]"
+            className="py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-60 text-white text-xs font-semibold h-[34px]"
           >
-            Qualificar &amp; Registrar
+            {leadBusy ? "Registrando..." : "Qualificar & Registrar"}
           </button>
         </div>
         <div className="flex items-center gap-2 pt-1">
@@ -314,17 +333,31 @@ export function CRMAndLeadsWorkspace({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <section className="lg:col-span-7 ug-card rounded-xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
-              Base de Leads Qualificados ({crmData.leads.length})
-            </h2>
-            <input
-              id="ug-crm-search-input"
-              value={crmLeadFilter}
-              onChange={(e) => setCrmLeadFilter(e.target.value)}
-              placeholder="Buscar lead por nome, empresa ou status..."
-              aria-label="Filtrar leads no CRM"
-              className="w-full sm:w-64 bg-[var(--ug-bg)] border border-[var(--ug-border)] rounded-lg px-3 py-1.5 text-xs text-[var(--ug-text-primary)]"
+          <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
+                Base de Leads Qualificados ({crmData.leads.length})
+              </h2>
+              <input
+                id="ug-crm-search-input"
+                value={crmLeadFilter}
+                onChange={(e) => setCrmLeadFilter(e.target.value)}
+                placeholder="Buscar lead por nome, empresa ou status..."
+                aria-label="Filtrar leads no CRM"
+                className="w-full sm:w-64 bg-[var(--ug-bg)] border border-[var(--ug-border)] rounded-lg px-3 py-1.5 text-xs text-[var(--ug-text-primary)]"
+              />
+            </div>
+            <FilterTabBar
+              ariaLabel="Filtrar leads por estágio"
+              activeId={crmStageTab}
+              onChange={(id) => setCrmStageTab(id as any)}
+              tabs={[
+                { id: "ALL", label: "Todos", count: (crmData?.leads || []).length },
+                { id: "NEW_LEAD", label: "Novos", count: (crmData?.leads || []).filter((x: any) => matchesStageTab(x, "NEW_LEAD")).length },
+                { id: "QUALIFICATION", label: "Qualificação", count: (crmData?.leads || []).filter((x: any) => matchesStageTab(x, "QUALIFICATION")).length },
+                { id: "NEGOTIATION", label: "Negociação", count: (crmData?.leads || []).filter((x: any) => matchesStageTab(x, "NEGOTIATION")).length },
+                { id: "HOT", label: "Prioritários", count: (crmData?.leads || []).filter((x: any) => matchesStageTab(x, "HOT")).length },
+              ]}
             />
           </div>
           {visibleLeads.length === 0 ? (
@@ -366,6 +399,36 @@ export function CRMAndLeadsWorkspace({
                       Score {l.lead_score}/100
                     </span>
                     <OriginBadge origin={l.data_origin} />
+                    <button
+                      type="button"
+                      disabled={creatingDealLeadId === l.id}
+                      onClick={async () => {
+                        setCreatingDealLeadId(l.id);
+                        try {
+                          const res = await apiFetch("/api/v1/crm/deals", {
+                            method: "POST",
+                            body: JSON.stringify({
+                              lead_id: l.id,
+                              title: `${l.company_name || l.full_name} — Negociação`,
+                              stage: "QUALIFICATION",
+                              value: Number(l.estimated_value) || 0,
+                              probability_pct: 50,
+                              data_origin: "REAL",
+                            }),
+                          });
+                          await onReload();
+                          showNotice(res?.message || `Negociação criada para ${l.full_name} no Pipeline!`);
+                          onNavigate("commercial");
+                        } catch (err: any) {
+                          showNotice(err?.message || "Erro ao criar negociação.");
+                        } finally {
+                          setCreatingDealLeadId(null);
+                        }
+                      }}
+                      className="min-h-[34px] px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-60 text-white text-xs font-medium inline-flex items-center gap-1"
+                    >
+                      <span>{creatingDealLeadId === l.id ? "Criando..." : "Criar Negociação →"}</span>
+                    </button>
                     <button
                       type="button"
                       disabled={followUpBusyId === l.id}
@@ -513,7 +576,16 @@ export function CommercialPipelineWorkspace({
   onNavigate: (view: LegacyMenuId) => void;
   showNotice: (msg: string) => void;
 }) {
+  const [dealBusy, setDealBusy] = useState(false);
+  const [movingDealId, setMovingDealId] = useState<number | null>(null);
   const stalledIds = new Set((revenueIntel?.stalled_deals || []).map((d: any) => d.deal_id));
+
+  const NEXT_STAGE_MAP: Record<string, { id: string; label: string }> = {
+    NEW_LEAD: { id: "QUALIFICATION", label: "Qualificação" },
+    QUALIFICATION: { id: "PROPOSAL", label: "Proposta" },
+    PROPOSAL: { id: "NEGOTIATION", label: "Negociação" },
+    NEGOTIATION: { id: "CLOSED_WON", label: "Fechar Venda" },
+  };
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
@@ -621,11 +693,14 @@ export function CommercialPipelineWorkspace({
           </div>
           <button
             type="button"
+            disabled={dealBusy}
             onClick={async () => {
+              if (dealBusy) return;
               if (!dealTitle.trim()) {
                 showNotice("Informe o Título da Negociação antes de adicionar ao funil.");
                 return;
               }
+              setDealBusy(true);
               try {
                 await apiFetch("/api/v1/crm/deals", {
                   method: "POST",
@@ -642,11 +717,13 @@ export function CommercialPipelineWorkspace({
                 showNotice("Negociação adicionada ao Pipeline Comercial!");
               } catch (err: any) {
                 showNotice(err?.message || "Erro ao registrar negociação.");
+              } finally {
+                setDealBusy(false);
               }
             }}
-            className="min-h-[38px] py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
+            className="min-h-[38px] py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-semibold"
           >
-            Adicionar Negociação ao Funil
+            {dealBusy ? "Adicionando..." : "Adicionar Negociação ao Funil"}
           </button>
         </div>
       </section>
@@ -715,7 +792,33 @@ export function CommercialPipelineWorkspace({
                             <span>Prob.: {d.probability_pct ?? 50}%</span>
                             <OriginBadge origin="ESTIMATED" />
                           </div>
+                          <div className="text-xs text-[var(--ug-accent-fg)] truncate">
+                            {d.next_action || (NEXT_STAGE_MAP[d.stage] ? `Próxima ação: ${NEXT_STAGE_MAP[d.stage].label}` : "Negociação encerrada")}
+                          </div>
                         </div>
+                        {NEXT_STAGE_MAP[d.stage] && (
+                          <button
+                            type="button"
+                            disabled={movingDealId === d.id}
+                            onClick={async () => {
+                              const nextObj = NEXT_STAGE_MAP[d.stage];
+                              setMovingDealId(d.id);
+                              try {
+                                const mv = await apiFetch(`/api/v1/crm/deals/${d.id}/move-stage`, {
+                                  method: "POST",
+                                  body: JSON.stringify({ stage: nextObj.id }),
+                                });
+                                await onReload();
+                                showNotice(`Avançado para ${translateEnumLabel(nextObj.id)} (Prob. ${mv?.probability_pct ?? "-"}%)!`);
+                              } finally {
+                                setMovingDealId(null);
+                              }
+                            }}
+                            className="w-full min-h-[32px] px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-60 text-white text-xs font-medium flex items-center justify-center gap-1 transition"
+                          >
+                            <span>{movingDealId === d.id ? "Movendo..." : `Avançar: ${NEXT_STAGE_MAP[d.stage].label} →`}</span>
+                          </button>
+                        )}
                         <select
                           aria-label={`Mover etapa de ${d.title}`}
                           value={d.stage}

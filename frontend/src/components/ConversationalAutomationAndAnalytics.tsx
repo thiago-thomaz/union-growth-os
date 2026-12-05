@@ -175,7 +175,7 @@ export function AnalyticsAttributionPanel({ attribution }: { attribution: any })
       </div>
 
       {/* Funil horizontal em faixa única Stripe-style */}
-      <div className="ug-card rounded-xl grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-[var(--ug-border-subtle)] overflow-hidden text-xs">
+      <div className="rounded-xl bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-[var(--ug-border-subtle)] overflow-hidden text-xs">
         {funnel.map((st: any) => (
           <div key={st.stage} className="px-3.5 py-3 space-y-1">
             <div className="text-xs text-[var(--ug-text-muted)] truncate">{translateEnumLabel(st.stage)}</div>
@@ -187,7 +187,7 @@ export function AnalyticsAttributionPanel({ attribution }: { attribution: any })
 
       {/* Visualização SVG do Funil e Distribuição por Canal */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="ug-card rounded-xl p-4">
+        <div className="rounded-xl bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] p-4">
           <ExecutiveFunnelChart
             ariaLabel="Conversão proporcional do funil"
             stages={funnel.map((st: any) => ({
@@ -197,7 +197,7 @@ export function AnalyticsAttributionPanel({ attribution }: { attribution: any })
             }))}
           />
         </div>
-        <div className="ug-card rounded-xl p-4">
+        <div className="rounded-xl bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] p-4">
           <ExecutiveBarChart
             title="Leads Reais por Canal"
             unitLabel="Contatos"

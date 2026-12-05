@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ArrowRight, BookOpen, HelpCircle, Keyboard, Search, Sparkles, Star } from "lucide-react";
 import { LegacyMenuId, RESOURCE_CATALOG, ResourceCatalogItem, getResourceMeta } from "@/lib/navigation";
 import { Drawer, EmptyState, FilterTabBar, StatusPill } from "@/components/DesignSystem";
@@ -180,15 +180,23 @@ export function HelpCenterDrawer({
   currentView,
   onRestoreOnboarding,
   onOpenCommandCenter,
+  initialTab = "contextual",
 }: {
   open: boolean;
   onClose: () => void;
   currentView: LegacyMenuId;
   onRestoreOnboarding: () => void;
   onOpenCommandCenter: () => void;
+  initialTab?: "contextual" | "glossary" | "shortcuts";
 }) {
-  const [tab, setTab] = useState<"contextual" | "glossary" | "shortcuts">("contextual");
+  const [tab, setTab] = useState<"contextual" | "glossary" | "shortcuts">(initialTab);
   const meta = getResourceMeta(currentView);
+
+  useEffect(() => {
+    if (open && initialTab) {
+      setTab(initialTab);
+    }
+  }, [open, initialTab]);
 
   return (
     <Drawer
@@ -290,14 +298,22 @@ export function HelpCenterDrawer({
       {tab === "shortcuts" && (
         <div className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)] text-xs">
           {[
-            { keys: "Ctrl + K / Cmd + K", desc: "Abrir Busca Global e Comandos" },
+            { keys: "Ctrl + K ou /", desc: "Abrir Busca Global e Comandos" },
+            { keys: "?", desc: "Abrir esta Central de Atalhos" },
+            { keys: "g + i", desc: "Ir para Início (Visão Executiva)" },
+            { keys: "g + t", desc: "Ir para Meu Trabalho e Aprovações" },
+            { keys: "g + l", desc: "Ir para CRM & Leads" },
+            { keys: "g + p", desc: "Ir para Pipeline Comercial" },
+            { keys: "g + m", desc: "Ir para Marketing & Campanhas" },
+            { keys: "g + s", desc: "Ir para SEO & Artigos" },
+            { keys: "g + a", desc: "Ir para Time de IA" },
+            { keys: "g + f", desc: "Ir para Financeiro" },
             { keys: "Esc", desc: "Fechar painéis laterais ou busca" },
-            { keys: "Tab / Shift + Tab", desc: "Navegar pelo teclado entre controles" },
             { keys: "Enter / ↑ ↓", desc: "Selecionar item na Busca Global" },
           ].map((s) => (
-            <div key={s.keys} className="px-4 py-3 flex items-center justify-between gap-3">
+            <div key={s.keys} className="px-4 py-2.5 flex items-center justify-between gap-3">
               <span className="text-[var(--ug-text-secondary)]">{s.desc}</span>
-              <kbd className="px-2 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-accent-fg)] font-mono text-xs shrink-0">
+              <kbd className="ug-kbd shrink-0">
                 {s.keys}
               </kbd>
             </div>
