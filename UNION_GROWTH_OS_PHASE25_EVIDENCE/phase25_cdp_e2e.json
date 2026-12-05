@@ -9,11 +9,11 @@
     "seo_technical_signals_ok": true,
     "ai_hub_ds3_ok": true,
     "plg_plans_and_meters_ok": true,
-    "total_elapsed_s": 33.96
+    "total_elapsed_s": 55.6
   },
   "accessibility": {
     "lang": "pt-BR",
-    "total_buttons": 63,
+    "total_buttons": 66,
     "unlabeled_buttons": 0,
     "unlabeled_inputs": 0,
     "passed": true
@@ -65,39 +65,39 @@
   "screenshots": [
     {
       "file": "01_phase25_home_dark.png",
-      "size_bytes": 237544
+      "size_bytes": 237753
     },
     {
       "file": "02_phase25_crm_revenue_intel.png",
-      "size_bytes": 229648
+      "size_bytes": 220362
     },
     {
       "file": "08_phase25_light_mode_crm.png",
-      "size_bytes": 227035
+      "size_bytes": 217589
     },
     {
       "file": "03_phase25_pipeline_ds3.png",
-      "size_bytes": 132357
+      "size_bytes": 154803
     },
     {
       "file": "04_phase25_multibusiness_ds3.png",
-      "size_bytes": 225499
+      "size_bytes": 236834
     },
     {
       "file": "05_phase25_seo_technical_signals.png",
-      "size_bytes": 169164
+      "size_bytes": 200200
     },
     {
       "file": "06_phase25_ai_hub_honest.png",
-      "size_bytes": 121685
+      "size_bytes": 180452
     },
     {
       "file": "07_phase25_settings_plg_plans.png",
-      "size_bytes": 187739
+      "size_bytes": 178104
     },
     {
       "file": "09_phase25_viewport_mobile_360x800.png",
-      "size_bytes": 64525
+      "size_bytes": 66142
     }
   ],
   "telemetry": {

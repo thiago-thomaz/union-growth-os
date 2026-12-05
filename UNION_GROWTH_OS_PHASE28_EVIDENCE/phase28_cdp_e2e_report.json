@@ -35,35 +35,37 @@
   "screenshots": [
     {
       "file": "01_phase28_header_v250_drawer.png",
-      "size_bytes": 354293
+      "size_bytes": 395098
     },
     {
       "file": "02_phase28_maturity_31_pillars.png",
-      "size_bytes": 172870
+      "size_bytes": 178090
     },
     {
       "file": "03_phase28_pendency_resolution_center.png",
-      "size_bytes": 213480
+      "size_bytes": 243964
     },
     {
       "file": "04_phase28_free_connectors_matrix.png",
-      "size_bytes": 195688
+      "size_bytes": 195464
     },
     {
       "file": "05_phase28_ai_telemetry_pollinations.png",
-      "size_bytes": 141032
+      "size_bytes": 178667
     },
     {
       "file": "06_phase28_automations_toggle_autonomous_cycle.png",
-      "size_bytes": 238690
+      "size_bytes": 266127
     }
   ],
   "telemetry": {
-    "elapsed_seconds": 73.17,
+    "elapsed_seconds": 56.32,
     "console_errors_count": 0,
     "exceptions_count": 0,
     "http_api_errors_count": 0,
+    "network_failed_count": 0,
     "url_token_leaks": 0,
-    "unexpected_http": []
+    "unexpected_http": [],
+    "network_failed": []
   }
 }

@@ -13,11 +13,11 @@
     "automations_presets_flow_ok": true,
     "plans_entitlements_ok": true,
     "light_mode_ok": true,
-    "total_elapsed_s": 84.26
+    "total_elapsed_s": 77.96
   },
   "accessibility": {
     "lang": "pt-BR",
-    "total_buttons": 63,
+    "total_buttons": 66,
     "unlabeled_buttons": 0,
     "unlabeled_inputs": 0,
     "passed": true
@@ -75,47 +75,47 @@
   "screenshots": [
     {
       "file": "01_phase27_header_semver_badge.png",
-      "size_bytes": 237132
+      "size_bytes": 237733
     },
     {
       "file": "02_phase27_release_history_drawer.png",
-      "size_bytes": 348417
+      "size_bytes": 395109
     },
     {
       "file": "03_phase27_audit_25_categories.png",
-      "size_bytes": 192445
+      "size_bytes": 225689
     },
     {
       "file": "04_phase27_traceability_matrix.png",
-      "size_bytes": 216569
+      "size_bytes": 247105
     },
     {
       "file": "05_phase27_backup_restore_test.png",
-      "size_bytes": 217318
+      "size_bytes": 250269
     },
     {
       "file": "06_phase27_persistent_growth_center.png",
-      "size_bytes": 250152
+      "size_bytes": 249094
     },
     {
       "file": "08_phase27_automations_presets_flow.png",
-      "size_bytes": 218763
+      "size_bytes": 238168
     },
     {
       "file": "07_phase27_ai_benchmark_12_agents.png",
-      "size_bytes": 183703
+      "size_bytes": 199037
     },
     {
       "file": "09_phase27_plans_entitlements.png",
-      "size_bytes": 183527
+      "size_bytes": 172766
     },
     {
       "file": "10_phase27_light_mode.png",
-      "size_bytes": 181782
+      "size_bytes": 171370
     },
     {
       "file": "11_phase27_mobile_360x800.png",
-      "size_bytes": 64679
+      "size_bytes": 66142
     }
   ],
   "telemetry": {
@@ -130,8 +130,8 @@
     "network_failed": []
   },
   "audit_contract_validation": {
-    "expected_version": "2.5.0",
-    "expected_releases_count": 7,
+    "expected_version": "2.6.0",
+    "expected_releases_count": 11,
     "pillars_count": 31,
     "dimensions_count": 7,
     "categories_count": 25,

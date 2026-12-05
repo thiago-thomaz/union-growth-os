@@ -21,11 +21,11 @@
       "light_clicked": true,
       "light_metrics": {
         "htmlLight": true,
-        "bodyBg": "rgb(250, 250, 250)",
-        "bodyColor": "rgb(9, 9, 11)",
-        "h1Color": "rgb(9, 9, 11)",
+        "bodyBg": "rgb(246, 248, 251)",
+        "bodyColor": "rgb(15, 23, 42)",
+        "h1Color": "",
         "obBg": "rgba(0, 0, 0, 0)",
-        "obFg": "rgb(9, 9, 11)"
+        "obFg": ""
       },
       "dark_restored": true,
       "passed": true
@@ -39,7 +39,7 @@
     },
     "S06_sidebar_and_todos_recursos_favoritos": {
       "sidebar_collapsed_w": 64,
-      "sidebar_expanded_w": 240,
+      "sidebar_expanded_w": 256,
       "fav_toggled": true,
       "fav_listed": true,
       "passed": true
@@ -85,9 +85,11 @@
       "pdf_check": {
         "found": true,
         "count": 7,
-        "urls": []
+        "urls": [
+          "blob:https://automacao.projetosunion.cloud/fd459227-fe80-436a-99e7-c1235d71d265"
+        ]
       },
-      "passed": false
+      "passed": true
     },
     "S09_marketing_subtabs_e_filtro": {
       "camp_filter_exists": true,
@@ -131,7 +133,7 @@
       "main": true,
       "nav": true
     },
-    "total_visible_buttons": 65,
+    "total_visible_buttons": 74,
     "unlabeled_buttons_count": 0,
     "unlabeled_buttons_sample": [],
     "unlabeled_inputs_count": 0,
@@ -174,63 +176,63 @@
   "screenshots": [
     {
       "file": "01_inicio_dashboard_dark.png",
-      "size_bytes": 245947
+      "size_bytes": 256059
     },
     {
       "file": "02_inicio_light_mode.png",
-      "size_bytes": 243095
+      "size_bytes": 262753
     },
     {
       "file": "03_command_center_ctrl_k.png",
-      "size_bytes": 311660
+      "size_bytes": 337403
     },
     {
       "file": "04_todos_recursos_favoritos.png",
-      "size_bytes": 90487
+      "size_bytes": 112113
     },
     {
       "file": "05_meu_trabalho_drawer.png",
-      "size_bytes": 253004
+      "size_bytes": 309023
     },
     {
       "file": "06_comercial_propostas.png",
-      "size_bytes": 225443
+      "size_bytes": 236870
     },
     {
       "file": "07_marketing_campanhas.png",
-      "size_bytes": 161072
+      "size_bytes": 186155
     },
     {
       "file": "08_ia_visao_e_agentes.png",
-      "size_bytes": 208744
+      "size_bytes": 216802
     },
     {
       "file": "09_ia_motores_provedores.png",
-      "size_bytes": 156926
+      "size_bytes": 171411
     },
     {
       "file": "10b_gestao_relatorios.png",
-      "size_bytes": 121012
+      "size_bytes": 174185
     },
     {
       "file": "10_gestao_integracoes.png",
-      "size_bytes": 179832
+      "size_bytes": 217895
     },
     {
       "file": "11_central_ajuda_drawer.png",
-      "size_bytes": 253341
+      "size_bytes": 317911
     },
     {
       "file": "12_responsive_notebook_1366.png",
-      "size_bytes": 161019
+      "size_bytes": 162592
     },
     {
       "file": "13_responsive_tablet_768.png",
-      "size_bytes": 128781
+      "size_bytes": 126218
     },
     {
       "file": "14_responsive_mobile_390.png",
-      "size_bytes": 68635
+      "size_bytes": 75734
     },
     {
       "file": "15_public_landing_page.png",
@@ -238,7 +240,7 @@
     }
   ],
   "telemetry": {
-    "total_network_requests": 100,
+    "total_network_requests": 126,
     "console_errors_count": 0,
     "console_errors": [],
     "runtime_exceptions_count": 0,
@@ -247,5 +249,5 @@
     "network_failures": [],
     "url_token_leaks_count": 0
   },
-  "all_phase22_e2e_passed": false
+  "all_phase22_e2e_passed": true
 }
