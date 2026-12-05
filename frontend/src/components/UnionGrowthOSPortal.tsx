@@ -27,12 +27,14 @@ import {
   Star,
   KeyRound,
   ShieldAlert,
+  Settings,
+  History,
+  Check,
 } from "lucide-react";
 import {
   AreaId,
   LegacyMenuId,
   PRIMARY_AREAS,
-  RESOURCE_CATALOG,
   getAreaForView,
   getResourceMeta,
 } from "@/lib/navigation";
@@ -181,11 +183,14 @@ export default function UnionGrowthOSPortal() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [expandedArea, setExpandedArea] = useState<AreaId | null>("inicio");
-  const [sidebarSearch, setSidebarSearch] = useState("");
   const [themeMode, setThemeMode] = useState<"dark" | "light">("dark");
   const [commandOpen, setCommandOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpInitialTab, setHelpInitialTab] = useState<"contextual" | "glossary" | "shortcuts">("contextual");
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const profilePopoverRef = useRef<HTMLDivElement | null>(null);
+  const notifPopoverRef = useRef<HTMLDivElement | null>(null);
   const lastGoKeyAtRef = useRef<number>(0);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [favoriteIds, setFavoriteIds] = useState<LegacyMenuId[]>(["crm", "marketing", "ai_engines"]);
@@ -636,12 +641,14 @@ export default function UnionGrowthOSPortal() {
   );
 
   const closeAllOverlays = useCallback(
-    (except?: "command" | "help" | "release" | "password" | "assisted") => {
+    (except?: "command" | "help" | "release" | "password" | "assisted" | "profile" | "notifications") => {
       if (except !== "command") setCommandOpen(false);
       if (except !== "help") setHelpOpen(false);
       if (except !== "release") setReleaseDrawerOpen(false);
       if (except !== "password") setPasswordModalOpen(false);
       if (except !== "assisted") setAssistedPackage(null);
+      if (except !== "profile") setProfileMenuOpen(false);
+      if (except !== "notifications") setNotificationsOpen(false);
       setMobileMenuOpen(false);
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("ug:close-overlays"));
@@ -649,6 +656,31 @@ export default function UnionGrowthOSPortal() {
     },
     []
   );
+
+  useEffect(() => {
+    if (!profileMenuOpen && !notificationsOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (profileMenuOpen && profilePopoverRef.current && !profilePopoverRef.current.contains(target)) {
+        setProfileMenuOpen(false);
+      }
+      if (notificationsOpen && notifPopoverRef.current && !notifPopoverRef.current.contains(target)) {
+        setNotificationsOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setProfileMenuOpen(false);
+        setNotificationsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onEsc);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onEsc);
+    };
+  }, [profileMenuOpen, notificationsOpen]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -737,6 +769,8 @@ export default function UnionGrowthOSPortal() {
     const normalized: LegacyMenuId = viewId === "calendar" ? "social" : viewId;
     setActiveMenu(normalized);
     setMobileMenuOpen(false);
+    setProfileMenuOpen(false);
+    setNotificationsOpen(false);
     const area = getAreaForView(normalized);
     setExpandedArea(area);
     setRecentIds((prev) => {
@@ -817,13 +851,31 @@ export default function UnionGrowthOSPortal() {
     [approvalsData, systemAlerts]
   );
 
-  const sidebarMatchedResources = useMemo(() => {
-    const q = sidebarSearch.trim().toLowerCase();
-    if (!q) return [];
-    return RESOURCE_CATALOG.filter((r) =>
-      `${r.name} ${r.description} ${r.category} ${r.keywords.join(" ")}`.toLowerCase().includes(q)
-    ).slice(0, 8);
-  }, [sidebarSearch]);
+  const userInitials = useMemo(() => {
+    const parts = String(meData?.user?.full_name || "UG").trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return "UG";
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }, [meData?.user?.full_name]);
+
+  const handleToggleUiMode = async () => {
+    const nextMode = uiMode === "SIMPLE" ? "ADVANCED" : "SIMPLE";
+    setUiMode(nextMode);
+    if (typeof window !== "undefined") localStorage.setItem("ug_ui_mode", nextMode);
+    try {
+      await apiFetch("/api/v1/tenants/current", {
+        method: "PUT",
+        body: JSON.stringify({ ui_mode: nextMode }),
+      });
+      showNotice(
+        nextMode === "SIMPLE"
+          ? "Modo Executivo ativado: foco em decisões essenciais."
+          : "Modo Avançado ativado: todos os controles técnicos visíveis."
+      );
+    } catch {
+      // mantém preferência local
+    }
+  };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -908,7 +960,7 @@ export default function UnionGrowthOSPortal() {
               <div className="text-sm font-semibold tracking-tight text-[var(--ug-text-primary)]">
                 UNION GROWTH OS
               </div>
-              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.6.0"} • Workspace Executivo</div>
+              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.7.1"} • Workspace Executivo</div>
             </div>
           </div>
           <button
@@ -1101,26 +1153,21 @@ export default function UnionGrowthOSPortal() {
         />
       )}
 
-      {/* SIDEBAR EXECUTIVE INTELLIGENCE (Linear / Attio inspired) */}
+      {/* SIDEBAR EXECUTIVE INTELLIGENCE (Linear / Vercel minimal) */}
       <aside
         aria-label="Navegação principal"
-        className={`fixed lg:sticky top-0 left-0 z-40 h-screen ug-sidebar border-r flex flex-col shrink-0 transition-all duration-200 ${sidebarCollapsed ? "w-16" : "w-64"
+        className={`fixed lg:sticky top-0 left-0 z-40 h-screen ug-sidebar border-r border-[var(--ug-border-subtle)] flex flex-col shrink-0 transition-all duration-200 ${sidebarCollapsed ? "w-16" : "w-60"
           } ${mobileMenuOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
       >
-        <div className="p-3 border-b border-[var(--ug-border-subtle)] space-y-2.5">
+        <div className="px-3 py-3 border-b border-[var(--ug-border-subtle)] space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="ug-contrast-lock h-8 w-8 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-sm">
+              <div className="ug-contrast-lock h-7 w-7 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-xs text-white shrink-0">
                 UG
               </div>
               {!sidebarCollapsed && (
-                <div className="min-w-0">
-                  <div className="font-semibold text-xs tracking-tight text-[var(--ug-text-primary)] truncate">
-                    UNION GROWTH OS
-                  </div>
-                  <div className="text-xs text-[var(--ug-text-muted)] truncate">
-                    v{versionInfo?.version || "2.6.0"}
-                  </div>
+                <div className="min-w-0 font-semibold text-xs tracking-tight text-[var(--ug-text-primary)] truncate">
+                  UNION GROWTH OS
                 </div>
               )}
             </div>
@@ -1132,7 +1179,7 @@ export default function UnionGrowthOSPortal() {
                 if (typeof window !== "undefined") localStorage.setItem("ug_sidebar_collapsed", next ? "1" : "0");
               }}
               aria-label={sidebarCollapsed ? "Expandir barra lateral" : "Recolher barra lateral"}
-              className="hidden lg:inline-flex min-w-[34px] min-h-[34px] p-1.5 rounded-lg text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] items-center justify-center transition"
+              className="hidden lg:inline-flex min-w-[30px] min-h-[30px] p-1 rounded-md text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] items-center justify-center transition"
             >
               {sidebarCollapsed ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
             </button>
@@ -1140,7 +1187,7 @@ export default function UnionGrowthOSPortal() {
               type="button"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Fechar menu móvel"
-              className="lg:hidden min-w-[36px] min-h-[36px] p-1.5 rounded-lg text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] flex items-center justify-center"
+              className="lg:hidden min-w-[34px] min-h-[34px] p-1.5 rounded-lg text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] flex items-center justify-center"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1158,7 +1205,7 @@ export default function UnionGrowthOSPortal() {
                   setActiveTenantId(nextId);
                 }
               }}
-              className="w-full min-h-[36px] bg-[var(--ug-surface)] border border-[var(--ug-border)] rounded-lg px-2.5 py-1.5 text-xs font-medium text-[var(--ug-text-primary)]"
+              className="w-full min-h-[32px] bg-[var(--ug-surface)] border border-[var(--ug-border-subtle)] hover:border-[var(--ug-border)] rounded-lg px-2.5 py-1 text-xs font-medium text-[var(--ug-text-secondary)] focus:outline-none transition"
             >
               {meData.available_tenants.map((t: any) => (
                 <option key={t.id} value={t.id}>
@@ -1167,207 +1214,170 @@ export default function UnionGrowthOSPortal() {
               ))}
             </select>
           )}
-
-          {!sidebarCollapsed && (
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[var(--ug-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
-              <input
-                type="text"
-                value={sidebarSearch}
-                onChange={(e) => setSidebarSearch(e.target.value)}
-                placeholder="Ir para tela..."
-                aria-label="Filtrar módulos na barra lateral"
-                className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-[var(--ug-surface)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)] placeholder:text-[var(--ug-text-muted)]"
-              />
-            </div>
-          )}
         </div>
 
-        <nav aria-label="Navegação principal" className="flex-1 overflow-y-auto px-2 py-2.5 space-y-0.5">
-          {sidebarSearch.trim() && !sidebarCollapsed ? (
-            <div className="space-y-1 p-1">
-              <div className="text-xs font-medium text-[var(--ug-text-muted)] px-2">
-                Resultados ({sidebarMatchedResources.length})
-              </div>
-              {sidebarMatchedResources.map((res) => (
-                <button
-                  key={res.id}
-                  type="button"
-                  onClick={() => {
-                    navigateTo(res.id);
-                    setSidebarSearch("");
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)] hover:text-[var(--ug-text-primary)] transition"
-                >
-                  <div className="font-medium truncate">{res.name}</div>
-                  <div className="text-xs text-[var(--ug-text-muted)] truncate">{res.category}</div>
-                </button>
-              ))}
-              {sidebarMatchedResources.length === 0 && (
-                <div className="text-xs text-[var(--ug-text-muted)] px-2 py-3">Nenhum módulo encontrado.</div>
-              )}
-            </div>
-          ) : (
-            <>
-              {PRIMARY_AREAS.map((area) => {
-                const isAreaActive = currentAreaId === area.id;
-                const isExpanded = expandedArea === area.id && !sidebarCollapsed && area.subtabs.length > 0;
-                return (
-                  <div key={area.id} className="space-y-0.5">
-                    <div className="flex items-center gap-0.5">
-                      <button
-                        type="button"
-                        aria-current={isAreaActive ? "page" : undefined}
-                        title={sidebarCollapsed ? area.label : undefined}
-                        onClick={() => {
-                          navigateTo(area.defaultView);
-                          if (area.subtabs.length > 0 && !sidebarCollapsed) {
-                            setExpandedArea(area.id);
-                          }
-                        }}
-                        className={`relative flex-1 flex items-center ${sidebarCollapsed ? "justify-center px-2" : "justify-between px-2.5"
-                          } py-2 rounded-lg text-xs transition ${isAreaActive
-                            ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-semibold border border-[var(--ug-border-subtle)]"
-                            : "text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)] hover:text-[var(--ug-text-primary)] font-medium"
-                          }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <AreaIcon
-                            areaId={area.id}
-                            className={`w-4 h-4 shrink-0 ${isAreaActive ? "text-[var(--ug-accent-fg)]" : "text-[var(--ug-text-muted)]"}`}
-                          />
-                          {!sidebarCollapsed && <span className="truncate">{area.label}</span>}
-                        </div>
-                        {!sidebarCollapsed && area.id === "meu_trabalho" && pendingWorkCount > 0 && (
-                          <span className="px-1.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-[var(--ug-warning-fg)] tabular-nums">
-                            {pendingWorkCount}
-                          </span>
-                        )}
-                      </button>
-
-                      {!sidebarCollapsed && area.subtabs.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setExpandedArea((prev) => (prev === area.id ? null : area.id))}
-                          aria-label={`${isExpanded ? "Recolher" : "Expandir"} submenu de ${area.label}`}
-                          className="p-1.5 rounded-md text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)]"
-                        >
-                          {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                        </button>
-                      )}
+        <nav aria-label="Navegação principal" className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1">
+          {PRIMARY_AREAS.map((area) => {
+            const isAreaActive = currentAreaId === area.id;
+            const isExpanded = expandedArea === area.id && !sidebarCollapsed && area.subtabs.length > 0;
+            const visibleSubs = area.subtabs.filter(
+              (sub) => uiMode === "ADVANCED" || !sub.advancedOnly || activeMenu === sub.id
+            );
+            return (
+              <div key={area.id} className="space-y-0.5">
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    aria-current={isAreaActive ? "page" : undefined}
+                    title={sidebarCollapsed ? area.label : undefined}
+                    onClick={() => {
+                      navigateTo(area.defaultView);
+                      if (area.subtabs.length > 0 && !sidebarCollapsed) {
+                        setExpandedArea(area.id);
+                      }
+                    }}
+                    className={`relative flex-1 flex items-center ${sidebarCollapsed ? "justify-center px-2" : "justify-between px-2.5"
+                      } py-1.5 rounded-lg text-xs transition ${isAreaActive
+                        ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-semibold"
+                        : "text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)] hover:text-[var(--ug-text-primary)] font-medium"
+                      }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <AreaIcon
+                        areaId={area.id}
+                        className={`w-4 h-4 shrink-0 ${isAreaActive ? "text-[var(--ug-accent-fg)]" : "text-[var(--ug-text-muted)]"}`}
+                      />
+                      {!sidebarCollapsed && <span className="truncate">{area.label}</span>}
                     </div>
-
-                    {isExpanded && (
-                      <div className="ml-4 pl-2.5 border-l border-[var(--ug-border)] space-y-0.5 py-0.5">
-                        {area.subtabs
-                          .filter((sub) => uiMode === "ADVANCED" || !sub.advancedOnly || activeMenu === sub.id)
-                          .map((sub) => {
-                            const isSubActive = activeMenu === sub.id || (sub.id === "social" && activeMenu === "calendar");
-                            return (
-                              <button
-                                key={sub.id}
-                                type="button"
-                                onClick={() => navigateTo(sub.id)}
-                                className={`w-full text-left px-2 py-1.5 rounded-md text-xs transition ${isSubActive
-                                  ? "text-[var(--ug-accent-fg)] font-semibold bg-indigo-500/10"
-                                  : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)]"
-                                  }`}
-                              >
-                                {sub.label}
-                              </button>
-                            );
-                          })}
-                      </div>
+                    {!sidebarCollapsed && area.id === "meu_trabalho" && pendingWorkCount > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-[var(--ug-warning-fg)] tabular-nums">
+                        {pendingWorkCount}
+                      </span>
                     )}
+                  </button>
+
+                  {!sidebarCollapsed && visibleSubs.length > 0 && (
+                    <button
+                      type="button"
+                      aria-expanded={isExpanded}
+                      onClick={() => setExpandedArea((prev) => (prev === area.id ? null : area.id))}
+                      aria-label={`${isExpanded ? "Recolher" : "Expandir"} submenu de ${area.label}`}
+                      className="p-1.5 rounded-md text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] transition"
+                    >
+                      {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                    </button>
+                  )}
+                </div>
+
+                {isExpanded && visibleSubs.length > 0 && (
+                  <div className="ml-4 pl-2.5 border-l border-[var(--ug-border-subtle)] space-y-0.5 py-1">
+                    {visibleSubs.map((sub) => {
+                      const isSubActive = activeMenu === sub.id || (sub.id === "social" && activeMenu === "calendar");
+                      return (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          aria-current={isSubActive ? "page" : undefined}
+                          onClick={() => navigateTo(sub.id)}
+                          className={`w-full text-left px-2 py-1.5 rounded-md text-xs transition ${isSubActive
+                            ? "text-[var(--ug-text-primary)] font-semibold bg-[var(--ug-surface)]"
+                            : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)]"
+                            }`}
+                        >
+                          {sub.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+          {!sidebarCollapsed && favoriteIds.length > 0 && (
+            <div className="pt-4 mt-3 border-t border-[var(--ug-border-subtle)] space-y-1">
+              <div className="px-2.5 flex items-center justify-between text-xs font-medium text-[var(--ug-text-muted)]">
+                <span>Favoritos</span>
+                <button
+                  type="button"
+                  onClick={() => toggleFavorite(activeMenu)}
+                  className="text-xs text-[var(--ug-accent-fg)] hover:underline"
+                >
+                  {favoriteIds.includes(activeMenu) ? "Remover" : "+ Fixar"}
+                </button>
+              </div>
+              {favoriteIds.slice(0, 4).map((rid) => {
+                const meta = getResourceMeta(rid);
+                if (!meta) return null;
+                const isFavActive = activeMenu === rid;
+                return (
+                  <div key={rid} className="group flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => navigateTo(rid)}
+                      className={`flex-1 text-left px-2.5 py-1.5 rounded-md text-xs truncate transition ${isFavActive
+                        ? "text-[var(--ug-text-primary)] font-medium bg-[var(--ug-surface-hover)]"
+                        : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)]"
+                        }`}
+                    >
+                      {meta.name.split(" — ")[0]}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleFavorite(rid)}
+                      aria-label={`Remover ${meta.name.split(" — ")[0]} dos favoritos`}
+                      className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] transition"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
                   </div>
                 );
               })}
-
-              {!sidebarCollapsed && (favoriteIds.length > 0 || recentIds.length > 0) && (
-                <div className="pt-3 mt-2 border-t border-[var(--ug-border-subtle)] space-y-1">
-                  <div className="px-2.5 flex items-center gap-1.5 text-xs font-medium text-[var(--ug-text-muted)]">
-                    <Star className="w-3 h-3 text-[var(--ug-warning-fg)]" aria-hidden="true" />
-                    <span>{favoriteIds.length > 0 ? "Favoritos" : "Recentes"}</span>
-                  </div>
-                  {(favoriteIds.length > 0 ? favoriteIds : recentIds).slice(0, 3).map((rid) => {
-                    const meta = getResourceMeta(rid);
-                    if (!meta) return null;
-                    return (
-                      <button
-                        key={rid}
-                        type="button"
-                        onClick={() => navigateTo(rid)}
-                        className="w-full text-left px-2.5 py-1.5 rounded-md text-xs text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] truncate"
-                      >
-                        {meta.name.split(" — ")[0]}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="pt-2 mt-2 border-t border-[var(--ug-border-subtle)]">
-                <button
-                  type="button"
-                  title={sidebarCollapsed ? "Todos os recursos" : undefined}
-                  aria-current={activeMenu === "all_resources" ? "page" : undefined}
-                  onClick={() => navigateTo("all_resources")}
-                  className={`w-full flex items-center ${sidebarCollapsed ? "justify-center px-2" : "gap-2.5 px-2.5"
-                    } py-2 rounded-lg text-xs font-medium transition ${activeMenu === "all_resources"
-                      ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-semibold border border-[var(--ug-border-subtle)]"
-                      : "text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)] hover:text-[var(--ug-text-primary)]"
-                    }`}
-                >
-                  <Grid className="w-4 h-4 shrink-0 text-[var(--ug-text-muted)]" aria-hidden="true" />
-                  {!sidebarCollapsed && <span>Todos os recursos</span>}
-                </button>
-              </div>
-            </>
-          )}
-        </nav>
-
-        <div className="p-2.5 border-t border-[var(--ug-border-subtle)] space-y-2 text-xs">
-          {/* Mobile quick utilities inside sidebar drawer */}
-          {!sidebarCollapsed && (
-            <div className="flex sm:hidden items-center justify-between gap-1 pb-2 border-b border-[var(--ug-border-subtle)]">
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  closeAllOverlays("release");
-                  setReleaseDrawerOpen(true);
-                }}
-                className="min-h-[34px] px-2 py-1 rounded-md bg-[var(--ug-success-bg)] text-[var(--ug-success-fg)] font-mono font-semibold text-xs"
-              >
-                v{versionInfo?.version || "2.6.0"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  closeAllOverlays("help");
-                  setHelpInitialTab("contextual");
-                  setHelpOpen(true);
-                }}
-                className="min-h-[34px] px-2 py-1 rounded-md border border-[var(--ug-border)] text-[var(--ug-text-secondary)] text-xs"
-              >
-                Ajuda
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  loadAllActiveData();
-                }}
-                className="min-h-[34px] px-2 py-1 rounded-md border border-[var(--ug-border)] text-[var(--ug-text-secondary)] text-xs"
-              >
-                Atualizar
-              </button>
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-2">
-            {!sidebarCollapsed && (
+          <div className="pt-3 mt-2 border-t border-[var(--ug-border-subtle)]">
+            <button
+              type="button"
+              title={sidebarCollapsed ? "Todos os recursos" : undefined}
+              aria-current={activeMenu === "all_resources" ? "page" : undefined}
+              onClick={() => navigateTo("all_resources")}
+              className={`w-full flex items-center ${sidebarCollapsed ? "justify-center px-2" : "gap-2.5 px-2.5"
+                } py-1.5 rounded-lg text-xs font-medium transition ${activeMenu === "all_resources"
+                  ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-semibold"
+                  : "text-[var(--ug-text-muted)] hover:bg-[var(--ug-surface-hover)] hover:text-[var(--ug-text-primary)]"
+                }`}
+            >
+              <Grid className="w-4 h-4 shrink-0" aria-hidden="true" />
+              {!sidebarCollapsed && <span>Todos os recursos</span>}
+            </button>
+          </div>
+        </nav>
+
+        <div className="px-3 py-2.5 border-t border-[var(--ug-border-subtle)] text-xs">
+          {sidebarCollapsed ? (
+            <div className="flex flex-col items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setThemeMode((prev) => (prev === "dark" ? "light" : "dark"))}
+                aria-label={themeMode === "dark" ? "Ativar Modo Claro" : "Ativar Modo Escuro"}
+                title={themeMode === "dark" ? "Ativar Modo Claro" : "Ativar Modo Escuro"}
+                className="min-w-[32px] min-h-[32px] p-1.5 rounded-lg hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] flex items-center justify-center transition"
+              >
+                {themeMode === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Sair da Conta"
+                aria-label="Sair da Conta"
+                className="min-w-[32px] min-h-[32px] p-1.5 rounded-lg hover:bg-red-500/15 text-[var(--ug-text-muted)] hover:text-[var(--ug-danger-fg)] flex items-center justify-center transition"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-xs font-medium text-[var(--ug-text-primary)] truncate">
                   {meData?.user?.full_name}
@@ -1376,91 +1386,87 @@ export default function UnionGrowthOSPortal() {
                   <span>{translateEnumLabel(meData?.user?.role, meData?.user?.role === "owner" ? "Proprietário" : meData?.user?.role)}</span>
                   <span>•</span>
                   <button
+                    id="ug-version-badge-btn"
                     type="button"
                     onClick={() => {
                       closeAllOverlays("release");
                       setReleaseDrawerOpen(true);
                     }}
-                    className="font-mono text-[var(--ug-success-fg)] hover:underline"
+                    aria-label={`Versão ${versionInfo?.version || "2.7.1"} — Abrir histórico de releases`}
+                    className="font-mono hover:text-[var(--ug-text-primary)] hover:underline transition"
                   >
-                    v{versionInfo?.version || "2.6.0"}
+                    v{versionInfo?.version || "2.7.1"}
+                    <span className="sr-only"> • {versionInfo?.environment_label || "PRODUCTION"}</span>
                   </button>
                 </div>
               </div>
-            )}
-            <button
-              type="button"
-              onClick={handleLogout}
-              title="Sair da Conta"
-              aria-label="Sair da Conta"
-              className={`${sidebarCollapsed ? "w-full justify-center" : ""
-                } min-w-[34px] min-h-[34px] p-2 rounded-lg hover:bg-red-500/15 text-[var(--ug-text-muted)] hover:text-[var(--ug-danger-fg)] flex items-center gap-1.5 transition`}
-            >
-              <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              {!sidebarCollapsed && <span className="sr-only">Sair da Conta</span>}
-            </button>
-          </div>
+
+              <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setThemeMode((prev) => (prev === "dark" ? "light" : "dark"))}
+                  aria-label={themeMode === "dark" ? "Ativar Modo Claro" : "Ativar Modo Escuro"}
+                  title={themeMode === "dark" ? "Ativar Modo Claro" : "Ativar Modo Escuro"}
+                  className="min-w-[30px] min-h-[30px] p-1.5 rounded-md hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] flex items-center justify-center transition"
+                >
+                  {themeMode === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  title="Sair da Conta"
+                  aria-label="Sair da Conta"
+                  className="min-w-[30px] min-h-[30px] p-1.5 rounded-md hover:bg-red-500/15 text-[var(--ug-text-muted)] hover:text-[var(--ug-danger-fg)] flex items-center justify-center transition"
+                >
+                  <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </aside>
 
       {/* MAIN CONTENT */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* TOP HEADER EXECUTIVO */}
-        <header className="sticky top-0 z-30 ug-bg/90 border-b border-[var(--ug-border)] backdrop-blur-md">
-          <div className="px-3 sm:px-4 lg:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
-            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+        {/* TOP HEADER EXECUTIVO MINIMALISTA (Busca + Notificações + Perfil/Configurações) */}
+        <header className="sticky top-0 z-30 ug-bg/90 border-b border-[var(--ug-border-subtle)] backdrop-blur-md">
+          <div className="px-4 lg:px-8 h-14 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Abrir menu de navegação"
-                className="lg:hidden min-w-[38px] min-h-[38px] p-1.5 rounded-lg border border-[var(--ug-border)] text-[var(--ug-text-secondary)] flex items-center justify-center shrink-0"
+                className="lg:hidden min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)] flex items-center justify-center shrink-0"
               >
                 <Menu className="w-4 h-4" />
               </button>
-              <div className="min-w-0 flex items-center gap-2">
-                <span className="text-xs font-medium text-[var(--ug-accent-fg)] hidden md:inline shrink-0">
-                  {currentAreaConfig?.label || (activeMenu === "all_resources" ? "Central" : "Workspace")}
-                </span>
-                <span className="text-[var(--ug-text-muted)] hidden md:inline shrink-0">/</span>
+              {activeMenu === "overview" ? (
                 <div
                   id="ug-header-view-title"
-                  className="text-sm font-semibold tracking-tight text-[var(--ug-text-primary)] truncate"
+                  className="text-sm font-medium text-[var(--ug-text-secondary)] truncate"
                 >
-                  {currentAreaConfig?.subtabs?.find(
-                    (s) => s.id === activeMenu || (s.id === "social" && activeMenu === "calendar")
-                  )?.label || (currentResourceMeta?.name || "UNION GROWTH OS").split(" — ")[0]}
+                  {meData?.active_tenant?.brand_name || "Início"}
                 </div>
-                {meData?.active_tenant?.brand_name && (
-                  <span className="hidden 2xl:inline-block text-xs text-[var(--ug-text-muted)] truncate">
-                    • {meData.active_tenant.brand_name}
+              ) : (
+                <div className="min-w-0 flex items-center gap-2">
+                  <span className="text-xs font-medium text-[var(--ug-text-muted)] hidden md:inline shrink-0">
+                    {currentAreaConfig?.label || (activeMenu === "all_resources" ? "Central" : "Workspace")}
                   </span>
-                )}
-              </div>
+                  <span className="text-[var(--ug-text-muted)] hidden md:inline shrink-0">/</span>
+                  <div
+                    id="ug-header-view-title"
+                    className="text-sm font-semibold tracking-tight text-[var(--ug-text-primary)] truncate"
+                  >
+                    {currentAreaConfig?.subtabs?.find(
+                      (s) => s.id === activeMenu || (s.id === "social" && activeMenu === "calendar")
+                    )?.label || (currentResourceMeta?.name || "UNION GROWTH OS").split(" — ")[0]}
+                  </div>
+                </div>
+              )}
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                id="ug-version-badge-btn"
-                type="button"
-                onClick={() => {
-                  closeAllOverlays("release");
-                  setReleaseDrawerOpen(true);
-                }}
-                aria-label={`Versão ${versionInfo?.version || "2.6.0"} — Abrir histórico de releases e ambiente`}
-                className="hidden sm:inline-flex min-h-[36px] px-2.5 py-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 hover:bg-emerald-500/20 text-[var(--ug-success-fg)] text-xs font-medium items-center gap-1.5 transition"
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
-                <span className="font-mono font-semibold">v{versionInfo?.version || "2.6.0"}</span>
-                <span className="hidden xl:inline">
-                  • {versionInfo?.environment_label || "PRODUCTION"}
-                </span>
-                {versionInfo?.short_commit && (
-                  <span className="hidden 2xl:inline font-mono text-xs">
-                    • {versionInfo.short_commit}
-                  </span>
-                )}
-              </button>
-
+            <div className="flex items-center gap-2 shrink-0">
+              {/* 1. Busca Global (Ctrl+K) */}
               <button
                 type="button"
                 onClick={() => {
@@ -1468,137 +1474,272 @@ export default function UnionGrowthOSPortal() {
                   setCommandOpen(true);
                 }}
                 aria-label="Abrir busca global (Ctrl+K)"
-                className="min-h-[36px] min-w-[36px] px-2 sm:px-2.5 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] text-xs flex items-center justify-center gap-1.5 transition"
+                className="min-h-[34px] min-w-[34px] px-2.5 py-1.5 rounded-lg border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)] hover:bg-[var(--ug-surface-hover)] hover:border-[var(--ug-border)] text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] text-xs flex items-center justify-center gap-2 transition"
               >
-                <Search className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
-                <span className="hidden lg:inline">Buscar...</span>
-                <kbd className="hidden xl:inline-block px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-xs font-mono text-[var(--ug-text-muted)]">
+                <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">Buscar...</span>
+                <kbd className="hidden md:inline-block px-1.5 py-0.5 rounded bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] text-xs font-mono text-[var(--ug-text-muted)]">
                   Ctrl+K
                 </kbd>
               </button>
 
-              <button
-                type="button"
-                onClick={() => navigateTo("my_work")}
-                aria-label={`Notificações e pendências (${pendingWorkCount})`}
-                className="relative min-w-[36px] min-h-[36px] px-2 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] flex items-center justify-center gap-1.5 transition"
-              >
-                <Bell className="w-4 h-4 shrink-0" />
-                {pendingWorkCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-xs font-bold text-zinc-950 leading-none tabular-nums">
-                    {pendingWorkCount}
-                  </span>
-                )}
-              </button>
-
-              <button
-                id="ug-ui-mode-toggle"
-                type="button"
-                aria-pressed={uiMode === "ADVANCED"}
-                onClick={async () => {
-                  const nextMode = uiMode === "SIMPLE" ? "ADVANCED" : "SIMPLE";
-                  setUiMode(nextMode);
-                  if (typeof window !== "undefined") localStorage.setItem("ug_ui_mode", nextMode);
-                  try {
-                    await apiFetch("/api/v1/tenants/current", {
-                      method: "PUT",
-                      body: JSON.stringify({ ui_mode: nextMode }),
-                    });
-                    showNotice(
-                      nextMode === "SIMPLE"
-                        ? "Modo Simples ativado: foco em decisões e linguagem clara."
-                        : "Modo Avançado ativado: todos os controles técnicos visíveis."
-                    );
-                  } catch {
-                    // mantém preferência local
-                  }
-                }}
-                aria-label={uiMode === "SIMPLE" ? "Modo Simples ativo. Alternar para Modo Avançado" : "Modo Avançado ativo. Alternar para Modo Simples"}
-                title="Alternar entre Modo Simples (guiado) e Modo Avançado (controles técnicos completos)"
-                className={`min-h-[36px] px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${uiMode === "ADVANCED"
-                  ? "bg-indigo-500/15 border-indigo-500/40 text-[var(--ug-accent-fg)]"
-                  : "border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
-                  }`}
-              >
-                <span className="xl:hidden">{uiMode === "SIMPLE" ? "Simples" : "Avançado"}</span>
-                <span className="hidden xl:inline">{uiMode === "SIMPLE" ? "Modo Simples (Ativo)" : "Modo Avançado (Ativo)"}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setThemeMode((prev) => (prev === "dark" ? "light" : "dark"))}
-                aria-label={themeMode === "dark" ? "Ativar Modo Claro" : "Ativar Modo Escuro"}
-                title={themeMode === "dark" ? "Ativar Modo Claro" : "Ativar Modo Escuro"}
-                className="min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] flex items-center justify-center transition"
-              >
-                {themeMode === "dark" ? <Sun className="w-4 h-4 text-[var(--ug-warning-fg)]" /> : <Moon className="w-4 h-4 text-[var(--ug-accent-fg)]" />}
-              </button>
-
-              <button
-                id="ug-header-pin-btn"
-                type="button"
-                onClick={() => toggleFavorite(activeMenu)}
-                aria-label={favoriteIds.includes(activeMenu) ? "Remover tela dos favoritos" : "Fixar tela nos favoritos"}
-                title={favoriteIds.includes(activeMenu) ? "Remover dos favoritos" : "Fixar esta tela nos favoritos"}
-                className="hidden md:inline-flex min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] items-center justify-center transition"
-              >
-                <Star
-                  className={`w-4 h-4 ${favoriteIds.includes(activeMenu)
-                    ? "text-[var(--ug-warning-fg)] fill-amber-400"
-                    : "text-[var(--ug-text-muted)]"
-                    }`}
-                  aria-hidden="true"
-                />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  closeAllOverlays("help");
-                  setHelpInitialTab("contextual");
-                  setHelpOpen(true);
-                }}
-                aria-label="Abrir Central de Ajuda"
-                title="Ajuda, Glossário e Atalhos (?)"
-                className="hidden md:inline-flex min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] items-center justify-center transition"
-              >
-                <HelpCircle className="w-4 h-4 text-[var(--ug-accent-fg)]" />
-              </button>
-
-              <button
-                type="button"
-                onClick={loadAllActiveData}
-                aria-label="Atualizar Dados"
-                aria-busy={loading}
-                data-loading={loading ? "true" : "false"}
-                className="hidden md:inline-flex min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] items-center justify-center gap-1.5 text-xs transition"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-                <span className="sr-only">{loading ? "Atualizando..." : "Atualizar"}</span>
-              </button>
-
-              {currentAreaConfig && activeMenu !== "overview" && (
+              {/* 2. Notificações */}
+              <div className="relative" ref={notifPopoverRef}>
                 <button
                   type="button"
-                  onClick={() => navigateTo(currentAreaConfig.primaryCtaTarget)}
-                  className="hidden xl:inline-flex min-h-[36px] px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium items-center gap-1.5 transition"
+                  onClick={() => {
+                    const next = !notificationsOpen;
+                    closeAllOverlays(next ? "notifications" : undefined);
+                    setNotificationsOpen(next);
+                  }}
+                  aria-expanded={notificationsOpen}
+                  aria-label={`Notificações e pendências (${pendingWorkCount})`}
+                  className="relative min-w-[34px] min-h-[34px] px-2 rounded-lg border border-[var(--ug-border-subtle)] hover:bg-[var(--ug-surface-hover)] hover:border-[var(--ug-border)] text-[var(--ug-text-secondary)] flex items-center justify-center transition"
                 >
-                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{currentAreaConfig.primaryCtaLabel}</span>
+                  <Bell className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  {pendingWorkCount > 0 && (
+                    <span className="text-xs font-semibold text-[var(--ug-warning-fg)] tabular-nums">
+                      {pendingWorkCount}
+                    </span>
+                  )}
                 </button>
-              )}
+
+                {notificationsOpen && (
+                  <div
+                    role="dialog"
+                    aria-label="Central de notificações"
+                    className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] ug-surface-elevated border border-[var(--ug-border)] rounded-xl shadow-2xl p-3 space-y-2.5 z-50 ug-fade-in"
+                  >
+                    <div className="flex items-center justify-between pb-2 border-b border-[var(--ug-border-subtle)]">
+                      <span className="text-xs font-semibold text-[var(--ug-text-primary)]">
+                        Notificações ({pendingWorkCount})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => navigateTo("my_work")}
+                        className="text-xs font-medium text-[var(--ug-accent-fg)] hover:underline"
+                      >
+                        Abrir Trabalho →
+                      </button>
+                    </div>
+                    {pendingWorkCount === 0 ? (
+                      <p className="text-xs text-[var(--ug-text-muted)] py-3 text-center">
+                        Nenhuma pendência urgente no momento.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                        {(approvalsData || [])
+                          .filter((a: any) => a.status === "PENDING")
+                          .slice(0, 3)
+                          .map((a: any) => (
+                            <button
+                              key={`ap-${a.id}`}
+                              type="button"
+                              onClick={() => navigateTo("approvals")}
+                              className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] transition space-y-0.5"
+                            >
+                              <div className="text-xs font-medium text-[var(--ug-text-primary)] truncate">
+                                Aprovação pendente: {a.action_type || a.title || "Solicitação"}
+                              </div>
+                              <div className="text-xs text-[var(--ug-text-muted)] truncate">
+                                Clique para revisar em Aprovações
+                              </div>
+                            </button>
+                          ))}
+                        {(systemAlerts || [])
+                          .filter((a: any) => !a.is_resolved && a.status !== "RESOLVED")
+                          .slice(0, 3)
+                          .map((al: any) => (
+                            <button
+                              key={`al-${al.id}`}
+                              type="button"
+                              onClick={() => navigateTo("my_work")}
+                              className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] transition space-y-0.5"
+                            >
+                              <div className="text-xs font-medium text-[var(--ug-text-primary)] truncate">
+                                {al.title || "Alerta operacional"}
+                              </div>
+                              <div className="text-xs text-[var(--ug-text-muted)] truncate">
+                                Em monitoramento • Clique para verificar
+                              </div>
+                            </button>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* 3. Perfil & Configurações (Tema, Modo Executivo/Avançado, Favoritos, Ajuda, Conta) */}
+              <div className="relative" ref={profilePopoverRef}>
+                <button
+                  id="ug-profile-menu-btn"
+                  type="button"
+                  onClick={() => {
+                    const next = !profileMenuOpen;
+                    closeAllOverlays(next ? "profile" : undefined);
+                    setProfileMenuOpen(next);
+                  }}
+                  aria-expanded={profileMenuOpen}
+                  aria-label="Abrir menu de perfil e configurações"
+                  className="min-h-[34px] px-2 py-1 rounded-lg border border-[var(--ug-border-subtle)] hover:bg-[var(--ug-surface-hover)] hover:border-[var(--ug-border)] text-xs flex items-center gap-2 transition"
+                >
+                  <span className="h-6 w-6 rounded-full bg-indigo-600/20 text-[var(--ug-accent-fg)] font-semibold text-xs flex items-center justify-center shrink-0">
+                    {userInitials}
+                  </span>
+                  <span className="hidden sm:inline font-medium text-[var(--ug-text-primary)] max-w-[110px] truncate">
+                    {meData?.user?.full_name?.split(" ")[0] || "Conta"}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" aria-hidden="true" />
+                </button>
+
+                {profileMenuOpen && (
+                  <div
+                    role="dialog"
+                    aria-label="Menu de perfil e preferências"
+                    className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] ug-surface-elevated border border-[var(--ug-border)] rounded-xl shadow-2xl p-2 space-y-1 z-50 ug-fade-in text-xs"
+                  >
+                    <div className="px-2.5 py-2 border-b border-[var(--ug-border-subtle)] space-y-0.5">
+                      <div className="font-semibold text-[var(--ug-text-primary)] truncate">
+                        {meData?.user?.full_name}
+                      </div>
+                      <div className="text-xs text-[var(--ug-text-muted)] truncate">
+                        {meData?.active_tenant?.brand_name || "Workspace"} • v{versionInfo?.version || "2.7.1"}
+                      </div>
+                    </div>
+
+                    <button
+                      id="ug-ui-mode-toggle"
+                      type="button"
+                      aria-pressed={uiMode === "ADVANCED"}
+                      onClick={handleToggleUiMode}
+                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center justify-between gap-2 text-left transition"
+                    >
+                      <span className="text-[var(--ug-text-secondary)] font-medium">
+                        {uiMode === "SIMPLE" ? "Modo Executivo" : "Modo Avançado"}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${uiMode === "ADVANCED"
+                        ? "bg-indigo-500/15 text-[var(--ug-accent-fg)]"
+                        : "bg-[var(--ug-surface)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-muted)]"
+                        }`}>
+                        {uiMode === "SIMPLE" ? "Alternar" : "Ativo"}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setThemeMode((prev) => (prev === "dark" ? "light" : "dark"))}
+                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center justify-between gap-2 text-left text-[var(--ug-text-secondary)] transition"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        {themeMode === "dark" ? <Sun className="w-3.5 h-3.5 text-[var(--ug-warning-fg)]" /> : <Moon className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" />}
+                        <span>{themeMode === "dark" ? "Tema Claro" : "Tema Escuro"}</span>
+                      </span>
+                      <span className="text-xs text-[var(--ug-text-muted)]">
+                        {themeMode === "dark" ? "Escuro" : "Claro"}
+                      </span>
+                    </button>
+
+                    <button
+                      id="ug-header-pin-btn"
+                      type="button"
+                      onClick={() => toggleFavorite(activeMenu)}
+                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center justify-between gap-2 text-left text-[var(--ug-text-secondary)] transition"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Star className={`w-3.5 h-3.5 ${favoriteIds.includes(activeMenu) ? "text-[var(--ug-warning-fg)] fill-amber-400" : "text-[var(--ug-text-muted)]"}`} />
+                        <span>{favoriteIds.includes(activeMenu) ? "Remover dos favoritos" : "Fixar tela nos favoritos"}</span>
+                      </span>
+                      {favoriteIds.includes(activeMenu) && <Check className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" />}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        loadAllActiveData();
+                      }}
+                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center gap-2 text-left text-[var(--ug-text-secondary)] transition"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 text-[var(--ug-text-muted)] ${loading ? "animate-spin" : ""}`} />
+                      <span>{loading ? "Atualizando dados..." : "Atualizar dados agora"}</span>
+                    </button>
+
+                    <div className="my-1 border-t border-[var(--ug-border-subtle)]" />
+
+                    <button
+                      type="button"
+                      onClick={() => navigateTo("settings")}
+                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center gap-2 text-left text-[var(--ug-text-secondary)] transition"
+                    >
+                      <Settings className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" />
+                      <span>Configurações &amp; Empresas</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeAllOverlays("password");
+                        setPasswordModalOpen(true);
+                      }}
+                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center gap-2 text-left text-[var(--ug-text-secondary)] transition"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" />
+                      <span>Atualizar senha</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeAllOverlays("help");
+                        setHelpInitialTab("contextual");
+                        setHelpOpen(true);
+                      }}
+                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center gap-2 text-left text-[var(--ug-text-secondary)] transition"
+                    >
+                      <HelpCircle className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" />
+                      <span>Ajuda &amp; Atalhos (?)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeAllOverlays("release");
+                        setReleaseDrawerOpen(true);
+                      }}
+                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center justify-between gap-2 text-left text-[var(--ug-text-secondary)] transition"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <History className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" />
+                        <span>Notas de versão</span>
+                      </span>
+                      <span className="font-mono text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.7.1"}</span>
+                    </button>
+
+                    <div className="my-1 border-t border-[var(--ug-border-subtle)]" />
+
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="w-full px-2.5 py-2 rounded-lg hover:bg-red-500/10 flex items-center gap-2 text-left text-[var(--ug-danger-fg)] transition"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Sair da Conta</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Barra Horizontal Limpa Underline de Submenus */}
-          {currentAreaConfig && currentAreaConfig.subtabs.length > 0 && (() => {
+          {/* Subtabs contextuais no topo somente quando a barra lateral estiver recolhida (elimina links duplicados) */}
+          {sidebarCollapsed && currentAreaConfig && currentAreaConfig.subtabs.length > 0 && (() => {
             const visibleSubtabs = currentAreaConfig.subtabs.filter(
               (sub) => uiMode === "ADVANCED" || !sub.advancedOnly || activeMenu === sub.id
             );
-            const hiddenAdvancedCount = currentAreaConfig.subtabs.filter((s) => s.advancedOnly).length;
             return (
               <nav
-                className="px-3 sm:px-4 lg:px-6 flex items-center gap-4 border-t border-[var(--ug-border-subtle)] overflow-x-auto ug-no-scrollbar"
+                className="px-4 lg:px-8 flex items-center gap-4 border-t border-[var(--ug-border-subtle)] overflow-x-auto ug-no-scrollbar"
                 aria-label={`Submenus de ${currentAreaConfig.label}`}
               >
                 {visibleSubtabs.map((sub) => {
@@ -1609,7 +1750,7 @@ export default function UnionGrowthOSPortal() {
                       type="button"
                       onClick={() => navigateTo(sub.id)}
                       title={sub.shortDesc}
-                      className={`min-h-[36px] py-2 text-xs whitespace-nowrap shrink-0 transition border-b-2 -mb-[1px] ${isSubActive
+                      className={`min-h-[34px] py-1.5 text-xs whitespace-nowrap shrink-0 transition border-b-2 -mb-[1px] ${isSubActive
                         ? "border-[var(--ug-accent)] text-[var(--ug-text-primary)] font-semibold"
                         : "border-transparent text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] font-medium"
                         }`}
@@ -1618,28 +1759,6 @@ export default function UnionGrowthOSPortal() {
                     </button>
                   );
                 })}
-                {uiMode === "SIMPLE" && hiddenAdvancedCount > 0 && (
-                  <button
-                    id="ug-reveal-advanced-subtabs"
-                    type="button"
-                    onClick={async () => {
-                      setUiMode("ADVANCED");
-                      if (typeof window !== "undefined") localStorage.setItem("ug_ui_mode", "ADVANCED");
-                      try {
-                        await apiFetch("/api/v1/tenants/current", {
-                          method: "PUT",
-                          body: JSON.stringify({ ui_mode: "ADVANCED" }),
-                        });
-                      } catch {
-                        // mantém preferência local
-                      }
-                      showNotice(`Modo Avançado ativado: +${hiddenAdvancedCount} opções técnicas liberadas.`);
-                    }}
-                    className="min-h-[36px] py-2 text-xs font-medium whitespace-nowrap shrink-0 text-[var(--ug-accent-fg)] hover:underline transition"
-                  >
-                    + {hiddenAdvancedCount} Avançado
-                  </button>
-                )}
               </nav>
             );
           })()}
@@ -1649,18 +1768,13 @@ export default function UnionGrowthOSPortal() {
           {meData?.user?.must_change_password && !rotationDismissed && (
             <div
               role="status"
-              className="max-w-7xl mx-auto p-3.5 rounded-xl bg-amber-500/12 border border-amber-500/35 flex flex-wrap items-center justify-between gap-3 text-xs"
+              className="max-w-6xl mx-auto px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 flex flex-wrap items-center justify-between gap-2 text-xs"
             >
-              <div className="flex items-start gap-2.5 min-w-0">
-                <ShieldAlert className="w-4 h-4 text-[var(--ug-warning-fg)] shrink-0 mt-0.5" aria-hidden="true" />
-                <div>
-                  <div className="font-semibold text-[var(--ug-text-primary)]">
-                    Ação de Segurança P0 recomendada: atualize sua senha administrativa
-                  </div>
-                  <p className="text-[var(--ug-text-secondary)]">
-                    Defina uma nova senha exclusiva para revogar sessões antigas e concluir o hardening v{versionInfo?.version || "2.6.0"}.
-                  </p>
-                </div>
+              <div className="flex items-center gap-2 min-w-0">
+                <ShieldAlert className="w-3.5 h-3.5 text-[var(--ug-warning-fg)] shrink-0" aria-hidden="true" />
+                <span className="text-[var(--ug-text-secondary)] truncate">
+                  Recomendado atualizar sua senha administrativa para revogar sessões antigas.
+                </span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <button
@@ -1669,17 +1783,17 @@ export default function UnionGrowthOSPortal() {
                     closeAllOverlays("password");
                     setPasswordModalOpen(true);
                   }}
-                  className="min-h-[36px] px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-xs inline-flex items-center gap-1.5 transition"
+                  className="font-semibold text-[var(--ug-warning-fg)] hover:underline transition"
                 >
-                  <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
-                  Atualizar Senha Agora
+                  Atualizar agora
                 </button>
                 <button
                   type="button"
                   onClick={() => setRotationDismissed(true)}
-                  className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)] text-xs transition"
+                  aria-label="Dispensar aviso de senha"
+                  className="p-1 rounded text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] transition"
                 >
-                  Mais tarde
+                  <X className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>

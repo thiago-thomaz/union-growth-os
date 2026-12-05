@@ -303,7 +303,7 @@ export function AIAutonomyAndOpsWorkspace({
             {
               key: "deploy",
               label: "Deploy & Backup SHA-256",
-              value: `v${monitoringData?.version || opDashboard?.coolify_status?.version || "2.7.0"}`,
+              value: `v${monitoringData?.version || opDashboard?.coolify_status?.version || "2.7.1"}`,
               subtext: `Commit ${String(monitoringData?.git_commit || opDashboard?.coolify_status?.git_commit || "local").slice(0, 8)} • ${monBkp.local_files_count ?? 0} bkp`,
               origin: "REAL",
               source: "Release + Backup",

@@ -1,5 +1,19 @@
 # Changelog — UNION GROWTH OS
 
+## [2.7.1 — HOME CLEAN REBUILD] — 2026-12-05
+
+### Experiência Executiva Minimalista (Home, Sidebar & Header)
+- **Home Limpa (`HomeWorkspace.tsx`)**:
+  - Topo minimalista com `Visão geral`, data, saudação discreta e seletor de período (`7 dias`, `30 dias`, `Acumulado`), ocultando o bloco de onboarding quando já concluído (`6/6`).
+  - Faixa compacta de até **3 KPIs principais** selecionados dinamicamente conforme os dados reais (mantendo identificação explícita de `Receita importada` vs `Dado Real`, variação real quando disponível e zero jargão técnico).
+  - Seção central **Prioridades** com no máximo **3** recomendações objetivas (*O que precisa de atenção*, *Por que importa* e **1 botão de ação direto**) e **ASK UNION** reduzido a uma barra discreta com resposta detalhada em Drawer sob demanda.
+  - Exibição de apenas **1 gráfico principal** relevante para o período selecionado.
+- **Header & Sidebar (`UnionGrowthOSPortal.tsx`, `navigation.ts`)**:
+  - Top Header enxuto com apenas **Busca global (`Ctrl+K`)**, **Notificações** e **Perfil / Configurações**.
+  - Tema Claro/Escuro, alternância **Modo Executivo / Avançado**, Favoritos, Ajuda, Atualização de dados e indicador discreto de versão consolidados no menu de Perfil e rodapé da Sidebar.
+  - Sidebar agrupada (`Início`, `Trabalho`, `Comercial`, `Marketing`, `Inteligência Artificial`, `Gestão`) exibindo subitens apenas quando expandida, favoritos discretos e zero links duplicados.
+- **Versionamento**: SemVer avançado para `v2.7.1` preservando tags anteriores intactas.
+
 ## [2.7.0 — ONDA 2] — 2026-12-05
 
 ### UX de Excelência, Fluxos 1-Clique, Atalhos Executivos & Zero Pendências WCAG 2.2 AA

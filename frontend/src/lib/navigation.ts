@@ -79,7 +79,7 @@ export const PRIMARY_AREAS: AreaConfig[] = [
   },
   {
     id: "meu_trabalho",
-    label: "Meu Trabalho",
+    label: "Trabalho",
     description: "Fila unificada de tarefas, aprovações, alertas e execuções.",
     defaultView: "my_work",
     primaryCtaLabel: "Aprovações",
@@ -157,7 +157,7 @@ export const PRIMARY_AREAS: AreaConfig[] = [
 
 export const RESOURCE_CATALOG: ResourceCatalogItem[] = [
   { id: "overview", area: "inicio", category: "Início & Trabalho", legacyNum: "01", name: "Início — Workspace Executivo", description: "Prioridades de hoje, ASK UNION, metas e oportunidades reais.", keywords: ["inicio", "home", "dashboard", "visao geral", "kpis"], statusHint: "OPERATIONAL" },
-  { id: "my_work", area: "meu_trabalho", category: "Início & Trabalho", legacyNum: "NEW", name: "Meu Trabalho", description: "Fila unificada de tarefas, aprovações, alertas e execuções da IA.", keywords: ["trabalho", "tarefas", "pendencias", "inbox", "acoes"], statusHint: "OPERATIONAL" },
+  { id: "my_work", area: "meu_trabalho", category: "Início & Trabalho", legacyNum: "NEW", name: "Trabalho", description: "Fila unificada de tarefas, aprovações, alertas e execuções da IA.", keywords: ["trabalho", "meu trabalho", "tarefas", "pendencias", "inbox", "acoes"], statusHint: "OPERATIONAL" },
   { id: "crm", area: "comercial", category: "Comercial", legacyNum: "13", name: "Leads & CRM", description: "Cadastro de leads com LGPD, qualificação e pontuação automática.", keywords: ["crm", "leads", "contatos", "lgpd", "scoring"], statusHint: "OPERATIONAL" },
   { id: "commercial", area: "comercial", category: "Comercial", legacyNum: "14", name: "Pipeline de Vendas", description: "Gestão visual de negociações por etapa do funil.", keywords: ["pipeline", "vendas", "deals", "negociacoes", "funil"], statusHint: "OPERATIONAL" },
   { id: "multibusiness", area: "comercial", category: "Comercial", legacyNum: "17M", name: "Propostas, Contratos & 3 Unidades", description: "Propostas PDF seguras, contratos, cobranças Sandbox e entregas.", keywords: ["multinegocio", "propostas", "pdf", "contratos", "pagamentos", "landing pages", "unidades"], statusHint: "SANDBOX_MODE" },

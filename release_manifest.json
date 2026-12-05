@@ -1,16 +1,40 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.7.0",
+  "current_version": "2.7.1",
   "semver": {
     "major": 2,
     "minor": 7,
-    "patch": 0
+    "patch": 1
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.7.0",
-  "phase": "ONDA 2 — UX DE EXCELÊNCIA, EXPERIÊNCIA EXECUTIVA E DESIGN DE CLASSE MUNDIAL",
+  "git_tag": "v2.7.1",
+  "phase": "HOME CLEAN REBUILD — EXPERIÊNCIA EXECUTIVA MINIMALISTA",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.7.1",
+      "git_tag": "v2.7.1",
+      "release_date": "2026-12-05",
+      "phase": "HOME CLEAN REBUILD",
+      "title": "Reconstrução Limpa da Home, Sidebar & Header Minimalista (Linear / Stripe / Ramp) e Modo Executivo Padrão",
+      "environment_default": "production",
+      "deploy_status": "PUBLISHED",
+      "features": [
+        "Nova Home Executiva limpa (HomeWorkspace.tsx): título Visão geral, saudação discreta, data, seletor de período (7 dias, 30 dias, Acumulado) e ocultamento automático de onboarding concluído",
+        "Máximo 3 KPIs principais selecionados dinamicamente pelos dados reais com rotulagem clara de origem Importado vs Dado Real",
+        "Seção central Prioridades limitada aos 3 itens mais relevantes (o que precisa de atenção, por que importa e botão objetivo) e ASK UNION compacto com resposta completa em Drawer sob demanda",
+        "Gráfico principal único na Home e reconstrução do Header (apenas Busca Ctrl+K, Notificações e Perfil/Configurações) e Sidebar agrupada sem links duplicados"
+      ],
+      "fixes": [
+        "Removida sobrecarga visual da primeira dobra da Home (onboarding 6/6 concluído, pills operacionais, bloco gigante ASK UNION, quarto cartão KPI e múltiplos botões redundantes)",
+        "Consolidados alternador de tema, Modo Executivo/Avançado, fixação em favoritos, ajuda, atualização de dados e indicador discreto de versão no menu de Perfil e rodapé da barra lateral",
+        "Padronizado Modo Executivo (SIMPLE) como experiência inicial limpa e eliminadas strings residuais v2.6.0/v2.7.0 no shell"
+      ],
+      "security_improvements": [
+        "Backup pré-alteração no PostgreSQL validado com checksum SHA-256 mantendo 100% dos dados multi-tenant preservados"
+      ],
+      "tests_summary": "pytest + npx tsc --noEmit + npm run build + API Parity + CDP E2E Multi-Viewport (1366x768, 1440x900, 1920x1080, 390x844, 360x800) Dark & Light"
+    },
     {
       "version": "2.7.0",
       "git_tag": "v2.7.0",

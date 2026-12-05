@@ -43,7 +43,7 @@ export function ReleaseHistoryDrawer({
     fetchReleases();
   }, [open, fetchReleases]);
 
-  const semver = versionInfo?.semver || { major: 2, minor: 6, patch: 0 };
+  const semver = versionInfo?.semver || { major: 2, minor: 7, patch: 1 };
   const releases = releasesData?.releases || [];
   const envLabel = translateEnumLabel(versionInfo?.environment_label || versionInfo?.environment || "PRODUCTION");
   const stateLabel = translateEnumLabel(versionInfo?.platform_state || "STABLE");
@@ -52,7 +52,7 @@ export function ReleaseHistoryDrawer({
     <Drawer
       open={open}
       onClose={onClose}
-      title={`UNION GROWTH OS • v${versionInfo?.version || "2.7.0"}`}
+      title={`UNION GROWTH OS • v${versionInfo?.version || "2.7.1"}`}
       subtitle={`${envLabel} | ${stateLabel} • Compilação ${versionInfo?.short_commit || "local"}`}
       widthClass="max-w-2xl"
     >
@@ -76,7 +76,7 @@ export function ReleaseHistoryDrawer({
             <div className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)]">
               <div className="text-[var(--ug-text-muted)]">Versão</div>
               <div className="font-semibold text-[var(--ug-text-primary)] tabular-nums">
-                v{versionInfo?.version || "2.7.0"}
+                v{versionInfo?.version || "2.7.1"}
               </div>
             </div>
             <div className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)]">

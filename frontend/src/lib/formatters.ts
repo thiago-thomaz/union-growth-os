@@ -1,6 +1,6 @@
 /**
  * Utilitários centrais de formatação brasileira (pt-BR) e localização de estados técnicos
- * UNION GROWTH OS — Onda 2 (v2.7.0)
+ * UNION GROWTH OS — Home Clean Rebuild (v2.7.1)
  */
 
 const BRL_WITH_CENTS = new Intl.NumberFormat("pt-BR", {
