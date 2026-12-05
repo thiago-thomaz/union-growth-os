@@ -435,10 +435,10 @@ export function AITeamAndGovernanceView({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold text-[var(--ug-text-primary)]">Classificação Técnica Auditada:</span>
               <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] font-semibold">
-                {matrixData.classification_summary?.HYBRID || 0} Híbridos (LLM opcional + Fallback Nativo)
+                {matrixData.classification_summary?.HYBRID || 0} Híbridos (HYBRID • LLM opcional + Fallback Nativo)
               </span>
               <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-[var(--ug-success-fg)] font-semibold">
-                {matrixData.classification_summary?.DETERMINISTIC || 0} Determinísticos (Regras Python)
+                {matrixData.classification_summary?.DETERMINISTIC || 0} Determinísticos (DETERMINISTIC • Regras Python)
               </span>
               <span className="px-2 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
                 Simulados: {matrixData.classification_summary?.SIMULATED || 0} (Nenhuma IA simulada)
@@ -448,7 +448,7 @@ export function AITeamAndGovernanceView({
           </div>
         )}
 
-        <div className="ug-card rounded-2xl divide-y divide-[var(--ug-border-subtle)]">
+        <div id="ug-ai-agents-list" className="ug-card rounded-2xl divide-y divide-[var(--ug-border-subtle)]">
           {filteredAgents.map((ag: any) => {
             const mInfo = matrixMap.get(ag.id);
             const execMode = mInfo?.execution_mode || "DETERMINISTIC";

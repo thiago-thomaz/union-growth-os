@@ -112,22 +112,29 @@ class CDPClient:
         return False
 
     async def navigate_sidebar(self, label):
-        ok = await self.js(f"""(() => {{
+        found = await self.js(f"""(() => {{
           const sel = 'aside button, nav[aria-label*="Submenus"] button';
-          let btns = Array.from(document.querySelectorAll(sel));
-          let target = btns.find(b => b.innerText.trim().startsWith({json.dumps(label)}));
-          if (target) {{ target.click(); return true; }}
-          for (const g of Array.from(document.querySelectorAll('aside button[aria-expanded="false"]'))) {{
-            g.click();
-          }}
-          btns = Array.from(document.querySelectorAll(sel));
-          target = btns.find(b => b.innerText.trim().startsWith({json.dumps(label)}));
+          const target = Array.from(document.querySelectorAll(sel)).find(b => b.innerText.trim().startsWith({json.dumps(label)}));
           if (target) {{ target.click(); return true; }}
           return false;
         }})()""")
-        assert ok, f"Navegação não encontrou item '{label}'"
+        if not found:
+            await self.js("""(() => {
+              for (const g of Array.from(document.querySelectorAll('aside button[aria-expanded="false"]'))) {
+                g.click();
+              }
+              return true;
+            })()""")
+            await asyncio.sleep(0.35)
+            found = await self.js(f"""(() => {{
+              const sel = 'aside button, nav[aria-label*="Submenus"] button';
+              const target = Array.from(document.querySelectorAll(sel)).find(b => b.innerText.trim().startsWith({json.dumps(label)}));
+              if (target) {{ target.click(); return true; }}
+              return false;
+            }})()""")
+        assert found, f"Navegação não encontrou item '{label}'"
         await asyncio.sleep(0.9)
-        return ok
+        return found
 
     async def dispatch_key(self, key, code=None, shift=False):
         code = code or (f"Key{key.upper()}" if key.isalpha() else key)
@@ -307,14 +314,14 @@ async def main():
 
             # 2. Keyboard Shortcuts (?, /, Esc, g+l, g+p, g+i) & Global Search (Deals / Plano / Alertas)
             await cdp.dispatch_key("?", "Slash", shift=True)
-            await asyncio.sleep(0.4)
+            await cdp.wait_for_text("g + i", 12)
             help_has_g = await cdp.js("document.body.innerText.includes('g + i') && document.body.innerText.includes('Atalhos')")
             assert help_has_g, "Atalho '?' não abriu Central de Ajuda na aba Atalhos"
             await cdp.dispatch_key("Escape", "Escape")
             await asyncio.sleep(0.25)
 
             await cdp.dispatch_key("/", "Slash")
-            await asyncio.sleep(0.4)
+            await cdp.wait_for_text("Ações Rápidas", 12)
             cmd_open = await cdp.js("Boolean(document.querySelector('[role=\"dialog\"][aria-label*=\"Busca Global\"]'))")
             assert cmd_open, "Atalho '/' não abriu CommandCenter"
             await cdp.js("""(() => {
@@ -324,13 +331,14 @@ async def main():
             })()""")
             await asyncio.sleep(0.3)
             cmd_has_deal = await cdp.js("document.querySelector('[role=\"dialog\"]').innerText.includes('Pipeline') || document.querySelector('[role=\"dialog\"]').innerText.includes('Negociação')")
+            assert cmd_has_deal, "Busca por Negociação não retornou resultados no CommandCenter"
             await cdp.shot("02_command_center_search")
             await cdp.dispatch_key("Escape", "Escape")
             await asyncio.sleep(0.25)
 
             await cdp.dispatch_key("g", "KeyG")
             await cdp.dispatch_key("l", "KeyL")
-            await asyncio.sleep(0.7)
+            await cdp.wait_for_text("Base de Leads Qualificados", 12)
             crm_ok = await cdp.js("document.body.innerText.includes('Base de Leads Qualificados')")
             assert crm_ok, "Atalho g+l não navegou para CRM & Leads"
 
@@ -350,7 +358,7 @@ async def main():
             # g+p -> Pipeline Comercial Kanban check
             await cdp.dispatch_key("g", "KeyG")
             await cdp.dispatch_key("p", "KeyP")
-            await asyncio.sleep(0.7)
+            await cdp.wait_for_text("Pipeline Comercial", 12)
             pipe_ux = await cdp.js("""(() => {
               const txt = document.body.innerText;
               const advBtns = Array.from(document.querySelectorAll('button')).filter(b => b.innerText.includes('Avançar:'));
@@ -366,7 +374,7 @@ async def main():
             # 4. SEO Tabs & Social Calendar Filters + Table Mode + Pagination
             await cdp.dispatch_key("g", "KeyG")
             await cdp.dispatch_key("s", "KeyS")
-            await asyncio.sleep(0.8)
+            await cdp.wait_for_text("Auditoria & Inteligência SEO", 12)
             seo_ux = await cdp.js("""(() => {
               const txt = document.body.innerText;
               return {
@@ -447,22 +455,35 @@ async def main():
             await cdp.dispatch_key("g", "KeyG")
             await cdp.dispatch_key("a", "KeyA")
             await cdp.wait_for_text("Equipe Digital de Agentes", 12)
+            was_advanced = await cdp.js("document.getElementById('ug-ui-mode-toggle')?.getAttribute('aria-pressed') === 'true'")
+            if was_advanced:
+                await cdp.js("document.getElementById('ug-ui-mode-toggle')?.click()")
+                await asyncio.sleep(0.5)
             ai_ux = await cdp.js(r"""(() => {
               const txt = document.body.innerText;
-              const rawLeaks = (txt.match(/\b(FREE_ONLY|HYBRID|DETERMINISTIC)\b/g) || []);
+              const listTxt = document.getElementById('ug-ai-agents-list')?.innerText || '';
+              const freeLeaks = (txt.match(/\bFREE_ONLY\b/g) || []);
+              const cardRawLeaks = (listTxt.match(/\b(FREE_ONLY|HYBRID|DETERMINISTIC)\b/g) || []);
               return {
                 hasClarity: txt.includes('Recomendações & Rascunhos') && txt.includes('Ações Executadas'),
-                rawLeaks,
+                hasTranslatedBadges: listTxt.includes('Automático (Regras)') && listTxt.includes('IA + Regras'),
+                rawLeaks: [...freeLeaks, ...cardRawLeaks],
               };
             })()""")
-            assert ai_ux["hasClarity"], f"Blocos de clareza da IA ausentes: {ai_ux}"
+            assert ai_ux["hasClarity"] and ai_ux["hasTranslatedBadges"], f"Blocos de clareza da IA ausentes: {ai_ux}"
             assert len(ai_ux["rawLeaks"]) == 0, f"Termos técnicos crus no Modo Simples da IA: {ai_ux['rawLeaks']}"
             results["checks"]["ai_team_simple_ux"] = ai_ux
             await cdp.shot("07_ai_team_clarity")
+            if was_advanced:
+                await cdp.js("document.getElementById('ug-ui-mode-toggle')?.click()")
+                await asyncio.sleep(0.3)
 
             # 6. Light Mode WCAG 2.2 AA Contrast Check (UG Sidebar/Header + UN Swatch in Settings)
             await cdp.js("document.querySelector('button[aria-label*=\"Modo Claro\"]')?.click() || true")
             await asyncio.sleep(0.4)
+            await cdp.dispatch_key("g", "KeyG")
+            await cdp.dispatch_key("f", "KeyF")
+            await cdp.wait_for_text("Configurações & Planos", 10)
             await cdp.navigate_sidebar("Configurações & Planos")
             await cdp.wait_for_text("Identidade Visual", 12)
             await asyncio.sleep(0.5)

@@ -53,7 +53,8 @@ export function CommandCenter({
   }, [open]);
 
   const results = useMemo<SearchResultItem[]>(() => {
-    const q = query.trim().toLowerCase();
+    const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const q = norm(query.trim());
     const out: SearchResultItem[] = [];
 
     const quickActions: SearchResultItem[] = [
@@ -67,13 +68,13 @@ export function CommandCenter({
       { id: "act-rep", group: "Ações Rápidas", title: "Ver Relatório Executivo & Backup", subtitle: "Gestão → Relatórios", targetMenu: "reports", badge: "Gestão" },
     ];
     for (const act of quickActions) {
-      if (!q || act.title.toLowerCase().includes(q) || act.subtitle.toLowerCase().includes(q)) {
+      if (!q || norm(`${act.title} ${act.subtitle}`).includes(q)) {
         out.push(act);
       }
     }
 
     for (const mod of RESOURCE_CATALOG) {
-      const hay = `${mod.name} ${mod.description} ${mod.category} ${mod.keywords.join(" ")}`.toLowerCase();
+      const hay = norm(`${mod.name} ${mod.description} ${mod.category} ${mod.keywords.join(" ")}`);
       if (!q || hay.includes(q)) {
         out.push({
           id: `mod-${mod.id}`,
@@ -87,7 +88,7 @@ export function CommandCenter({
     }
 
     for (const l of (crmData?.leads || []).slice(0, 40)) {
-      const hay = `${l.full_name} ${l.company_name || ""} ${l.email || ""}`.toLowerCase();
+      const hay = norm(`${l.full_name} ${l.company_name || ""} ${l.email || ""}`);
       if (q && hay.includes(q)) {
         out.push({
           id: `lead-${l.id}`,
@@ -101,7 +102,7 @@ export function CommandCenter({
     }
 
     for (const c of (marketingData?.campaigns || []).slice(0, 40)) {
-      const hay = `${c.name} ${c.channel || ""} ${c.campaign_type || ""}`.toLowerCase();
+      const hay = norm(`${c.name} ${c.channel || ""} ${c.campaign_type || ""}`);
       if (q && hay.includes(q)) {
         out.push({
           id: `camp-${c.id}`,
@@ -115,7 +116,7 @@ export function CommandCenter({
     }
 
     for (const p of (mbDashboard?.proposals || []).slice(0, 25)) {
-      const hay = `${p.proposal_number} ${p.client_company} ${p.client_name} ${p.status}`.toLowerCase();
+      const hay = norm(`${p.proposal_number} ${p.client_company} ${p.client_name} ${p.status}`);
       if (q && hay.includes(q)) {
         out.push({
           id: `prop-${p.id}`,
@@ -129,7 +130,7 @@ export function CommandCenter({
     }
 
     for (const cf of (contentFactoryItems || []).slice(0, 30)) {
-      const hay = `${cf.title || ""} ${cf.channel || ""} ${cf.theme || ""}`.toLowerCase();
+      const hay = norm(`${cf.title || ""} ${cf.channel || ""} ${cf.theme || ""}`);
       if (q && hay.includes(q)) {
         out.push({
           id: `cf-${cf.id}`,
@@ -143,7 +144,7 @@ export function CommandCenter({
     }
 
     for (const ap of (approvalsData || []).slice(0, 20)) {
-      if (q && `${ap.title} ${ap.action_type}`.toLowerCase().includes(q)) {
+      if (q && norm(`${ap.title} ${ap.action_type}`).includes(q)) {
         out.push({
           id: `ap-${ap.id}`,
           group: "Aprovações",
@@ -156,7 +157,7 @@ export function CommandCenter({
     }
 
     for (const intg of integrationsData || []) {
-      if (q && `${intg.provider_name} ${intg.provider_key}`.toLowerCase().includes(q)) {
+      if (q && norm(`${intg.provider_name} ${intg.provider_key}`).includes(q)) {
         const canonical = intg.unified_status || (intg.status === "CONNECTED" ? "CONNECTED" : "UNCONFIGURED");
         out.push({
           id: `intg-${intg.provider_key}`,
@@ -170,13 +171,13 @@ export function CommandCenter({
     }
 
     for (const d of (crmData?.deals || []).slice(0, 40)) {
-      const hay = `${d.title || ""} ${d.stage || ""} ${d.next_action || ""}`.toLowerCase();
+      const hay = norm(`${d.title || ""} ${d.stage || ""} ${d.next_action || ""}`);
       if (q && hay.includes(q)) {
         out.push({
           id: `deal-${d.id}`,
           group: "Pipeline & Negociações",
           title: d.title || `Negócio #${d.id}`,
-          subtitle: `Etapa: ${translateEnumLabel(d.stage)} • Valor: ${formatBRL(d.value_brl || 0)}`,
+          subtitle: `Etapa: ${translateEnumLabel(d.stage)} • Valor: ${formatBRL(d.value_brl || d.value || 0)}`,
           targetMenu: "commercial",
           badge: "Pipeline",
         });
@@ -184,7 +185,7 @@ export function CommandCenter({
     }
 
     for (const t of (dailyPlan?.tasks || []).slice(0, 15)) {
-      const hay = `${t.title || ""} ${t.reason || ""} ${t.agent || ""}`.toLowerCase();
+      const hay = norm(`${t.title || ""} ${t.reason || ""} ${t.agent || ""}`);
       if (q && hay.includes(q)) {
         out.push({
           id: `task-${t.id || t.title}`,
@@ -198,7 +199,7 @@ export function CommandCenter({
     }
 
     for (const al of (systemAlerts || []).slice(0, 15)) {
-      const hay = `${al.title || ""} ${al.description || ""} ${al.severity || ""}`.toLowerCase();
+      const hay = norm(`${al.title || ""} ${al.description || ""} ${al.severity || ""}`);
       if (q && hay.includes(q)) {
         out.push({
           id: `alert-${al.id || al.title}`,

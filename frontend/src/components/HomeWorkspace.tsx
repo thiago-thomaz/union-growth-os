@@ -391,7 +391,7 @@ export function HomeWorkspace({
             Painel executivo de <strong className="text-[var(--ug-text-secondary)] font-semibold">{tenantName}</strong>{" "}
             • métricas auditadas em tempo real.
           </p>
-          <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
+          <div className="hidden sm:flex flex-wrap items-center gap-1.5 pt-1 text-xs">
             <button
               type="button"
               onClick={() => onNavigate("automations")}
