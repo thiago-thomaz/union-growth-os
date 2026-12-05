@@ -597,7 +597,7 @@ export function HomeWorkspace({
 
       {/* 2. INDICADORES PRINCIPAIS — Máximo 3 KPIs limpos (Stripe / Ramp) */}
       <section aria-label="Indicadores principais">
-        <div className="rounded-xl border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)]/80 grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--ug-border-subtle)] overflow-hidden">
+        <div className="rounded-xl border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)] grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--ug-border-subtle)] overflow-hidden">
           {primaryKpis.map((kpi) => {
             const deltaTextClass =
               kpi.deltaTone === "positive"
@@ -610,31 +610,29 @@ export function HomeWorkspace({
                 key={kpi.key}
                 type="button"
                 onClick={kpi.onClick}
-                className="min-w-0 px-4 py-3.5 md:px-6 md:py-5 text-left flex md:block items-center justify-between gap-3 md:space-y-2.5 hover:bg-[var(--ug-surface-hover)]/45 transition cursor-pointer"
+                className="min-w-0 px-4 py-3.5 md:px-6 md:py-5 text-left flex md:block items-center justify-between gap-3 md:space-y-2.5 hover:bg-[var(--ug-surface-hover)] transition cursor-pointer"
               >
                 <div className="min-w-0 space-y-0.5 md:space-y-0 md:flex md:items-center md:justify-between md:gap-2">
                   <span className="text-xs font-medium text-[var(--ug-text-muted)] block truncate">
                     {kpi.label}
                   </span>
-                  <div className="flex items-center gap-2">
-                    {kpi.originLabel && (
+                  {kpi.originLabel && (
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${
+                        kpi.isImported ? "text-[var(--ug-info-fg)]" : "text-[var(--ug-text-muted)]"
+                      }`}
+                    >
                       <span
-                        className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${
-                          kpi.isImported ? "text-[var(--ug-info-fg)]" : "text-[var(--ug-text-muted)]"
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                          kpi.isImported ? "bg-sky-500" : "bg-[var(--ug-border-strong)]"
                         }`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                            kpi.isImported ? "bg-sky-500" : "bg-[var(--ug-border-strong)]"
-                          }`}
-                          aria-hidden="true"
-                        />
-                        <span>{kpi.originLabel}</span>
-                      </span>
-                    )}
-                    <span className="text-xs text-[var(--ug-text-muted)] truncate md:hidden">
-                      • {kpi.context}
+                        aria-hidden="true"
+                      />
+                      <span>{kpi.originLabel}</span>
                     </span>
+                  )}
+                  <div className="text-xs text-[var(--ug-text-muted)] md:hidden">
+                    {kpi.context}
                   </div>
                 </div>
 
@@ -675,7 +673,7 @@ export function HomeWorkspace({
         </div>
 
         {topPriorities.length === 0 ? (
-          <div className="rounded-xl border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)]/80 px-5 py-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-xl border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)] px-5 py-5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <CheckCircle2 className="w-5 h-5 text-[var(--ug-success-fg)] shrink-0" aria-hidden="true" />
               <div className="min-w-0">
@@ -694,7 +692,7 @@ export function HomeWorkspace({
             </button>
           </div>
         ) : (
-          <div className="rounded-xl border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)]/80 divide-y divide-[var(--ug-border-subtle)] overflow-hidden">
+          <div className="rounded-xl border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)] divide-y divide-[var(--ug-border-subtle)] overflow-hidden">
             {topPriorities.map((item, idx) => {
               const isPrimary = idx === 0;
               const isBusy = Boolean(execBusyId && item.execActionId && execBusyId.startsWith(item.execActionId));
@@ -703,14 +701,14 @@ export function HomeWorkspace({
                   key={item.id}
                   className={`px-4 sm:px-5 py-3.5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${
                     isPrimary
-                      ? "bg-[var(--ug-surface-2)]/45 border-l-2 border-l-[var(--ug-accent)] hover:bg-[var(--ug-surface-2)]/70"
-                      : "hover:bg-[var(--ug-surface-hover)]/35"
+                      ? "bg-[var(--ug-surface-2)] border-l-2 border-l-[var(--ug-accent)] hover:bg-[var(--ug-surface-hover)]"
+                      : "hover:bg-[var(--ug-surface-hover)]"
                   }`}
                 >
                   <div className="flex items-start gap-3 min-w-0">
                     <span
                       className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
-                        isPrimary ? "bg-[var(--ug-accent)]" : "bg-[var(--ug-text-muted)]/45"
+                        isPrimary ? "bg-[var(--ug-accent)]" : "bg-[var(--ug-border-strong)]"
                       }`}
                       aria-hidden="true"
                     />
@@ -769,7 +767,7 @@ export function HomeWorkspace({
             e.preventDefault();
             submitAskUnion();
           }}
-          className="rounded-xl border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)]/80 px-3 py-1.5 flex items-center gap-2.5 focus-within:border-[var(--ug-accent)] transition"
+          className="rounded-xl border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)] px-3 py-1.5 flex items-center gap-2.5 focus-within:border-[var(--ug-accent)] transition"
         >
           <Sparkles className="w-4 h-4 text-[var(--ug-text-muted)] shrink-0" aria-hidden="true" />
           <input
@@ -814,7 +812,7 @@ export function HomeWorkspace({
       </section>
 
       {/* 5. GRÁFICO PRINCIPAL ÚNICO — Visualização mais relevante para o período */}
-      <section aria-label="Análise principal do período" className="rounded-xl border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)]/80 p-5 sm:p-6 space-y-4">
+      <section aria-label="Análise principal do período" className="rounded-xl border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)] p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5">
             <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">

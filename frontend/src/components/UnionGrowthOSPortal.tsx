@@ -1203,7 +1203,7 @@ export default function UnionGrowthOSPortal() {
                   setActiveTenantId(nextId);
                 }
               }}
-              className="w-full min-h-[32px] bg-[var(--ug-surface)]/70 border border-transparent hover:border-[var(--ug-border-subtle)] focus:border-[var(--ug-border)] rounded-lg px-2 py-1 text-xs font-medium text-[var(--ug-text-secondary)] focus:outline-none transition"
+              className="w-full min-h-[32px] bg-[var(--ug-surface)] border border-transparent hover:border-[var(--ug-border-subtle)] focus:border-[var(--ug-border)] rounded-lg px-2 py-1 text-xs font-medium text-[var(--ug-text-secondary)] focus:outline-none transition"
             >
               {meData.available_tenants.map((t: any) => (
                 <option key={t.id} value={t.id}>
@@ -1236,8 +1236,8 @@ export default function UnionGrowthOSPortal() {
                     }}
                     className={`relative flex-1 flex items-center ${sidebarCollapsed ? "justify-center px-2" : "justify-between px-2.5"
                       } py-2 rounded-lg text-xs transition ${isAreaActive
-                        ? "bg-[var(--ug-surface-hover)]/80 text-[var(--ug-text-primary)] font-semibold"
-                        : "text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]/50 hover:text-[var(--ug-text-primary)] font-medium"
+                        ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-semibold"
+                        : "text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface)] hover:text-[var(--ug-text-primary)] font-medium"
                       }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -1472,7 +1472,7 @@ export default function UnionGrowthOSPortal() {
                   setCommandOpen(true);
                 }}
                 aria-label="Abrir busca global (Ctrl+K)"
-                className="h-8 min-w-[32px] sm:w-48 px-2 sm:px-2.5 rounded-lg border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)]/70 hover:bg-[var(--ug-surface-hover)] hover:border-[var(--ug-border)] text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] text-xs flex items-center justify-center sm:justify-between gap-2 transition"
+                className="h-8 min-w-[32px] sm:w-48 px-2 sm:px-2.5 rounded-lg border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)] hover:bg-[var(--ug-surface-hover)] hover:border-[var(--ug-border)] text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] text-xs flex items-center justify-center sm:justify-between gap-2 transition"
               >
                 <span className="inline-flex items-center gap-2 min-w-0">
                   <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -1769,7 +1769,7 @@ export default function UnionGrowthOSPortal() {
           {meData?.user?.must_change_password && (
             <div
               role="status"
-              className="max-w-5xl mx-auto px-3 py-1.5 rounded-lg bg-[var(--ug-surface)]/80 border border-[var(--ug-border-subtle)] flex items-center justify-between gap-3 text-xs"
+              className="max-w-5xl mx-auto px-3 py-1.5 rounded-lg bg-[var(--ug-surface)] border border-[var(--ug-border-subtle)] flex items-center justify-between gap-3 text-xs"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
