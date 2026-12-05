@@ -271,7 +271,8 @@ export function HomeWorkspace({
     delta?: string;
     deltaTone?: "positive" | "negative" | "neutral";
     context: string;
-    origin?: "IMPORTED" | "REAL";
+    originLabel?: string;
+    isImported?: boolean;
     onClick: () => void;
   }
 
@@ -285,8 +286,9 @@ export function HomeWorkspace({
         value: formatBRL(windowStats.revenueBrl),
         delta: windowStats.revDeltaLabel,
         deltaTone: windowStats.revDeltaTone,
-        origin: windowStats.revenueOrigin === "IMPORTED" ? "IMPORTED" : undefined,
-        context: `Custos ${formatBRL(windowStats.costBrl)} • Abrir Financeiro`,
+        originLabel: windowStats.revenueOrigin === "IMPORTED" ? "Importado" : "Dado real",
+        isImported: windowStats.revenueOrigin === "IMPORTED",
+        context: `Custos ${formatBRL(windowStats.costBrl)}`,
         onClick: () => onNavigate("finance"),
       });
     } else if (campaignsCount > 0) {
@@ -296,7 +298,8 @@ export function HomeWorkspace({
         value: String(campaignsCount),
         delta: readyContentCount > 0 ? pluralizePt(readyContentCount, "peça pronta", "peças prontas") : undefined,
         deltaTone: readyContentCount > 0 ? "positive" : "neutral",
-        context: "Ver campanhas e conteúdos",
+        originLabel: "Dado real",
+        context: "Campanhas e conteúdos",
         onClick: () => onNavigate("marketing"),
       });
     } else {
@@ -304,7 +307,8 @@ export function HomeWorkspace({
         key: "revenue_empty",
         label: "Receita registrada",
         value: formatBRL(0),
-        context: "Sem receitas no período • Registrar no Financeiro",
+        originLabel: "Dado real",
+        context: "Registrar no Financeiro",
         onClick: () => onNavigate("finance"),
       });
     }
@@ -318,6 +322,7 @@ export function HomeWorkspace({
           : pluralizePt(windowStats.leadsCount, "lead", "leads"),
       delta: windowStats.leadsDeltaLabel,
       deltaTone: windowStats.leadsDeltaTone,
+      originLabel: "Dado real",
       context: `${pluralizePt(windowStats.leadsCount, "lead real", "leads reais")} • ${pluralizePt(
         windowStats.openDealsCount,
         "negociação ativa",
@@ -332,7 +337,8 @@ export function HomeWorkspace({
       value: `${gs.score}/${gs.max_score || 100}`,
       delta: gs.score >= 70 ? "Saudável" : `${Math.max(0, 70 - gs.score)} pts p/ meta`,
       deltaTone: gs.score >= 70 ? "positive" : "neutral",
-      context: "Ver diagnóstico em 12 dimensões",
+      originLabel: "Auditado",
+      context: "Diagnóstico em 12 dimensões",
       onClick: () => setHealthDrawerOpen(true),
     });
 
@@ -591,39 +597,53 @@ export function HomeWorkspace({
 
       {/* 2. INDICADORES PRINCIPAIS — Máximo 3 KPIs limpos (Stripe / Ramp) */}
       <section aria-label="Indicadores principais">
-        <div className="rounded-2xl border border-[var(--ug-border)] bg-[var(--ug-surface)] grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--ug-border-subtle)] overflow-hidden">
+        <div className="rounded-xl border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)]/80 grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--ug-border-subtle)] overflow-hidden">
           {primaryKpis.map((kpi) => {
-            const deltaToneClass =
+            const deltaTextClass =
               kpi.deltaTone === "positive"
-                ? "text-[var(--ug-success-fg)] bg-[var(--ug-success-bg)]"
+                ? "text-[var(--ug-success-fg)]"
                 : kpi.deltaTone === "negative"
-                  ? "text-[var(--ug-danger-fg)] bg-[var(--ug-danger-bg)]"
-                  : "text-[var(--ug-text-secondary)] bg-[var(--ug-surface-2)]";
+                  ? "text-[var(--ug-danger-fg)]"
+                  : "text-[var(--ug-text-muted)]";
             return (
               <button
                 key={kpi.key}
                 type="button"
                 onClick={kpi.onClick}
-                className="min-w-0 px-4 py-3 md:px-5 md:py-5 text-left flex md:block items-center justify-between gap-3 md:space-y-2 hover:bg-[var(--ug-surface-hover)]/60 transition cursor-pointer"
+                className="min-w-0 px-4 py-3.5 md:px-6 md:py-5 text-left flex md:block items-center justify-between gap-3 md:space-y-2.5 hover:bg-[var(--ug-surface-hover)]/45 transition cursor-pointer"
               >
                 <div className="min-w-0 space-y-0.5 md:space-y-0 md:flex md:items-center md:justify-between md:gap-2">
                   <span className="text-xs font-medium text-[var(--ug-text-muted)] block truncate">
                     {kpi.label}
                   </span>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    {kpi.origin === "IMPORTED" && <OriginBadge origin="IMPORTED" />}
+                  <div className="flex items-center gap-2">
+                    {kpi.originLabel && (
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${
+                          kpi.isImported ? "text-[var(--ug-info-fg)]" : "text-[var(--ug-text-muted)]"
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            kpi.isImported ? "bg-sky-500" : "bg-[var(--ug-border-strong)]"
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span>{kpi.originLabel}</span>
+                      </span>
+                    )}
                     <span className="text-xs text-[var(--ug-text-muted)] truncate md:hidden">
-                      {kpi.context}
+                      • {kpi.context}
                     </span>
                   </div>
                 </div>
 
                 <div className="flex flex-col items-end md:items-baseline md:flex-row md:flex-wrap gap-1 md:gap-2.5 shrink-0">
-                  <span className="text-lg sm:text-2xl md:text-[26px] font-semibold tracking-tight text-[var(--ug-text-primary)] tabular-nums">
+                  <span className="text-xl sm:text-2xl md:text-[28px] font-semibold tracking-tight text-[var(--ug-text-primary)] tabular-nums leading-none">
                     {kpi.value}
                   </span>
                   {kpi.delta && (
-                    <span className={`px-2 py-0.5 rounded-full text-xs font-medium tabular-nums shrink-0 ${deltaToneClass}`}>
+                    <span className={`text-xs font-medium tabular-nums shrink-0 ${deltaTextClass}`}>
                       {kpi.delta}
                     </span>
                   )}
@@ -638,7 +658,7 @@ export function HomeWorkspace({
         </div>
       </section>
 
-      {/* 3. SEÇÃO CENTRAL — PRIORIDADES (Máximo 3 ações relevantes) */}
+      {/* 3. SEÇÃO CENTRAL — PRIORIDADES (Máximo 3 ações, destaque claro na #1) */}
       <section aria-label="Prioridades" className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
@@ -655,7 +675,7 @@ export function HomeWorkspace({
         </div>
 
         {topPriorities.length === 0 ? (
-          <div className="rounded-2xl border border-[var(--ug-border)] bg-[var(--ug-surface)] px-5 py-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-xl border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)]/80 px-5 py-5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <CheckCircle2 className="w-5 h-5 text-[var(--ug-success-fg)] shrink-0" aria-hidden="true" />
               <div className="min-w-0">
@@ -668,33 +688,44 @@ export function HomeWorkspace({
             <button
               type="button"
               onClick={() => onNavigate("crm")}
-              className="min-h-[34px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-text-secondary)] transition"
+              className="min-h-[32px] px-3 py-1.5 rounded-lg border border-[var(--ug-border-subtle)] hover:border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-text-secondary)] transition"
             >
               Abrir CRM
             </button>
           </div>
         ) : (
-          <div className="rounded-2xl border border-[var(--ug-border)] bg-[var(--ug-surface)] divide-y divide-[var(--ug-border-subtle)] overflow-hidden">
-            {topPriorities.map((item) => {
-              const dotClass =
-                item.urgency === "HIGH"
-                  ? "bg-amber-400"
-                  : item.urgency === "MEDIUM"
-                    ? "bg-indigo-400"
-                    : "bg-emerald-400";
+          <div className="rounded-xl border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)]/80 divide-y divide-[var(--ug-border-subtle)] overflow-hidden">
+            {topPriorities.map((item, idx) => {
+              const isPrimary = idx === 0;
               const isBusy = Boolean(execBusyId && item.execActionId && execBusyId.startsWith(item.execActionId));
               return (
                 <div
                   key={item.id}
-                  className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[var(--ug-surface-hover)]/45 transition"
+                  className={`px-4 sm:px-5 py-3.5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${
+                    isPrimary
+                      ? "bg-[var(--ug-surface-2)]/45 border-l-2 border-l-[var(--ug-accent)] hover:bg-[var(--ug-surface-2)]/70"
+                      : "hover:bg-[var(--ug-surface-hover)]/35"
+                  }`}
                 >
                   <div className="flex items-start gap-3 min-w-0">
-                    <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${dotClass}`} aria-hidden="true" />
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="text-sm font-medium text-[var(--ug-text-primary)]">
-                        {item.what}
+                    <span
+                      className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
+                        isPrimary ? "bg-[var(--ug-accent)]" : "bg-[var(--ug-text-muted)]/45"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium text-[var(--ug-text-primary)] leading-snug">
+                          {item.what}
+                        </span>
+                        {isPrimary && (
+                          <span className="text-xs font-medium text-[var(--ug-accent-fg)]">
+                            • Principal
+                          </span>
+                        )}
                       </div>
-                      <p className="text-xs text-[var(--ug-text-muted)] line-clamp-1">
+                      <p className="text-xs text-[var(--ug-text-muted)] leading-relaxed line-clamp-2 sm:line-clamp-1">
                         {item.why}
                       </p>
                     </div>
@@ -710,11 +741,19 @@ export function HomeWorkspace({
                         onNavigate(item.targetView);
                       }
                     }}
-                    className="self-start sm:self-auto min-h-[34px] px-3.5 py-1.5 rounded-lg border border-[var(--ug-border)] hover:border-[var(--ug-border-strong)] bg-[var(--ug-bg)] hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-text-primary)] inline-flex items-center gap-1.5 shrink-0 transition"
+                    className={`self-start sm:self-auto min-h-[32px] px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 shrink-0 transition ${
+                      isPrimary
+                        ? "bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm"
+                        : "border border-[var(--ug-border-subtle)] hover:border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)]"
+                    }`}
                   >
-                    {item.execActionId && <Play className="w-3 h-3 text-[var(--ug-accent-fg)]" aria-hidden="true" />}
+                    {item.execActionId && (
+                      <Play className={`w-3 h-3 ${isPrimary ? "text-white" : "text-[var(--ug-text-muted)]"}`} aria-hidden="true" />
+                    )}
                     <span>{isBusy ? "Executando..." : item.actionLabel}</span>
-                    {!item.execActionId && <ArrowRight className="w-3 h-3 text-[var(--ug-text-muted)]" aria-hidden="true" />}
+                    {!item.execActionId && (
+                      <ArrowRight className={`w-3 h-3 ${isPrimary ? "text-white/90" : "text-[var(--ug-text-muted)]"}`} aria-hidden="true" />
+                    )}
                   </button>
                 </div>
               );
@@ -730,9 +769,9 @@ export function HomeWorkspace({
             e.preventDefault();
             submitAskUnion();
           }}
-          className="rounded-xl border border-[var(--ug-border)] bg-[var(--ug-surface)] px-3 py-2 flex items-center gap-2.5 focus-within:border-[var(--ug-accent)] transition"
+          className="rounded-xl border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)]/80 px-3 py-1.5 flex items-center gap-2.5 focus-within:border-[var(--ug-accent)] transition"
         >
-          <Sparkles className="w-4 h-4 text-[var(--ug-accent-fg)] shrink-0" aria-hidden="true" />
+          <Sparkles className="w-4 h-4 text-[var(--ug-text-muted)] shrink-0" aria-hidden="true" />
           <input
             id="ug-ask-union-input"
             value={askInput}
@@ -744,7 +783,11 @@ export function HomeWorkspace({
           <button
             type="submit"
             disabled={askBusy}
-            className="min-h-[32px] px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium inline-flex items-center gap-1.5 shrink-0 transition"
+            className={`min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 shrink-0 transition ${
+              askInput.trim().length > 0
+                ? "bg-indigo-600 hover:bg-indigo-500 text-white"
+                : "border border-[var(--ug-border-subtle)] bg-[var(--ug-surface-2)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)]"
+            }`}
           >
             <Send className="w-3 h-3" aria-hidden="true" />
             <span>{askBusy ? "Analisando..." : "Perguntar"}</span>
@@ -771,7 +814,7 @@ export function HomeWorkspace({
       </section>
 
       {/* 5. GRÁFICO PRINCIPAL ÚNICO — Visualização mais relevante para o período */}
-      <section aria-label="Análise principal do período" className="rounded-2xl border border-[var(--ug-border)] bg-[var(--ug-surface)] p-5 sm:p-6 space-y-4">
+      <section aria-label="Análise principal do período" className="rounded-xl border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)]/80 p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5">
             <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">

@@ -1,16 +1,38 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.7.1",
+  "current_version": "2.7.2",
   "semver": {
     "major": 2,
     "minor": 7,
-    "patch": 1
+    "patch": 2
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.7.1",
-  "phase": "HOME CLEAN REBUILD — EXPERIÊNCIA EXECUTIVA MINIMALISTA",
+  "git_tag": "v2.7.2",
+  "phase": "ONDA 3 — PREMIUM POLISH",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.7.2",
+      "git_tag": "v2.7.2",
+      "release_date": "2026-12-05",
+      "phase": "ONDA 3 — PREMIUM POLISH",
+      "title": "Acabamento Visual Premium (Linear / Stripe / Ramp / Vercel), Hierarquia da Prioridade #1, Segurança Persistente Discreta & Zero Duplicações",
+      "environment_default": "production",
+      "deploy_status": "PUBLISHED",
+      "features": [
+        "Acabamento de tipografia e proporção nos 3 KPIs principais: números com autoridade visual, redução de divisórias/bordas e indicadores discretos de origem (Importado vs Dado real)",
+        "Seção Prioridades com destaque claro para a ação principal (#1) e padronização de botões sem excesso de cores; Ask Union com cor de destaque sob demanda",
+        "Banner de segurança P0 convertido em tira discreta não-dispensável enquanto a pendência existir; cabeçalho alinhado sem redundância entre nome do produto e página"
+      ],
+      "fixes": [
+        "Eliminada duplicação entre favoritos padrão pré-preenchidos e a árvore principal da Sidebar, além do duplo título no topo da barra lateral",
+        "Corrigida abreviação desnecessária de contexto em largura mobile 360px no KPI financeiro e truncamento de cargo no rodapé da barra lateral"
+      ],
+      "security_improvements": [
+        "Impedida a dispensa permanente de pendência administrativa de segurança (must_change_password) sem a troca efetiva da senha, com backup PostgreSQL SHA-256 pré-deploy"
+      ],
+      "tests_summary": "pytest (58/58) + npx tsc --noEmit + npm run build + Onda 3 CDP E2E (Home, Navegação, Dark/Light, WCAG 2.2 AA & 5 Viewports)"
+    },
     {
       "version": "2.7.1",
       "git_tag": "v2.7.1",

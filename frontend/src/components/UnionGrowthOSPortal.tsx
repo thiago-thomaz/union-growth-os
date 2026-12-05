@@ -166,7 +166,6 @@ export default function UnionGrowthOSPortal() {
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
-  const [rotationDismissed, setRotationDismissed] = useState(false);
   const [currentPwdInput, setCurrentPwdInput] = useState("");
   const [newPwdInput, setNewPwdInput] = useState("");
   const [confirmPwdInput, setConfirmPwdInput] = useState("");
@@ -193,7 +192,7 @@ export default function UnionGrowthOSPortal() {
   const notifPopoverRef = useRef<HTMLDivElement | null>(null);
   const lastGoKeyAtRef = useRef<number>(0);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
-  const [favoriteIds, setFavoriteIds] = useState<LegacyMenuId[]>(["crm", "marketing", "ai_engines"]);
+  const [favoriteIds, setFavoriteIds] = useState<LegacyMenuId[]>([]);
   const [recentIds, setRecentIds] = useState<LegacyMenuId[]>(["overview"]);
   const [crmLeadFilter, setCrmLeadFilter] = useState("");
   const [campFilter, setCampFilter] = useState("");
@@ -937,7 +936,6 @@ export default function UnionGrowthOSPortal() {
       setNewPwdInput("");
       setConfirmPwdInput("");
       setPasswordModalOpen(false);
-      setRotationDismissed(true);
       await loadAllActiveData();
       showNotice(res?.message || "Senha atualizada e sessões anteriores revogadas com sucesso.");
     } catch (err: any) {
@@ -960,7 +958,7 @@ export default function UnionGrowthOSPortal() {
               <div className="text-sm font-semibold tracking-tight text-[var(--ug-text-primary)]">
                 UNION GROWTH OS
               </div>
-              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.7.1"} • Workspace Executivo</div>
+              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.7.2"} • Workspace Executivo</div>
             </div>
           </div>
           <button
@@ -1159,7 +1157,7 @@ export default function UnionGrowthOSPortal() {
         className={`fixed lg:sticky top-0 left-0 z-40 h-screen ug-sidebar border-r border-[var(--ug-border-subtle)] flex flex-col shrink-0 transition-all duration-200 ${sidebarCollapsed ? "w-16" : "w-60"
           } ${mobileMenuOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
       >
-        <div className="px-3 py-3 border-b border-[var(--ug-border-subtle)] space-y-2.5">
+        <div className="px-3 py-3 border-b border-[var(--ug-border-subtle)] space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="ug-contrast-lock h-7 w-7 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-xs text-white shrink-0">
@@ -1167,7 +1165,7 @@ export default function UnionGrowthOSPortal() {
               </div>
               {!sidebarCollapsed && (
                 <div className="min-w-0 font-semibold text-xs tracking-tight text-[var(--ug-text-primary)] truncate">
-                  UNION GROWTH OS
+                  Union Growth
                 </div>
               )}
             </div>
@@ -1205,7 +1203,7 @@ export default function UnionGrowthOSPortal() {
                   setActiveTenantId(nextId);
                 }
               }}
-              className="w-full min-h-[32px] bg-[var(--ug-surface)] border border-[var(--ug-border-subtle)] hover:border-[var(--ug-border)] rounded-lg px-2.5 py-1 text-xs font-medium text-[var(--ug-text-secondary)] focus:outline-none transition"
+              className="w-full min-h-[32px] bg-[var(--ug-surface)]/70 border border-transparent hover:border-[var(--ug-border-subtle)] focus:border-[var(--ug-border)] rounded-lg px-2 py-1 text-xs font-medium text-[var(--ug-text-secondary)] focus:outline-none transition"
             >
               {meData.available_tenants.map((t: any) => (
                 <option key={t.id} value={t.id}>
@@ -1216,7 +1214,7 @@ export default function UnionGrowthOSPortal() {
           )}
         </div>
 
-        <nav aria-label="Navegação principal" className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1">
+        <nav aria-label="Navegação principal" className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1.5">
           {PRIMARY_AREAS.map((area) => {
             const isAreaActive = currentAreaId === area.id;
             const isExpanded = expandedArea === area.id && !sidebarCollapsed && area.subtabs.length > 0;
@@ -1237,9 +1235,9 @@ export default function UnionGrowthOSPortal() {
                       }
                     }}
                     className={`relative flex-1 flex items-center ${sidebarCollapsed ? "justify-center px-2" : "justify-between px-2.5"
-                      } py-1.5 rounded-lg text-xs transition ${isAreaActive
-                        ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-semibold"
-                        : "text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)] hover:text-[var(--ug-text-primary)] font-medium"
+                      } py-2 rounded-lg text-xs transition ${isAreaActive
+                        ? "bg-[var(--ug-surface-hover)]/80 text-[var(--ug-text-primary)] font-semibold"
+                        : "text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]/50 hover:text-[var(--ug-text-primary)] font-medium"
                       }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -1380,7 +1378,7 @@ export default function UnionGrowthOSPortal() {
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-xs font-medium text-[var(--ug-text-primary)] truncate">
-                  {meData?.user?.full_name}
+                  {String(meData?.user?.full_name || "Executivo").split(" — ")[0]}
                 </div>
                 <div className="flex items-center gap-1.5 text-xs text-[var(--ug-text-muted)] truncate">
                   <span>{translateEnumLabel(meData?.user?.role, meData?.user?.role === "owner" ? "Proprietário" : meData?.user?.role)}</span>
@@ -1392,10 +1390,10 @@ export default function UnionGrowthOSPortal() {
                       closeAllOverlays("release");
                       setReleaseDrawerOpen(true);
                     }}
-                    aria-label={`Versão ${versionInfo?.version || "2.7.1"} — Abrir histórico de releases`}
+                    aria-label={`Versão ${versionInfo?.version || "2.7.2"} — Abrir histórico de releases`}
                     className="font-mono hover:text-[var(--ug-text-primary)] hover:underline transition"
                   >
-                    v{versionInfo?.version || "2.7.1"}
+                    v{versionInfo?.version || "2.7.2"}
                     <span className="sr-only"> • {versionInfo?.environment_label || "PRODUCTION"}</span>
                   </button>
                 </div>
@@ -1430,20 +1428,20 @@ export default function UnionGrowthOSPortal() {
       <div className="flex-1 flex flex-col min-w-0">
         {/* TOP HEADER EXECUTIVO MINIMALISTA (Busca + Notificações + Perfil/Configurações) */}
         <header className="sticky top-0 z-30 ug-bg/90 border-b border-[var(--ug-border-subtle)] backdrop-blur-md">
-          <div className="px-4 lg:px-8 h-14 flex items-center justify-between gap-3">
+          <div className="px-4 lg:px-8 h-12 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Abrir menu de navegação"
-                className="lg:hidden min-w-[36px] min-h-[36px] p-1.5 rounded-lg border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)] flex items-center justify-center shrink-0"
+                className="lg:hidden min-w-[32px] min-h-[32px] p-1.5 rounded-lg text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)] flex items-center justify-center shrink-0 transition"
               >
                 <Menu className="w-4 h-4" />
               </button>
               {activeMenu === "overview" ? (
                 <div
                   id="ug-header-view-title"
-                  className="text-sm font-medium text-[var(--ug-text-secondary)] truncate"
+                  className="text-xs font-medium text-[var(--ug-text-muted)] truncate"
                 >
                   Início
                 </div>
@@ -1455,17 +1453,17 @@ export default function UnionGrowthOSPortal() {
                   <span className="text-[var(--ug-text-muted)] hidden md:inline shrink-0">/</span>
                   <div
                     id="ug-header-view-title"
-                    className="text-sm font-semibold tracking-tight text-[var(--ug-text-primary)] truncate"
+                    className="text-xs font-semibold tracking-tight text-[var(--ug-text-primary)] truncate"
                   >
                     {currentAreaConfig?.subtabs?.find(
                       (s) => s.id === activeMenu || (s.id === "social" && activeMenu === "calendar")
-                    )?.label || (currentResourceMeta?.name || "UNION GROWTH OS").split(" — ")[0]}
+                    )?.label || (currentResourceMeta?.name || "Recursos").split(" — ")[0]}
                   </div>
                 </div>
               )}
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               {/* 1. Busca Global (Ctrl+K) */}
               <button
                 type="button"
@@ -1474,13 +1472,15 @@ export default function UnionGrowthOSPortal() {
                   setCommandOpen(true);
                 }}
                 aria-label="Abrir busca global (Ctrl+K)"
-                className="min-h-[34px] min-w-[34px] px-2.5 py-1.5 rounded-lg border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)] hover:bg-[var(--ug-surface-hover)] hover:border-[var(--ug-border)] text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] text-xs flex items-center justify-center gap-2 transition"
+                className="h-8 min-w-[32px] sm:w-48 px-2 sm:px-2.5 rounded-lg border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)]/70 hover:bg-[var(--ug-surface-hover)] hover:border-[var(--ug-border)] text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] text-xs flex items-center justify-center sm:justify-between gap-2 transition"
               >
-                <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">Buscar...</span>
-                <kbd className="hidden md:inline-block px-1.5 py-0.5 rounded bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] text-xs font-mono text-[var(--ug-text-muted)]">
-                  Ctrl+K
-                </kbd>
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span className="hidden sm:inline truncate">Buscar...</span>
+                </span>
+                <span className="hidden md:inline font-mono text-xs text-[var(--ug-text-muted)]">
+                  Ctrl K
+                </span>
               </button>
 
               {/* 2. Notificações */}
@@ -1494,13 +1494,14 @@ export default function UnionGrowthOSPortal() {
                   }}
                   aria-expanded={notificationsOpen}
                   aria-label={`Notificações e pendências (${pendingWorkCount})`}
-                  className="relative min-w-[34px] min-h-[34px] px-2 rounded-lg border border-[var(--ug-border-subtle)] hover:bg-[var(--ug-surface-hover)] hover:border-[var(--ug-border)] text-[var(--ug-text-secondary)] flex items-center justify-center transition"
+                  className="relative h-8 w-8 rounded-lg hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] flex items-center justify-center transition"
                 >
                   <Bell className="w-4 h-4 shrink-0" aria-hidden="true" />
                   {pendingWorkCount > 0 && (
-                    <span className="text-xs font-semibold text-[var(--ug-warning-fg)] tabular-nums">
-                      {pendingWorkCount}
-                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-[var(--ug-bg)]"
+                    />
                   )}
                 </button>
 
@@ -1582,7 +1583,7 @@ export default function UnionGrowthOSPortal() {
                   }}
                   aria-expanded={profileMenuOpen}
                   aria-label="Abrir menu de perfil e configurações"
-                  className="min-h-[34px] px-2 py-1 rounded-lg border border-[var(--ug-border-subtle)] hover:bg-[var(--ug-surface-hover)] hover:border-[var(--ug-border)] text-xs flex items-center gap-2 transition"
+                  className="h-8 px-1.5 rounded-lg hover:bg-[var(--ug-surface-hover)] text-xs flex items-center gap-2 transition"
                 >
                   <span className="h-6 w-6 rounded-full bg-indigo-600/20 text-[var(--ug-accent-fg)] font-semibold text-xs flex items-center justify-center shrink-0">
                     {userInitials}
@@ -1604,7 +1605,7 @@ export default function UnionGrowthOSPortal() {
                         {meData?.user?.full_name}
                       </div>
                       <div className="text-xs text-[var(--ug-text-muted)] truncate">
-                        {meData?.active_tenant?.brand_name || "Workspace"} • v{versionInfo?.version || "2.7.1"}
+                        {meData?.active_tenant?.brand_name || "Workspace"} • v{versionInfo?.version || "2.7.2"}
                       </div>
                     </div>
 
@@ -1713,7 +1714,7 @@ export default function UnionGrowthOSPortal() {
                         <History className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" />
                         <span>Notas de versão</span>
                       </span>
-                      <span className="font-mono text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.7.1"}</span>
+                      <span className="font-mono text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.7.2"}</span>
                     </button>
 
                     <div className="my-1 border-t border-[var(--ug-border-subtle)]" />
@@ -1765,37 +1766,28 @@ export default function UnionGrowthOSPortal() {
         </header>
 
         <main className="flex-1 overflow-y-auto px-4 py-5 lg:px-8 lg:py-6 space-y-5">
-          {meData?.user?.must_change_password && !rotationDismissed && (
+          {meData?.user?.must_change_password && (
             <div
               role="status"
-              className="max-w-5xl mx-auto px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-2 text-xs"
+              className="max-w-5xl mx-auto px-3 py-1.5 rounded-lg bg-[var(--ug-surface)]/80 border border-[var(--ug-border-subtle)] flex items-center justify-between gap-3 text-xs"
             >
               <div className="flex items-center gap-2 min-w-0">
-                <ShieldAlert className="w-3.5 h-3.5 text-[var(--ug-warning-fg)] shrink-0" aria-hidden="true" />
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
+                <ShieldAlert className="w-3.5 h-3.5 text-[var(--ug-text-muted)] shrink-0 hidden sm:inline" aria-hidden="true" />
                 <span className="text-[var(--ug-text-secondary)]">
-                  Segurança P0: atualize sua senha administrativa.
+                  Pendência de Segurança P0: atualize sua senha administrativa.
                 </span>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    closeAllOverlays("password");
-                    setPasswordModalOpen(true);
-                  }}
-                  className="font-semibold text-[var(--ug-warning-fg)] hover:underline transition"
-                >
-                  Atualizar agora
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRotationDismissed(true)}
-                  aria-label="Dispensar aviso de senha"
-                  className="p-1 rounded text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] transition"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  closeAllOverlays("password");
+                  setPasswordModalOpen(true);
+                }}
+                className="font-medium text-[var(--ug-accent-fg)] hover:underline whitespace-nowrap shrink-0 transition"
+              >
+                Atualizar senha →
+              </button>
             </div>
           )}
 

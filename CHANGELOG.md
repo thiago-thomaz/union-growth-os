@@ -1,5 +1,13 @@
 # Changelog — UNION GROWTH OS
 
+## [2.7.2 — ONDA 3 — PREMIUM POLISH] — 2026-12-05
+
+### Refinamento Visual Final da Experiência Executiva
+- **Banner de Segurança Discreto & Persistente (`UnionGrowthOSPortal.tsx`)**: Reduzido em altura e peso visual para tira sutil de linha única, mantendo acesso à troca de senha e impedindo descarte permanente sem resolução da pendência.
+- **Cabeçalho & Sidebar (`UnionGrowthOSPortal.tsx`)**: Removida redundância entre nome do produto e título da página, alinhados controles do topo em altura uniforme sem bordas redundantes, eliminada pré-população duplicada de favoritos na Sidebar e limpo o nome do operador no rodapé.
+- **KPIs & Prioridades (`HomeWorkspace.tsx`)**: Refinadas proporções e tipografia dando protagonismo ao valor numérico, removidas cápsulas decorativas redundantes mantendo indicador claro `Importado` / `Dado real`, destacada visualmente a Prioridade #1 com botões padronizados e moderação cromática no Ask Union.
+- **Versionamento & Qualidade**: SemVer avançado para `v2.7.2` preservando `v2.7.0` e `v2.7.1`, acompanhado da suíte E2E dedicada `scripts/onda3_home_polish_cdp_e2e.py`.
+
 ## [2.7.1 — HOME CLEAN REBUILD] — 2026-12-05
 
 ### Experiência Executiva Minimalista (Home, Sidebar & Header)
