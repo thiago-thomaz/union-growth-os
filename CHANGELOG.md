@@ -1,5 +1,19 @@
 # Changelog — UNION GROWTH OS
 
+## [2.9.0 — WHATSAPP EXPERIENCE 2.0 + LEAD DISCOVERY 2.0] — 2026-12-06
+
+### Reconstrução Completa da Central de WhatsApp e Busca Inteligente de Contatos
+- **Prospecção Inteligente (`backend/app/services/local_leads/connectors.py`, `google_places.py`, `phone_and_scoring.py`, `engine.py`, `LocalLeadsAIWorkspace.tsx`)**:
+  - Parser de busca natural (`Oficinas mecânicas em Bauru - SP`, etc.) com 22+ categorias brasileiras mapeadas para tags OSM estruturadas.
+  - Descoberta gratuita com `Overpass` resiliente (espelhos saudáveis + backoff), `Nominatim` com `viewbox`/`bounded=1`/`countrycodes=br`/`extratags=1`, `Photon` com `bbox` estrito, `OSM API v0.6` e enriquecimento ético sob demanda em sites oficiais (`robots.txt` + extração de e-mail, telefone, CEP e `wa.me` com proteção SSRF).
+  - Conector oficial **Google Places API (New)** (`places:searchText` e Place Details com `X-Goog-FieldMask` controlado e paginação `nextPageToken`) protegido por tranca financeira obrigatória (`GOOGLE_PLACES_BILLING_AUTHORIZED=False`, 7 estados explícitos, cota diária e aviso prévio de SKU), retenção máxima de 30 dias para coordenadas protegidas e bloqueio de redistribuição em massa no CSV.
+  - Deduplicação inteligente multi-critério (Place ID, ID de fonte, domínio excluindo hosts sociais, telefone E.164 e nome+endereço marcando `POSSIBLE_DUPLICATE` com revisão explícita) e promoção em lote para o CRM sem marcar consentimento WhatsApp automaticamente.
+- **Central de WhatsApp 2.0 (`whatsapp_provider.py`, `local_leads_routes.py`, `WhatsAppCentralWorkspace.tsx`)**:
+  - Nova página dedicada (**Comercial → Central de WhatsApp**) com 7 abas: `Visão geral`, `Conversas`, assistente `Nova mensagem` em 8 passos com modal obrigatório `CONFIRMAR ENVIO`, `Modelos`, `Fila`, `Histórico` e `Configurações` guiadas passo a passo (`envio automático` desativado por padrão).
+  - Suporte completo ao **Modo Manual Assistido** (`https://wa.me/...` + confirmação auditável explícita `Confirmar envio manual`) e **API Oficial Meta Cloud** com validação real (`/{phone_number_id}` e `/{waba_id}/message_templates`).
+  - Endpoint oficial de webhook `GET/POST /api/v1/webhooks/whatsapp` com verificação HMAC-SHA256 (`X-Hub-Signature-256`), atualização real de entrega/leitura (`ACCEPTED_BY_PROVIDER` → `DELIVERED` → `READ`), `WHATSAPP_CONFIRMED`, registro de respostas e opt-out automático ao receber `SAIR`.
+- **Suíte & Qualidade**: Nova suíte `backend/tests/test_whatsapp_and_discovery_v290.py` integrada ao `pytest backend/tests/ -v`.
+
 ## [2.8.3 — SECURITY & TENANT ISOLATION HARDENING] — 2026-12-05
 
 ### Correções Críticas de Isolamento Multi-Tenant, Autorização & Proteção Anti-Brute-Force

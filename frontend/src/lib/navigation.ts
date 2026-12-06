@@ -22,6 +22,7 @@ export type LegacyMenuId =
   | "growth"
   | "crm"
   | "local_leads"
+  | "whatsapp"
   | "commercial"
   | "competitors"
   | "finance"
@@ -100,7 +101,8 @@ export const PRIMARY_AREAS: AreaConfig[] = [
     primaryCtaTarget: "crm",
     subtabs: [
       { id: "crm", label: "Leads & CRM", shortDesc: "Captação LGPD, qualificação e pontuação automática", legacyNum: "13" },
-      { id: "local_leads", label: "Prospecção Local IA", shortDesc: "Descoberta responsável, consentimento LGPD e WhatsApp", legacyNum: "13L" },
+      { id: "local_leads", label: "Prospecção Inteligente", shortDesc: "Busca no Google Places e fontes abertas com deduplicação", legacyNum: "13L" },
+      { id: "whatsapp", label: "Central de WhatsApp", shortDesc: "Conversas, fluxo guiado, modelos, fila e API Meta", legacyNum: "13W" },
       { id: "commercial", label: "Pipeline & Vendas", shortDesc: "Funil comercial e negociações ativas", legacyNum: "14" },
       { id: "multibusiness", label: "Propostas, Contratos & 3 Unidades", shortDesc: "Propostas PDF, ofertas e cobranças", legacyNum: "17M" },
       { id: "cs", label: "Relacionamento & CS", shortDesc: "Satisfação, saúde do cliente e retenção", legacyNum: "17" },
@@ -161,7 +163,8 @@ export const RESOURCE_CATALOG: ResourceCatalogItem[] = [
   { id: "overview", area: "inicio", category: "Início & Trabalho", legacyNum: "01", name: "Início — Workspace Executivo", description: "Prioridades de hoje, ASK UNION, metas e oportunidades reais.", keywords: ["inicio", "home", "dashboard", "visao geral", "kpis"], statusHint: "OPERATIONAL" },
   { id: "my_work", area: "meu_trabalho", category: "Início & Trabalho", legacyNum: "NEW", name: "Trabalho", description: "Fila unificada de tarefas, aprovações, alertas e execuções da IA.", keywords: ["trabalho", "meu trabalho", "tarefas", "pendencias", "inbox", "acoes"], statusHint: "OPERATIONAL" },
   { id: "crm", area: "comercial", category: "Comercial", legacyNum: "13", name: "Leads & CRM", description: "Cadastro de leads com LGPD, qualificação e pontuação automática.", keywords: ["crm", "leads", "contatos", "lgpd", "scoring"], statusHint: "OPERATIONAL" },
-  { id: "local_leads", area: "comercial", category: "Comercial", legacyNum: "13L", name: "Union Local Leads AI", description: "Descoberta local responsável, normalização de telefones, qualificação e WhatsApp com consentimento LGPD.", keywords: ["prospeccao", "local", "empresas", "whatsapp", "lgpd", "eletricista", "encanador", "servicos"], statusHint: "OPERATIONAL" },
+  { id: "local_leads", area: "comercial", category: "Comercial", legacyNum: "13L", name: "Prospecção Inteligente", description: "Encontre empresas no Google Places oficial e fontes abertas com deduplicação e envio para CRM.", keywords: ["prospeccao", "empresas", "contatos", "google places", "openstreetmap", "lgpd", "oficinas"], statusHint: "OPERATIONAL" },
+  { id: "whatsapp", area: "comercial", category: "Comercial", legacyNum: "13W", name: "Central de WhatsApp", description: "Central comercial com conversas, envio guiado em 8 etapas, modelos, fila e configuração Meta Cloud API.", keywords: ["whatsapp", "mensagens", "conversas", "modelos", "fila", "meta", "atendimento"], statusHint: "OPERATIONAL" },
   { id: "commercial", area: "comercial", category: "Comercial", legacyNum: "14", name: "Pipeline de Vendas", description: "Gestão visual de negociações por etapa do funil.", keywords: ["pipeline", "vendas", "deals", "negociacoes", "funil"], statusHint: "OPERATIONAL" },
   { id: "multibusiness", area: "comercial", category: "Comercial", legacyNum: "17M", name: "Propostas, Contratos & 3 Unidades", description: "Propostas PDF seguras, contratos, cobranças Sandbox e entregas.", keywords: ["multinegocio", "propostas", "pdf", "contratos", "pagamentos", "landing pages", "unidades"], statusHint: "SANDBOX_MODE" },
   { id: "cs", area: "comercial", category: "Comercial", legacyNum: "17", name: "Relacionamento & CS", description: "Satisfação NPS/CSAT, detecção de risco e retenção.", keywords: ["cs", "customer success", "nps", "csat", "churn", "clientes"], statusHint: "OPERATIONAL" },

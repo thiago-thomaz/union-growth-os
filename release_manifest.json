@@ -1,16 +1,40 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.8.3",
+  "current_version": "2.9.0",
   "semver": {
     "major": 2,
-    "minor": 8,
-    "patch": 3
+    "minor": 9,
+    "patch": 0
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.8.3",
-  "phase": "FASE 28.3 — SECURITY & TENANT ISOLATION HARDENING",
+  "git_tag": "v2.9.0",
+  "phase": "WHATSAPP EXPERIENCE 2.0 + LEAD DISCOVERY 2.0",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.9.0",
+      "git_tag": "v2.9.0",
+      "release_date": "2026-12-06",
+      "phase": "WHATSAPP EXPERIENCE 2.0 + LEAD DISCOVERY 2.0",
+      "title": "Reconstrução Completa da Central de WhatsApp 2.0, Prospecção Inteligente (Fontes Abertas + Google Places Oficial com Governança Financeira), Enriquecimento Ético de E-mail e Webhooks Meta HMAC-SHA256",
+      "environment_default": "production",
+      "deploy_status": "PUBLISHED",
+      "features": [
+        "Nova Central de WhatsApp dedicada (7 abas: Visão geral, Conversas, assistente Nova mensagem em 8 passos, Modelos, Fila, Histórico e Configurações guiadas) com suporte a Modo Manual Assistido (wa.me + confirmação auditável) e API Oficial Meta",
+        "Prospecção Inteligente multi-fonte: busca natural estruturada em Nominatim/Overpass/Photon com bounding box regional, API v0.6 OSM, enriquecimento sob demanda de site oficial (robots.txt + telefone/e-mail/wa.me) e integração opcional oficial Google Places API (New) bloqueada por padrão até autorização financeira explícita",
+        "Deduplicação inteligente multi-critério (Place ID, domínio excluindo redes sociais, telefone E.164 e similaridade nome+endereço marcando POSSIBLE_DUPLICATE) e promoção individual/em lote para CRM sem inferir consentimento WhatsApp"
+      ],
+      "fixes": [
+        "Substituído espelho Overpass instável (DNS offline) e corrigida busca livre sem bbox no Photon que retornava resultados fora do país ou pátios ferroviários sem telefone",
+        "Corrigida validação whatsapp_business que testava /me em vez de /{phone_number_id} e /{waba_id}/message_templates",
+        "Eliminada falha silenciosa de pesquisa vazia com diagnóstico explícito por fonte e contagem transparente de empresas, telefones e duplicatas"
+      ],
+      "security_improvements": [
+        "Webhook oficial GET/POST /api/v1/webhooks/whatsapp com verificação HMAC-SHA256 (X-Hub-Signature-256), transição real de entrega/leitura e opt-out automático por palavra-chave SAIR",
+        "Conformidade Google Maps Platform: bloqueio rígido de uso sem chave e autorização explícita de faturamento, expurgo automático de coordenadas após 30 dias e bloqueio de redistribuição em massa via CSV"
+      ],
+      "tests_summary": "pytest backend/tests/ -v (93+ testes incluindo test_whatsapp_and_discovery_v290.py) + tsc --noEmit + npm run build + validação E2E Chrome"
+    },
     {
       "version": "2.8.3",
       "git_tag": "v2.8.3",

@@ -502,8 +502,36 @@ def test_integration_connection(db: Session, conn: IntegrationConnection) -> dic
             db.commit()
             return {"provider_key": pkey, "status": "ERROR", "connected": False, "message": conn.last_error}
 
-    # Real Meta / Instagram / Facebook / WhatsApp Graph API validation
-    if pkey in ("meta_business", "instagram", "facebook", "meta_ads", "whatsapp_business"):
+    # Google Places API (New) validation with mandatory billing authorization guard
+    if pkey == "google_places":
+        from app.services.local_leads.google_places import test_google_places_connection
+
+        res = test_google_places_connection(db, tenant_id=conn.tenant_id)
+        gov = res.get("governance") or {}
+        return {
+            "provider_key": pkey,
+            "status": conn.status,
+            "unified_status": "CONNECTED" if res.get("ok") else conn.status,
+            "connected": bool(res.get("ok")),
+            "governance_state": gov.get("state_code"),
+            "message": res.get("message", ""),
+        }
+
+    # Real WhatsApp Business Cloud API validation (validates phone_number_id + optional WABA templates)
+    if pkey == "whatsapp_business":
+        from app.services.local_leads.whatsapp_provider import OfficialMetaWhatsAppProvider
+
+        wa = OfficialMetaWhatsAppProvider(db, conn.tenant_id)
+        val = wa.validate_connection()
+        return {
+            "provider_key": pkey,
+            "status": conn.status,
+            "connected": bool(val.get("ok")),
+            "message": val.get("message", ""),
+        }
+
+    # Real Meta / Instagram / Facebook Graph API validation
+    if pkey in ("meta_business", "instagram", "facebook", "meta_ads"):
         token = str(
             creds.get("access_token")
             or creds.get("page_access_token")

@@ -1,17 +1,18 @@
-# UNION LOCAL LEADS AI — Documentação Técnica, Operacional e LGPD (v2.8.3)
+# UNION LOCAL LEADS AI & CENTRAL DE WHATSAPP — Documentação Técnica, Operacional e LGPD (v2.9.0)
 
 ## 1. Arquitetura do Módulo
 
 O **UNION LOCAL LEADS AI** integra-se nativamente ao **UNION GROWTH OS** sem criar sistemas paralelos, sem n8n e sem custos recorrentes extras:
 
 - **Camada de Domínio & Conectores (`backend/app/services/local_leads/`)**:
-  - `phone_and_scoring.py`: Normalização telefônica brasileira via `phonenumbers` (formato `E.164`, original, país, tipo de linha, validade estrutural) + `build_dedupe_fingerprint()` + `calculate_local_lead_quality_score()` (score objetivo `0–100` sem inferir presença no WhatsApp nem prever consentimento).
-  - `connectors.py`: Conectores oficiais e éticos herdados de `BaseConnector` com proteção anti-SSRF (`validate_public_http_url`), rate limit por fonte, cache persistente (`local_discovery_cache`), recusa automática diante de bloqueios CAPTCHA/`403` e recusa explícita a scraping do Google Maps/Google Search ou enumeração de números no WhatsApp.
-  - `whatsapp_provider.py`: Abstração `WhatsAppProvider` + `OfficialMetaWhatsAppProvider` (reutiliza credenciais criptografadas de `IntegrationConnection("whatsapp_business")` ou variáveis de ambiente). Quando não configurada, desativa envio automático (`PENDING_CONFIGURATION`) e disponibiliza links individuais `https://wa.me/...`.
-  - `engine.py`: Orquestração de buscas, deduplicação por `(tenant_id, phone_e164)` e `dedupe_fingerprint`, governança de consentimento/revogação LGPD, supressão permanente (`opt-out`), fila de comunicação com janela comercial e limites por hora/dia, promoção para `CRMLead`, exportação CSV protegida contra injeção de fórmulas (`=`, `+`, `-`, `@`) e auditoria em `AuditLog`.
+  - `phone_and_scoring.py`: Normalização telefônica brasileira via `phonenumbers` (`E.164`), normalização de domínio/endereço, deduplicação inteligente multi-critério (`Place ID`, source ID, domínio excluindo hosts sociais, telefone `E.164` e similaridade nome+endereço marcando `POSSIBLE_DUPLICATE`) e `calculate_local_lead_quality_score()`.
+  - `connectors.py`: Parser natural de prospecção + conectores abertos gratuitos (`Nominatim` estruturado com `viewbox`/`bounded=1`, `Overpass` com espelhos resilientes, `Photon` com `bbox` restrito, `OSM API v0.6`, `WebsiteConnector` com proteção SSRF e `robots.txt` para telefone, e-mail, CEP e `wa.me`, e `DirectoryConnector`).
+  - `google_places.py`: Conector oficial **Google Places API (New)** (`places:searchText` e Place Details com `X-Goog-FieldMask` controlado), bloqueado por padrão (`NAO_CONFIGURADO` até chave + `billing_authorized=true`), controle de cota diária, aviso de tarifação/SKU e política de expurgo de coordenadas protegidas em 30 dias.
+  - `whatsapp_provider.py`: **Central de WhatsApp 2.0** suportando Modo Manual Assistido (`https://wa.me/...` + confirmação manual auditável) e API Oficial Meta Cloud (`/{phone_number_id}`, `/{waba_id}/message_templates`, assinatura HMAC-SHA256 `X-Hub-Signature-256` em webhooks e opt-out automático `SAIR`).
+  - `engine.py`: Orquestração multi-fonte, revisão de possíveis duplicatas, enriquecimento sob demanda de site oficial, promoção individual e em lote para `CRMLead` sem inferir consentimento WhatsApp, fila com envio automático desativado por padrão e exportação CSV protegida contra redistribuição em massa de dados proprietários do Google.
   - `scheduler_jobs.py`: 8 rotinas autônomas nativas registradas no único `APScheduler` do sistema (`automation_scheduler.py`).
 - **Camada HTTP (`backend/app/api/routers/local_leads_routes.py`)**: Prefixo `/api/v1/local-leads` com autenticação JWT, escopo estrito `tenant_id`, controle RBAC (`owner`/`admin`/`manager` para mutações e exportação) e rate limit.
-- **Interface Executiva (`frontend/src/components/LocalLeadsAIWorkspace.tsx`)**: Acessível em **Comercial → Prospecção Local IA** e pela busca global (`Ctrl+K`). Compatível com Dark/Light Mode (WCAG 2.2 AA) e viewports desktop e mobile.
+- **Interface Executiva (`frontend/src/components/LocalLeadsAIWorkspace.tsx` e `WhatsAppCentralWorkspace.tsx`)**: Acessível em **Comercial → Prospecção Inteligente** e **Comercial → Central de WhatsApp** (busca global `Ctrl+K`), compatível com Dark/Light Mode (WCAG 2.2 AA) e viewports desktop/tablet/mobile.
 
 ## 2. Banco de Dados e Persistência
 
@@ -69,7 +70,8 @@ Todas opcionais e já declaradas em `.env.example` (nunca armazene segredos em c
 - `LOCAL_LEADS_USER_AGENT`: Identificação institucional enviada às APIs públicas abertas (Nominatim/Overpass e crawlers que respeitam `robots.txt`).
 - `LOCAL_LEADS_DIRECTORY_URL`: Endpoint HTTP(S) público opcional para diretório estruturado autorizado.
 - `LOCAL_LEADS_CACHE_TTL_HOURS`: Tempo de vida do cache local em horas (padrão `24`).
-- `WHATSAPP_BUSINESS_TOKEN` e `WHATSAPP_PHONE_NUMBER_ID`: Opcionais para uso global; o recomendado em multi-tenant é armazenar via **Integrações** no cofre criptografado Fernet (`provider_key="whatsapp_business"`).
+- `WHATSAPP_BUSINESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN` e `WHATSAPP_APP_SECRET`: Opcionais para a API Oficial Meta Cloud e assinatura HMAC-SHA256 do webhook `/api/v1/webhooks/whatsapp`.
+- `GOOGLE_PLACES_API_KEY`, `GOOGLE_PLACES_BILLING_AUTHORIZED` (`false` por padrão) e `GOOGLE_PLACES_DAILY_CALL_LIMIT`: Governança financeira do Google Places API (New). Nenhum uso pago é ativado sem autorização explícita do operador.
 - `BACKUP_RETENTION_DAYS`, `BACKUP_MIN_KEPT` e `BACKUP_AUTO_PURGE_ENABLED`: Política de retenção dos snapshots JSON em `/app/data/backups` (volume Docker persistente no Coolify; padrão `30` dias, mínimo `5` backups mantidos e expurgo seguro habilitado), além de verificação sob demanda em `GET /api/v1/system/backups/{backup_file}/verify`.
 - `TRUST_PROXY_HEADERS` e `TRUSTED_PROXY_CIDRS`: Cadeia explícita de proxies confiáveis (Traefik/Coolify) para validação de `X-Forwarded-For` no login e rate limit (`LOGIN_MAX_FAILURES_PER_ACCOUNT`, `LOGIN_MAX_FAILURES_PER_IP`).
 - Isolamento Multi-Tenant estrito: `GET /api/v1/local-leads/routines` e `GET /api/v1/local-leads/metrics` filtram `LocalSchedulerRun` por `tenant_id`.

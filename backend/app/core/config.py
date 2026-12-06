@@ -21,7 +21,7 @@ def load_release_manifest() -> dict:
                 return json.loads(candidate.read_text(encoding="utf-8"))
             except Exception:
                 pass
-    return {"current_version": "2.8.3", "release_channel": "STABLE", "git_tag": "v2.8.3", "releases": []}
+    return {"current_version": "2.9.0", "release_channel": "STABLE", "git_tag": "v2.9.0", "releases": []}
 
 
 _MANIFEST = load_release_manifest()
@@ -29,7 +29,7 @@ _MANIFEST = load_release_manifest()
 
 class Settings(BaseSettings):
     APP_NAME: str = "UNION GROWTH OS"
-    APP_VERSION: str = str(_MANIFEST.get("current_version", "2.8.3"))
+    APP_VERSION: str = str(_MANIFEST.get("current_version", "2.9.0"))
     ENVIRONMENT: str = os.getenv("ENVIRONMENT") or (
         "production" if os.getenv("SOURCE_COMMIT", "local") not in ("", "local", "unknown") else "development"
     )
@@ -87,12 +87,17 @@ class Settings(BaseSettings):
     DATA_RETENTION_DAYS: int = 365
     RATE_LIMIT_PER_MINUTE: int = 600
 
-    # UNION LOCAL LEADS AI (v2.8.3 — 100% open-source/authorized connectors & WhatsApp Cloud opt-in)
-    LOCAL_LEADS_USER_AGENT: str = "UnionGrowthOS/2.8.3 (responsible-local-discovery; +https://automacao.projetosunion.cloud)"
+    # UNION LOCAL LEADS AI + WHATSAPP 2.0 (v2.9.0 — Google Places API New com trava financeira, fontes abertas & Meta Cloud API)
+    LOCAL_LEADS_USER_AGENT: str = "UnionGrowthOS/2.9.0 (responsible-local-discovery; +https://automacao.projetosunion.cloud)"
     LOCAL_LEADS_DIRECTORY_URL: str = ""
     LOCAL_LEADS_CACHE_TTL_HOURS: int = 24
+    GOOGLE_PLACES_API_KEY: str = ""
+    GOOGLE_PLACES_BILLING_AUTHORIZED: bool = False
+    GOOGLE_PLACES_DAILY_CALL_LIMIT: int = 25
     WHATSAPP_BUSINESS_TOKEN: str = ""
     WHATSAPP_PHONE_NUMBER_ID: str = ""
+    WHATSAPP_WEBHOOK_VERIFY_TOKEN: str = ""
+    WHATSAPP_APP_SECRET: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

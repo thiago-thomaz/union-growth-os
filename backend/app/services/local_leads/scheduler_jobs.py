@@ -299,9 +299,15 @@ def _exec_consent_audit(db: Session, tenant_id: int | None) -> tuple[int, str]:
                     if lead.status == "AUTHORIZED":
                         lead.status = "AWAITING_CONSENT"
                     audited += 1
-            if lead.retention_until and lead.retention_until < now and lead.status in ("NEW", "INCOMPLETE"):
-                lead.status = "NOT_INTERESTED"
-                audited += 1
+            if lead.retention_until and lead.retention_until < now:
+                # Termos Google Maps Platform: após 30 dias limpa coordenadas/cache mantendo apenas Place ID
+                if getattr(lead, "retention_policy_type", "") == "GOOGLE_MAPS_PLATFORM_LIMITED" and lead.latitude is not None:
+                    lead.latitude = None
+                    lead.longitude = None
+                    audited += 1
+                elif lead.status in ("NEW", "INCOMPLETE"):
+                    lead.status = "NOT_INTERESTED"
+                    audited += 1
         db.commit()
     return audited, f"Auditoria de consentimento/retenção LGPD: {audited} verificações aplicadas."
 

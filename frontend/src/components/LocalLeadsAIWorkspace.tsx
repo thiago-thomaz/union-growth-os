@@ -5,32 +5,29 @@ import {
   AlertTriangle,
   Building2,
   CheckCircle2,
-  ClipboardCopy,
+  Coins,
   Download,
   ExternalLink,
-  FileCheck2,
   Globe,
+  Mail,
   MapPin,
   MessageSquare,
   PauseCircle,
   Phone,
-  Play,
   PlayCircle,
-  Plus,
   RefreshCw,
   Search,
   Send,
   ShieldAlert,
   ShieldCheck,
-  SlidersHorizontal,
   Sparkles,
   Trash2,
   UserCheck,
+  UserPlus,
 } from "lucide-react";
 import {
   Drawer,
   EmptyState,
-  FilterTabBar,
   MetricStrip,
   ModalShell,
   PageHeaderShell,
@@ -41,18 +38,31 @@ import { formatDateBR } from "@/lib/formatters";
 import { translateEnumLabel } from "@/lib/plainLanguage";
 
 const PRESET_CATEGORIES = [
+  "Oficinas mecânicas",
+  "Clínicas odontológicas",
+  "Restaurantes",
+  "Contabilidades",
+  "Imobiliárias",
+  "Clínicas médicas",
+  "Advocacia",
+  "Academias",
+  "Salões de beleza",
+  "Farmácias",
+  "Pet shops",
+  "Supermercados",
   "Eletricistas",
   "Encanadores",
-  "Pedreiros",
-  "Pintores",
   "Técnicos de ar-condicionado",
-  "Mecânicos",
-  "Jardineiros",
   "Empresas de limpeza",
-  "Prestadores de manutenção",
 ];
 
-type TabId = "discovery" | "templates" | "communication" | "governance";
+const QUICK_SEARCH_EXAMPLES = [
+  { label: "Oficinas mecânicas em Bauru - SP", query: "Oficinas mecânicas em Bauru - SP", category: "Oficinas mecânicas", city: "Bauru", state: "SP" },
+  { label: "Clínicas odontológicas em Campinas - SP", query: "Clínicas odontológicas em Campinas - SP", category: "Clínicas odontológicas", city: "Campinas", state: "SP" },
+  { label: "Restaurantes em São Paulo - SP", query: "Restaurantes em São Paulo - SP", category: "Restaurantes", city: "São Paulo", state: "SP" },
+  { label: "Contabilidades em Ribeirão Preto - SP", query: "Contabilidades em Ribeirão Preto - SP", category: "Contabilidades", city: "Ribeirão Preto", state: "SP" },
+  { label: "Imobiliárias em Bauru - SP", query: "Imobiliárias em Bauru - SP", category: "Imobiliárias", city: "Bauru", state: "SP" },
+];
 
 export function LocalLeadsAIWorkspace({
   apiFetch,
@@ -61,6 +71,8 @@ export function LocalLeadsAIWorkspace({
   meData,
   showNotice,
   onReload,
+  onNavigate,
+  onOpenWhatsAppForLead,
 }: {
   apiFetch: (path: string, options?: RequestInit) => Promise<any>;
   token: string;
@@ -68,67 +80,67 @@ export function LocalLeadsAIWorkspace({
   meData: any;
   showNotice: (msg: string) => void;
   onReload: () => Promise<void>;
+  onNavigate?: (view: any) => void;
+  onOpenWhatsAppForLead?: (leadId: number) => void;
 }) {
-  const [activeTab, setActiveTab] = useState<TabId>("discovery");
   const [loading, setLoading] = useState(true);
   const [searching, setSearching] = useState(false);
+  const [busyAction, setBusyAction] = useState<string>("");
 
   const [metrics, setMetrics] = useState<any>(null);
+  const [gpStatus, setGpStatus] = useState<any>(null);
   const [leads, setLeads] = useState<any[]>([]);
   const [leadsTotal, setLeadsTotal] = useState(0);
   const [searches, setSearches] = useState<any[]>([]);
-  const [templates, setTemplates] = useState<any[]>([]);
-  const [queueItems, setQueueItems] = useState<any[]>([]);
-  const [suppressionItems, setSuppressionItems] = useState<any[]>([]);
-  const [routines, setRoutines] = useState<any[]>([]);
-  const [config, setConfig] = useState<any>(null);
+  const [lastSearchResult, setLastSearchResult] = useState<any>(null);
 
-  // Formulário de Descoberta Local
-  const [searchCity, setSearchCity] = useState("Campinas");
+  // Formulário de Pesquisa Simples ("Prospecção Inteligente")
+  const [queryText, setQueryText] = useState("");
+  const [searchCity, setSearchCity] = useState("Bauru");
   const [searchState, setSearchState] = useState("SP");
-  const [searchCategory, setSearchCategory] = useState("Eletricistas");
-  const [searchSubcategory, setSearchSubcategory] = useState("");
+  const [searchCountry, setSearchCountry] = useState("Brasil");
+  const [searchCategory, setSearchCategory] = useState("Oficinas mecânicas");
   const [searchRadius, setSearchRadius] = useState("15");
   const [searchMaxResults, setSearchMaxResults] = useState("20");
-  const [selectedSources, setSelectedSources] = useState<string[]>(["openstreetmap", "website", "directory"]);
+  const [selectedSources, setSelectedSources] = useState<string[]>(["openstreetmap", "website"]);
   const [seedUrlsText, setSeedUrlsText] = useState("");
   const [scheduleCron, setScheduleCron] = useState("");
 
-  // Filtros de Base
+  // Filtros de Tabela
   const [filterSearch, setFilterSearch] = useState("");
   const [filterCity, setFilterCity] = useState("");
   const [filterCategory, setFilterCategory] = useState("");
-  const [filterStatus, setFilterStatus] = useState("");
-  const [filterWaStatus, setFilterWaStatus] = useState("");
-  const [filterMinScore, setFilterMinScore] = useState("0");
+  const [filterHasPhone, setFilterHasPhone] = useState<string>("");
+  const [filterHasSite, setFilterHasSite] = useState<string>("");
+  const [filterHasEmail, setFilterHasEmail] = useState<boolean>(false);
+  const [filterPhoneValid, setFilterPhoneValid] = useState<string>("");
+  const [filterDupStatus, setFilterDupStatus] = useState<string>("");
+  const [filterSource, setFilterSource] = useState<string>("");
+  const [filterWaStatus, setFilterWaStatus] = useState<string>("");
 
-  // Drawer de Detalhe do Lead
+  // Seleção múltipla & Inclusão em Lote CRM
+  const [selectedLeadIds, setSelectedLeadIds] = useState<number[]>([]);
+  const [batchStage, setBatchStage] = useState("NEW_LEAD");
+  const [batchClassification, setBatchClassification] = useState("");
+  const [batchAssignee, setBatchAssignee] = useState("");
+
+  // Modal Controle Financeiro Google Places
+  const [gpModalOpen, setGpModalOpen] = useState(false);
+  const [gpApiKeyInput, setGpApiKeyInput] = useState("");
+  const [gpBillingAuth, setGpBillingAuth] = useState(false);
+  const [gpEnabled, setGpEnabled] = useState(true);
+  const [gpIncludeContacts, setGpIncludeContacts] = useState(true);
+  const [gpDailyLimit, setGpDailyLimit] = useState("25");
+
+  // Drawer Detalhes do Contato & Consentimento LGPD
   const [selectedLead, setSelectedLead] = useState<any>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [consentStatus, setConsentStatus] = useState<"GRANTED" | "REVOKED" | "PENDING">("GRANTED");
-  const [consentSource, setConsentSource] = useState("Formulário de solicitação comercial");
-  const [consentEvidence, setConsentEvidence] = useState("Solicitação confirmada pelo responsável comercial");
-  const [consentPurpose, setConsentPurpose] = useState("Apresentação e orçamento de serviços compatíveis via contato autorizado");
-  const [interactTemplateId, setInteractTemplateId] = useState<string>("");
-  const [interactMessage, setInteractMessage] = useState("");
-  const [lastPreparedInteract, setLastPreparedInteract] = useState<any>(null);
+  const [consentSource, setConsentSource] = useState("Solicitação comercial confirmada");
+  const [consentEvidence, setConsentEvidence] = useState("Autorização formal do responsável comercial");
+  const [consentPurpose, setConsentPurpose] = useState("Apresentação de serviços e atendimento autorizado via WhatsApp");
   const [leadNotesDraft, setLeadNotesDraft] = useState("");
   const [leadStatusDraft, setLeadStatusDraft] = useState("NEW");
-
-  // Modelos Comerciais
-  const [newTplOpen, setNewTplOpen] = useState(false);
-  const [tplName, setTplName] = useState("");
-  const [tplObjective, setTplObjective] = useState("");
-  const [tplCategoryKey, setTplCategoryKey] = useState("PRESENTATION");
-  const [tplBody, setTplBody] = useState(
-    "Olá {{nome_empresa}}, sou {{nome_operador}} ({{cidade}}). Conforme sua autorização sobre {{categoria}}, podemos seguir com os detalhes? Responda SAIR para cancelar."
-  );
-  const [editingTpl, setEditingTpl] = useState<any>(null);
-  const [previewTextByTpl, setPreviewTextByTpl] = useState<Record<number, string>>({});
-
-  // Configurações
-  const [cfgDraft, setCfgDraft] = useState<any>(null);
-  const [cfgBusy, setCfgBusy] = useState(false);
 
   const loadModuleData = useCallback(async () => {
     setLoading(true);
@@ -137,41 +149,48 @@ export function LocalLeadsAIWorkspace({
       if (filterSearch.trim()) qs.set("search", filterSearch.trim());
       if (filterCity.trim()) qs.set("city", filterCity.trim());
       if (filterCategory.trim()) qs.set("category", filterCategory.trim());
-      if (filterStatus) qs.set("status", filterStatus);
+      if (filterHasPhone === "true" || filterHasPhone === "false") qs.set("has_phone", filterHasPhone);
+      if (filterHasSite === "true" || filterHasSite === "false") qs.set("has_website", filterHasSite);
+      if (filterHasEmail) qs.set("has_email", "true");
+      if (filterPhoneValid === "true" || filterPhoneValid === "false") qs.set("phone_valid", filterPhoneValid);
+      if (filterDupStatus) qs.set("duplicate_status", filterDupStatus);
+      if (filterSource) qs.set("source_name", filterSource);
       if (filterWaStatus) qs.set("whatsapp_status", filterWaStatus);
-      if (Number(filterMinScore) > 0) qs.set("min_score", filterMinScore);
 
-      const [mRes, lRes, sRes, tRes, qRes, supRes, rRes, cRes] = await Promise.all([
+      const [mRes, gpRes, lRes, sRes] = await Promise.all([
         apiFetch("/api/v1/local-leads/metrics"),
+        apiFetch("/api/v1/local-leads/google-places/status"),
         apiFetch(`/api/v1/local-leads?${qs.toString()}`),
         apiFetch("/api/v1/local-leads/searches"),
-        apiFetch("/api/v1/local-leads/templates"),
-        apiFetch("/api/v1/local-leads/queue"),
-        apiFetch("/api/v1/local-leads/suppression"),
-        apiFetch("/api/v1/local-leads/routines"),
-        apiFetch("/api/v1/local-leads/config"),
       ]);
       setMetrics(mRes);
+      setGpStatus(gpRes);
+      setGpBillingAuth(Boolean(gpRes?.billing_authorized));
+      setGpEnabled(gpRes?.enabled !== false);
+      setGpIncludeContacts(gpRes?.include_contact_fields !== false);
+      setGpDailyLimit(String(gpRes?.daily_call_limit || 25));
       setLeads(lRes?.items || []);
       setLeadsTotal(lRes?.total || 0);
       setSearches(sRes?.items || []);
-      setTemplates(tRes?.items || []);
-      setQueueItems(qRes?.items || []);
-      setSuppressionItems(supRes?.items || []);
-      setRoutines(rRes?.items || []);
-      setConfig(cRes);
-      setCfgDraft((prev: any) =>
-        prev || {
-          ...cRes,
-          operator_phone: cRes?.operator_phone_e164 || "",
-        }
-      );
     } catch (err: any) {
-      showNotice(err?.message || "Erro ao carregar módulo Local Leads AI.");
+      showNotice(err?.message || "Erro ao carregar Prospecção Inteligente.");
     } finally {
       setLoading(false);
     }
-  }, [apiFetch, filterSearch, filterCity, filterCategory, filterStatus, filterWaStatus, filterMinScore, showNotice]);
+  }, [
+    apiFetch,
+    filterSearch,
+    filterCity,
+    filterCategory,
+    filterHasPhone,
+    filterHasSite,
+    filterHasEmail,
+    filterPhoneValid,
+    filterDupStatus,
+    filterSource,
+    filterWaStatus,
+    showNotice,
+  ]);
 
   useEffect(() => {
     loadModuleData();
@@ -183,21 +202,16 @@ export function LocalLeadsAIWorkspace({
       setSelectedLead(detail);
       setLeadNotesDraft(detail?.notes || "");
       setLeadStatusDraft(detail?.status || "NEW");
-      setLastPreparedInteract(null);
-      const firstApproved = templates.find((t) => t.approved_by_operator);
-      if (firstApproved && !interactTemplateId) {
-        setInteractTemplateId(String(firstApproved.id));
-      }
       setDrawerOpen(true);
     } catch (err: any) {
-      showNotice(err?.message || "Erro ao carregar detalhes do lead.");
+      showNotice(err?.message || "Erro ao abrir detalhes da empresa.");
     }
   };
 
   const handleRunSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!searchCity.trim() || !searchCategory.trim()) {
-      showNotice("Informe cidade e categoria profissional.");
+    if (!queryText.trim() && (!searchCity.trim() || !searchCategory.trim())) {
+      showNotice("Descreva o que deseja encontrar ou informe cidade e categoria.");
       return;
     }
     setSearching(true);
@@ -209,10 +223,11 @@ export function LocalLeadsAIWorkspace({
       const res = await apiFetch("/api/v1/local-leads/search", {
         method: "POST",
         body: JSON.stringify({
+          query_text: queryText.trim(),
           city: searchCity.trim(),
           state: searchState.trim(),
+          country: searchCountry.trim() || "Brasil",
           category: searchCategory.trim(),
-          subcategory: searchSubcategory.trim(),
           radius_km: Number(searchRadius) || 15,
           max_results: Math.max(1, Math.min(100, Number(searchMaxResults) || 20)),
           sources: selectedSources.length > 0 ? selectedSources : ["openstreetmap"],
@@ -220,50 +235,136 @@ export function LocalLeadsAIWorkspace({
           schedule_cron: scheduleCron.trim(),
         }),
       });
-      showNotice(
-        `Descoberta concluída: ${res?.found_count ?? 0} empresas (${res?.new_count ?? 0} novas, ${res?.duplicate_count ?? 0} duplicadas).`
-      );
+      setLastSearchResult(res);
+      if (res?.found_count > 0) {
+        showNotice(
+          `Pesquisa concluída: ${res.found_count} empresas (${res.new_count} novas, ${res.valid_phone_count} telefones válidos).`
+        );
+      } else {
+        showNotice(res?.helpful_explanation || "Pesquisa concluída sem resultados nessas fontes.");
+      }
       await loadModuleData();
     } catch (err: any) {
-      showNotice(err?.message || "Erro ao executar descoberta local.");
+      showNotice(err?.message || "Erro ao executar pesquisa de empresas.");
     } finally {
       setSearching(false);
     }
   };
 
-  const handleExportCsv = async () => {
+  const handleBatchPromoteToCrm = async () => {
+    if (selectedLeadIds.length === 0) return;
+    setBusyAction("batch_crm");
     try {
-      const qs = new URLSearchParams();
-      if (filterCity.trim()) qs.set("city", filterCity.trim());
-      if (filterCategory.trim()) qs.set("category", filterCategory.trim());
-      if (filterStatus) qs.set("status", filterStatus);
-      const headers: Record<string, string> = {};
-      if (token) headers["Authorization"] = `Bearer ${token}`;
-      if (activeTenantId) headers["X-Tenant-Id"] = String(activeTenantId);
-      const res = await fetch(`/api/v1/local-leads/export?${qs.toString()}`, { headers });
-      if (!res.ok) {
-        const b = await res.json().catch(() => ({}));
-        throw new Error(b?.detail || `Erro HTTP ${res.status}`);
-      }
-      const csvText = await res.text();
-      const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "union_local_leads.csv";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      showNotice("CSV exportado com proteção de fórmulas e registro de auditoria.");
+      const res = await apiFetch("/api/v1/local-leads/promote-batch", {
+        method: "POST",
+        body: JSON.stringify({
+          lead_ids: selectedLeadIds,
+          assigned_to_email: batchAssignee.trim(),
+          pipeline_stage: batchStage,
+          classification: batchClassification,
+        }),
+      });
+      showNotice(
+        `${res?.promoted_count ?? 0} lead(s) adicionados ao CRM (${res?.already_in_crm_count ?? 0} já vinculados). Consentimento WhatsApp permanece rigorosamente separado.`
+      );
+      setSelectedLeadIds([]);
+      await loadModuleData();
+      await onReload();
     } catch (err: any) {
-      showNotice(err?.message || "Erro ao exportar CSV.");
+      showNotice(err?.message || "Erro ao incluir selecionados no CRM.");
+    } finally {
+      setBusyAction("");
+    }
+  };
+
+  const handleEnrichWebsite = async (leadId: number) => {
+    setBusyAction(`enrich_${leadId}`);
+    try {
+      const res = await apiFetch(`/api/v1/local-leads/${leadId}/enrich`, { method: "POST" });
+      showNotice(res?.message || "Enriquecimento concluído.");
+      if (selectedLead?.id === leadId) await openLeadDetail(leadId);
+      await loadModuleData();
+    } catch (err: any) {
+      showNotice(err?.message || "Erro ao enriquecer empresa pelo site oficial.");
+    } finally {
+      setBusyAction("");
+    }
+  };
+
+  const handleResolveDuplicate = async (leadId: number, action: "CONFIRM_UNIQUE" | "MERGE_INTO_EXISTING") => {
+    setBusyAction(`dup_${leadId}`);
+    try {
+      await apiFetch(`/api/v1/local-leads/${leadId}/resolve-duplicate`, {
+        method: "POST",
+        body: JSON.stringify({ action }),
+      });
+      showNotice(action === "CONFIRM_UNIQUE" ? "Empresa confirmada como registro único." : "Registros unificados com segurança.");
+      if (selectedLead?.id === leadId) await openLeadDetail(leadId);
+      await loadModuleData();
+    } catch (err: any) {
+      showNotice(err?.message || "Erro ao revisar possível duplicado.");
+    } finally {
+      setBusyAction("");
+    }
+  };
+
+  const handleSaveGooglePlaces = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusyAction("save_gp");
+    try {
+      const res = await apiFetch("/api/v1/local-leads/google-places/configure", {
+        method: "POST",
+        body: JSON.stringify({
+          api_key: gpApiKeyInput.trim(),
+          billing_authorized: gpBillingAuth,
+          enabled: gpEnabled,
+          include_contact_fields: gpIncludeContacts,
+          max_calls_per_day: Math.max(1, Math.min(500, Number(gpDailyLimit) || 25)),
+        }),
+      });
+      setGpApiKeyInput("");
+      setGpStatus(res);
+      showNotice(`Google Places atualizado: ${res?.state_label || "Salvo"}.`);
+      await loadModuleData();
+    } catch (err: any) {
+      showNotice(err?.message || "Erro ao configurar Google Places.");
+    } finally {
+      setBusyAction("");
+    }
+  };
+
+  const handleTestGooglePlaces = async () => {
+    setBusyAction("test_gp");
+    try {
+      const res = await apiFetch("/api/v1/local-leads/google-places/test", { method: "POST" });
+      showNotice(res?.message || "Teste Google Places executado.");
+      await loadModuleData();
+    } catch (err: any) {
+      showNotice(err?.message || "Erro ao testar Google Places.");
+    } finally {
+      setBusyAction("");
+    }
+  };
+
+  const handleDisconnectGooglePlaces = async () => {
+    setBusyAction("disc_gp");
+    try {
+      const res = await apiFetch("/api/v1/local-leads/google-places/disconnect", { method: "POST" });
+      setGpStatus(res);
+      setSelectedSources((prev) => prev.filter((s) => s !== "google_places"));
+      showNotice("Google Places desativado com segurança.");
+      await loadModuleData();
+    } catch (err: any) {
+      showNotice(err?.message || "Erro ao desativar Google Places.");
+    } finally {
+      setBusyAction("");
     }
   };
 
   const handleRecordConsent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedLead) return;
+    setBusyAction("save_consent");
     try {
       const res = await apiFetch(`/api/v1/local-leads/${selectedLead.id}/consent`, {
         method: "POST",
@@ -274,15 +375,18 @@ export function LocalLeadsAIWorkspace({
           purpose: consentPurpose,
         }),
       });
-      showNotice(`Consentimento ${translateEnumLabel(res.consent_status)} registrado com sucesso.`);
+      showNotice(`Consentimento ${translateEnumLabel(res.consent_status)} salvo.`);
       await openLeadDetail(selectedLead.id);
       await loadModuleData();
     } catch (err: any) {
-      showNotice(err?.message || "Erro ao registrar consentimento.");
+      showNotice(err?.message || "Erro ao salvar consentimento.");
+    } finally {
+      setBusyAction("");
     }
   };
 
   const handleOptOut = async (leadId: number) => {
+    setBusyAction(`optout_${leadId}`);
     try {
       await apiFetch(`/api/v1/local-leads/${leadId}/opt-out`, {
         method: "POST",
@@ -291,1445 +395,1056 @@ export function LocalLeadsAIWorkspace({
           source: "OPERATOR_OPT_OUT",
         }),
       });
-      showNotice("Opt-out aplicado: bloqueio permanente de envios e fila cancelada.");
-      if (selectedLead?.id === leadId) {
-        await openLeadDetail(leadId);
-      }
+      showNotice("Opt-out aplicado com bloqueio permanente de comunicação.");
+      if (selectedLead?.id === leadId) await openLeadDetail(leadId);
       await loadModuleData();
     } catch (err: any) {
       showNotice(err?.message || "Erro ao aplicar opt-out.");
-    }
-  };
-
-  const handlePrepareInteraction = async (channel: "WHATSAPP_MANUAL_LINK" | "WHATSAPP_OFFICIAL" | "PHONE_CALL") => {
-    if (!selectedLead) return;
-    try {
-      const res = await apiFetch(`/api/v1/local-leads/${selectedLead.id}/interact`, {
-        method: "POST",
-        body: JSON.stringify({
-          channel,
-          interaction_type: channel === "PHONE_CALL" ? "CALL_LOG" : "AUTHORIZED_OUTREACH",
-          template_id: interactTemplateId ? Number(interactTemplateId) : null,
-          custom_message: interactMessage,
-          operator_name: meData?.user?.full_name || meData?.user?.email?.split("@")[0] || "Equipe Comercial",
-        }),
-      });
-      setLastPreparedInteract(res);
-      showNotice(res?.message || `Interação registrada (${translateEnumLabel(res?.status)}).`);
-      await openLeadDetail(selectedLead.id);
-      await loadModuleData();
-    } catch (err: any) {
-      showNotice(err?.message || "Bloqueio de conformidade ao preparar contato.");
-    }
-  };
-
-  const handlePromoteToCrm = async (leadId: number) => {
-    try {
-      const res = await apiFetch(`/api/v1/local-leads/${leadId}/promote`, { method: "POST" });
-      showNotice(`Lead integrado ao CRM principal (#${res?.crm_lead_id}).`);
-      await loadModuleData();
-      await onReload();
-    } catch (err: any) {
-      showNotice(err?.message || "Erro ao promover lead para CRM.");
-    }
-  };
-
-  const handleDeleteLeadLgpd = async (leadId: number) => {
-    try {
-      await apiFetch(`/api/v1/local-leads/${leadId}?reason=LGPD_TITULAR_REQUEST`, { method: "DELETE" });
-      showNotice("Registro excluído conforme solicitação LGPD.");
-      setDrawerOpen(false);
-      setSelectedLead(null);
-      await loadModuleData();
-    } catch (err: any) {
-      showNotice(err?.message || "Erro ao excluir lead.");
-    }
-  };
-
-  const handleSaveTemplate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      if (editingTpl) {
-        await apiFetch(`/api/v1/local-leads/templates/${editingTpl.id}`, {
-          method: "PUT",
-          body: JSON.stringify({
-            name: tplName,
-            objective: tplObjective,
-            body_text: tplBody,
-          }),
-        });
-        showNotice("Modelo atualizado (nova versão exige nova aprovação antes de uso).");
-      } else {
-        await apiFetch("/api/v1/local-leads/templates", {
-          method: "POST",
-          body: JSON.stringify({
-            name: tplName,
-            objective: tplObjective,
-            category_key: tplCategoryKey,
-            body_text: tplBody,
-          }),
-        });
-        showNotice("Novo modelo criado. Aprove antes de utilizá-lo em comunicações.");
-      }
-      setNewTplOpen(false);
-      setEditingTpl(null);
-      await loadModuleData();
-    } catch (err: any) {
-      showNotice(err?.message || "Erro ao salvar modelo.");
-    }
-  };
-
-  const handleApproveTemplate = async (tplId: number) => {
-    try {
-      await apiFetch(`/api/v1/local-leads/templates/${tplId}/approve`, { method: "POST" });
-      showNotice("Modelo aprovado pelo operador e liberado para comunicações autorizadas.");
-      await loadModuleData();
-    } catch (err: any) {
-      showNotice(err?.message || "Erro ao aprovar modelo.");
-    }
-  };
-
-  const handlePreviewTemplate = async (tplId: number) => {
-    try {
-      const sampleLead = leads[0];
-      const res = await apiFetch(`/api/v1/local-leads/templates/${tplId}/preview`, {
-        method: "POST",
-        body: JSON.stringify({
-          lead_id: sampleLead?.id || null,
-          nome_empresa: sampleLead?.business_name || "Silva Serviços Elétricos Ltda",
-          categoria: sampleLead?.category || searchCategory,
-          cidade: sampleLead?.city || searchCity,
-          nome_operador: meData?.user?.full_name || "Consultor Union",
-        }),
-      });
-      setPreviewTextByTpl((prev) => ({ ...prev, [tplId]: res.rendered_text || "" }));
-    } catch (err: any) {
-      showNotice(err?.message || "Erro ao pré-visualizar modelo.");
-    }
-  };
-
-  const handleSaveConfig = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!cfgDraft) return;
-    setCfgBusy(true);
-    try {
-      const saved = await apiFetch("/api/v1/local-leads/config", {
-        method: "PUT",
-        body: JSON.stringify({
-          default_city: cfgDraft.default_city,
-          default_state: cfgDraft.default_state,
-          default_radius_km: Number(cfgDraft.default_radius_km) || 15,
-          operator_phone: cfgDraft.operator_phone || "",
-          business_hours_start: cfgDraft.business_hours_start || "08:00",
-          business_hours_end: cfgDraft.business_hours_end || "18:00",
-          business_days: cfgDraft.business_days || [0, 1, 2, 3, 4],
-          timezone_name: cfgDraft.timezone_name || "America/Sao_Paulo",
-          daily_message_limit: Number(cfgDraft.daily_message_limit) || 30,
-          hourly_message_limit: Number(cfgDraft.hourly_message_limit) || 10,
-          global_messaging_paused: Boolean(cfgDraft.global_messaging_paused),
-          retention_days: Number(cfgDraft.retention_days) || 180,
-        }),
-      });
-      setConfig(saved);
-      setCfgDraft({ ...saved, operator_phone: saved.operator_phone_e164 || "" });
-      showNotice("Configurações operacionais e LGPD salvas com sucesso.");
-    } catch (err: any) {
-      showNotice(err?.message || "Erro ao salvar configurações.");
     } finally {
-      setCfgBusy(false);
+      setBusyAction("");
+    }
+  };
+
+  const handleExportCsv = async () => {
+    try {
+      const qs = new URLSearchParams();
+      if (filterCity.trim()) qs.set("city", filterCity.trim());
+      if (filterCategory.trim()) qs.set("category", filterCategory.trim());
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+      if (activeTenantId) headers["X-Tenant-Id"] = String(activeTenantId);
+      const res = await fetch(`/api/v1/local-leads/export?${qs.toString()}`, { headers });
+      if (!res.ok) throw new Error(`Erro HTTP ${res.status}`);
+      const csvText = await res.text();
+      const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "prospeccao_inteligente_empresas.csv";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showNotice("CSV exportado com rastreabilidade e respeito às políticas das fontes.");
+    } catch (err: any) {
+      showNotice(err?.message || "Erro ao exportar CSV.");
     }
   };
 
   const toggleSource = (src: string) => {
-    setSelectedSources((prev) =>
-      prev.includes(src) ? prev.filter((x) => x !== src) : [...prev, src]
-    );
+    setSelectedSources((prev) => (prev.includes(src) ? prev.filter((x) => x !== src) : [...prev, src]));
   };
 
-  const copyText = async (txt: string) => {
-    try {
-      await navigator.clipboard.writeText(txt);
-      showNotice("Mensagem copiada para a área de transferência.");
-    } catch {
-      showNotice("Copie manualmente o texto exibido na pré-visualização.");
+  const toggleSelectLead = (leadId: number) => {
+    setSelectedLeadIds((prev) => (prev.includes(leadId) ? prev.filter((x) => x !== leadId) : [...prev, leadId]));
+  };
+
+  const toggleSelectAllVisible = () => {
+    const visibleIds = leads.map((l) => l.id);
+    if (visibleIds.every((id) => selectedLeadIds.includes(id))) {
+      setSelectedLeadIds([]);
+    } else {
+      setSelectedLeadIds(visibleIds);
     }
   };
-
-  const kpis = metrics?.kpis || {};
-  const waStatus = metrics?.whatsapp_status || {};
-  const waPendingConfig = waStatus?.status !== "CONNECTED";
 
   const statusBadgeClass = (st: string) => {
     const s = String(st || "").toUpperCase();
-    if (s === "OPT_OUT" || s === "BLOCKED" || s === "FAILED") {
+    if (s === "OPT_OUT" || s === "BLOCKED" || s === "ERRO_CONFIGURACAO" || s === "PHONE_MISSING") {
       return "bg-[var(--ug-danger-bg)] text-[var(--ug-danger-fg)]";
     }
-    if (s === "AUTHORIZED" || s === "CONVERTED" || s === "CONSENT_RECORDED" || s === "SENT" || s === "COMPLETED") {
+    if (s === "CONSENT_RECORDED" || s === "WHATSAPP_CONFIRMED" || s === "TESTE_CONEXAO_APROVADO" || s === "CONFIGURADO") {
       return "bg-[var(--ug-success-bg)] text-[var(--ug-success-fg)]";
     }
-    if (s === "QUALIFIED" || s === "CONTACTED" || s === "NEGOTIATING") {
-      return "bg-[var(--ug-accent-soft)] text-[var(--ug-accent-fg)]";
-    }
-    if (s === "PENDING_CONFIGURATION" || s === "AWAITING_CONSENT") {
+    if (s === "POSSIBLE_DUPLICATE" || s === "AGUARDANDO_AUTORIZACAO_COBRANCA" || s === "WHATSAPP_UNVERIFIED") {
       return "bg-[var(--ug-warning-bg)] text-[var(--ug-warning-fg)]";
+    }
+    if (s === "GOOGLE_PLACES") {
+      return "bg-[var(--ug-accent-soft)] text-[var(--ug-accent-fg)]";
     }
     return "bg-[var(--ug-surface-2)] text-[var(--ug-text-secondary)]";
   };
 
-  const approvedTemplates = useMemo(
-    () => templates.filter((t) => t.approved_by_operator && t.is_active),
-    [templates]
-  );
+  const kpis = metrics?.kpis || {};
+  const waStatus = metrics?.whatsapp_status || {};
+  const gpUsable = Boolean(gpStatus?.usable_for_search);
 
   return (
     <div className="space-y-6">
       <PageHeaderShell
-        kicker="Comercial • Prospecção Ética & LGPD"
-        title="Union Local Leads AI"
-        subtitle="Localize prestadores de serviços locais em fontes públicas autorizadas, normalize telefones em E.164, registre consentimento verificável e conduza contatos comerciais em conformidade com a LGPD."
+        kicker="Comercial • Prospecção Inteligente 2.0"
+        title="Prospecção Inteligente"
+        subtitle="Pesquise empresas no Google Places oficial ou fontes abertas gratuitas, valide contatos sem inventar dados, evite duplicidades e organize no CRM ou WhatsApp."
         badges={
-          <StatusPill
-            status={waPendingConfig ? "NEEDS_CREDENTIALS" : "EXECUTED"}
-            label={waPendingConfig ? "WhatsApp Oficial Pendente" : "WhatsApp Oficial Conectado"}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill
+              status={gpUsable ? "EXECUTED" : "PENDING"}
+              label={`Google Places: ${gpStatus?.state_label || "NÃO CONFIGURADO"}`}
+            />
+            <StatusPill
+              status={waStatus?.status === "CONNECTED" ? "EXECUTED" : "NEEDS_CREDENTIALS"}
+              label={waStatus?.status === "CONNECTED" ? "WhatsApp API Oficial" : "WhatsApp Modo Assistido"}
+            />
+          </div>
         }
         actions={
           <>
-            <button
-              type="button"
-              onClick={loadModuleData}
-              className="px-3.5 py-2 min-h-[38px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-text-primary)] inline-flex items-center gap-1.5 transition"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-              <span>Atualizar</span>
-            </button>
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate("whatsapp")}
+                className="px-3.5 py-2 min-h-[38px] rounded-lg bg-[var(--ug-accent-soft)] text-[var(--ug-accent-fg)] hover:opacity-90 text-xs font-semibold inline-flex items-center gap-1.5"
+              >
+                <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Central de WhatsApp</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleExportCsv}
-              className="px-3.5 py-2 min-h-[38px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+              className="px-3.5 py-2 min-h-[38px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-text-primary)] inline-flex items-center gap-1.5"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Exportar CSV</span>
+            </button>
+            <button
+              type="button"
+              onClick={loadModuleData}
+              className="px-3 py-2 min-h-[38px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-text-primary)] inline-flex items-center gap-1"
+              aria-label="Atualizar prospecção"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
             </button>
           </>
         }
       />
 
-      {waPendingConfig && (
-        <div className="ug-card rounded-2xl px-4 py-3 border border-[var(--ug-border)] flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-start gap-2.5 min-w-0">
-            <ShieldCheck className="w-4 h-4 text-[var(--ug-info-fg)] shrink-0 mt-0.5" aria-hidden="true" />
-            <div className="space-y-0.5 text-[var(--ug-text-secondary)] leading-relaxed">
-              <span className="font-semibold text-[var(--ug-text-primary)]">
-                WhatsApp Cloud API Oficial não configurado ({translateEnumLabel(waStatus?.status || "PENDING_CONFIGURATION")}):
-              </span>{" "}
-              o envio automático permanece desativado sem custos extras nem APIs não oficiais. Você pode preparar link individual manual (wa.me) após registrar consentimento.
-            </div>
-          </div>
-        </div>
-      )}
-
+      {/* Indicadores de Classificação dos Resultados */}
       <MetricStrip
         items={[
           {
-            key: "total_businesses",
-            label: "Empresas Localizadas",
+            key: "total",
+            label: "Empresas Encontradas",
             value: kpis.total_businesses ?? 0,
-            subtext: `${kpis.valid_phones ?? 0} telefones E.164 válidos`,
+            subtext: `${kpis.incomplete_contacts ?? 0} incompletos • ${kpis.possible_duplicates ?? 0} possíveis duplicados`,
             origin: "REAL",
-            source: "Fontes públicas autorizadas",
+            source: "Base Multi-Fonte",
             icon: <Building2 className="w-3.5 h-3.5" aria-hidden="true" />,
           },
           {
-            key: "qualified_leads",
-            label: "Leads Qualificados",
-            value: kpis.qualified_leads ?? 0,
-            subtext: `${kpis.new_leads ?? 0} novos na base`,
+            key: "phones",
+            label: "Com Telefone / Válidos",
+            value: `${kpis.with_phone ?? 0} / ${kpis.valid_phones ?? 0}`,
+            subtext: `${kpis.whatsapp_confirmed ?? 0} WhatsApp confirmado • ${kpis.unverified_whatsapp_phones ?? 0} não verif.`,
             origin: "REAL",
-            source: "Critérios objetivos 0–100",
-            icon: <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />,
+            source: "E.164 vs Meta Real",
+            icon: <Phone className="w-3.5 h-3.5" aria-hidden="true" />,
           },
           {
-            key: "consents_registered",
-            label: "Contatos Autorizados",
-            value: kpis.authorized_contacts ?? 0,
-            subtext: `${kpis.consents_registered ?? 0} consentimentos ativos`,
+            key: "sites",
+            label: "Sites & E-mails Públicos",
+            value: `${kpis.with_website ?? 0} sites`,
+            subtext: `${kpis.with_public_email ?? 0} e-mails empresariais públicos`,
             origin: "REAL",
-            source: "LGPD Auditável",
+            source: "Enriquecimento Web",
+            icon: <Globe className="w-3.5 h-3.5" aria-hidden="true" />,
+          },
+          {
+            key: "consent",
+            label: "Consentimentos LGPD",
+            value: kpis.authorized_contacts ?? 0,
+            subtext: `${kpis.opt_outs_suppressed ?? 0} bloqueados (Opt-out)`,
+            origin: "REAL",
+            source: "Conformidade LGPD",
             icon: <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />,
           },
-          {
-            key: "opt_outs_suppressed",
-            label: "Opt-out & Supressão",
-            value: kpis.opt_outs_suppressed ?? 0,
-            subtext: `Duplicidade evitada: ${kpis.duplication_rate_pct ?? 0}%`,
-            origin: "REAL",
-            source: "Proteção anti-spam",
-            icon: <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />,
-          },
         ]}
       />
 
-      <FilterTabBar
-        ariaLabel="Seções do Union Local Leads AI"
-        activeId={activeTab}
-        onChange={(id) => setActiveTab(id as TabId)}
-        tabs={[
-          { id: "discovery", label: "Descoberta & Base", count: leadsTotal, icon: <Search className="w-3.5 h-3.5" /> },
-          { id: "templates", label: "Modelos Comerciais", count: templates.length, icon: <FileCheck2 className="w-3.5 h-3.5" /> },
-          { id: "communication", label: "Comunicação & WhatsApp", count: queueItems.length, icon: <MessageSquare className="w-3.5 h-3.5" /> },
-          { id: "governance", label: "Automações & LGPD", count: routines.length, icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
-        ]}
-      />
-
-      {/* ABA 1: DESCOBERTA & BASE DE PRESTADORES */}
-      {activeTab === "discovery" && (
-        <div className="space-y-6">
-          <SectionCard
-            title="Nova Descoberta Local Responsável"
-            subtitle="Configure cidade, categoria e fontes públicas oficiais (respeita robots.txt, rate limit e bloqueia CAPTCHA/WhatsApp Web não oficial)."
-            icon={<MapPin className="w-4 h-4" />}
+      {/* Tela de Pesquisa */}
+      <SectionCard
+        title="Buscar Empresas e Contatos"
+        subtitle="Digite o que deseja encontrar com poucos cliques ou preencha cidade e categoria. Fontes abertas gratuitas funcionam imediatamente."
+        icon={<Search className="w-4 h-4" />}
+        action={
+          <button
+            type="button"
+            onClick={() => setGpModalOpen(true)}
+            className="px-3 py-1.5 min-h-[34px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-accent-fg)] inline-flex items-center gap-1.5"
           >
-            <form onSubmit={handleRunSearch} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                <div className="space-y-1">
-                  <label htmlFor="ll-city" className="block font-medium text-[var(--ug-text-secondary)]">
-                    Cidade *
-                  </label>
-                  <input
-                    id="ll-city"
-                    type="text"
-                    value={searchCity}
-                    onChange={(e) => setSearchCity(e.target.value)}
-                    placeholder="Ex: Campinas"
-                    required
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--ug-focus-ring)]"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="ll-state" className="block font-medium text-[var(--ug-text-secondary)]">
-                    Estado (UF)
-                  </label>
-                  <input
-                    id="ll-state"
-                    type="text"
-                    value={searchState}
-                    onChange={(e) => setSearchState(e.target.value)}
-                    placeholder="SP"
-                    maxLength={20}
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--ug-focus-ring)]"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="ll-category" className="block font-medium text-[var(--ug-text-secondary)]">
-                    Categoria Profissional *
-                  </label>
-                  <input
-                    id="ll-category"
-                    type="text"
-                    list="ll-category-presets"
-                    value={searchCategory}
-                    onChange={(e) => setSearchCategory(e.target.value)}
-                    placeholder="Ex: Eletricistas"
-                    required
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--ug-focus-ring)]"
-                  />
-                  <datalist id="ll-category-presets">
-                    {PRESET_CATEGORIES.map((c) => (
-                      <option key={c} value={c} />
-                    ))}
-                  </datalist>
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="ll-subcat" className="block font-medium text-[var(--ug-text-secondary)]">
-                    Subcategoria (opcional)
-                  </label>
-                  <input
-                    id="ll-subcat"
-                    type="text"
-                    value={searchSubcategory}
-                    onChange={(e) => setSearchSubcategory(e.target.value)}
-                    placeholder="Ex: Residencial / Industrial"
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--ug-focus-ring)]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                <div className="space-y-1">
-                  <label htmlFor="ll-radius" className="block font-medium text-[var(--ug-text-secondary)]">
-                    Raio (km)
-                  </label>
-                  <input
-                    id="ll-radius"
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={searchRadius}
-                    onChange={(e) => setSearchRadius(e.target.value)}
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="ll-max" className="block font-medium text-[var(--ug-text-secondary)]">
-                    Limite por execução
-                  </label>
-                  <input
-                    id="ll-max"
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={searchMaxResults}
-                    onChange={(e) => setSearchMaxResults(e.target.value)}
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="ll-seeds" className="block font-medium text-[var(--ug-text-secondary)]">
-                    Sites institucionais (opcional)
-                  </label>
-                  <input
-                    id="ll-seeds"
-                    type="text"
-                    value={seedUrlsText}
-                    onChange={(e) => setSeedUrlsText(e.target.value)}
-                    placeholder="https://site1.com.br, https://site2.com.br"
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="ll-cron" className="block font-medium text-[var(--ug-text-secondary)]">
-                    Recorrência (opcional)
-                  </label>
-                  <select
-                    id="ll-cron"
-                    value={scheduleCron}
-                    onChange={(e) => setScheduleCron(e.target.value)}
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                  >
-                    <option value="">Execução única agora</option>
-                    <option value="0 */6 * * *">Recorrente (a cada 6h)</option>
-                    <option value="0 9 * * 1-5">Diária em horário comercial</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div className="flex flex-wrap items-center gap-3 text-xs">
-                  <span className="font-medium text-[var(--ug-text-muted)]">Fontes autorizadas:</span>
-                  {[
-                    { id: "openstreetmap", label: "OpenStreetMap (ODbL)" },
-                    { id: "website", label: "Sites Públicos (robots.txt)" },
-                    { id: "directory", label: "Diretório Aberto Configurado" },
-                  ].map((s) => (
-                    <label
-                      key={s.id}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--ug-surface-2)] text-[var(--ug-text-secondary)] cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedSources.includes(s.id)}
-                        onChange={() => toggleSource(s.id)}
-                        className="rounded border-[var(--ug-border)]"
-                      />
-                      <span>{s.label}</span>
-                    </label>
-                  ))}
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={searching}
-                  className="px-4 py-2 min-h-[38px] rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-2 transition"
-                >
-                  <Search className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{searching ? "Buscando em fontes oficiais..." : "Buscar Prestadores"}</span>
-                </button>
-              </div>
-            </form>
-          </SectionCard>
-
-          <SectionCard
-            title="Base de Prestadores Descobertos"
-            subtitle="Validade estrutural do telefone (E.164) é exibida separadamente do status de WhatsApp e do consentimento LGPD."
-            badge={
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--ug-surface-2)] text-[var(--ug-text-secondary)] tabular-nums">
-                {leadsTotal} registros
-              </span>
-            }
-          >
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs">
-                <input
-                  type="text"
-                  aria-label="Filtrar por empresa ou telefone"
-                  value={filterSearch}
-                  onChange={(e) => setFilterSearch(e.target.value)}
-                  placeholder="Buscar nome ou telefone..."
-                  className="min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)] lg:col-span-2"
-                />
-                <input
-                  type="text"
-                  aria-label="Filtrar por cidade"
-                  value={filterCity}
-                  onChange={(e) => setFilterCity(e.target.value)}
-                  placeholder="Cidade..."
-                  className="min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                />
-                <input
-                  type="text"
-                  aria-label="Filtrar por categoria"
-                  value={filterCategory}
-                  onChange={(e) => setFilterCategory(e.target.value)}
-                  placeholder="Categoria..."
-                  className="min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                />
-                <select
-                  aria-label="Filtrar por status do funil"
-                  value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
-                  className="min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                >
-                  <option value="">Todos os status</option>
-                  {["NEW", "QUALIFIED", "AWAITING_CONSENT", "AUTHORIZED", "CONTACTED", "NEGOTIATING", "CONVERTED", "INCOMPLETE", "OPT_OUT"].map(
-                    (st) => (
-                      <option key={st} value={st}>
-                        {translateEnumLabel(st)}
-                      </option>
-                    )
-                  )}
-                </select>
-                <select
-                  aria-label="Filtrar por status WhatsApp LGPD"
-                  value={filterWaStatus}
-                  onChange={(e) => setFilterWaStatus(e.target.value)}
-                  className="min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                >
-                  <option value="">WhatsApp: todos</option>
-                  {["UNVERIFIED", "SELF_REPORTED", "CONSENT_RECORDED", "OPT_OUT", "BLOCKED"].map((w) => (
-                    <option key={w} value={w}>
-                      {translateEnumLabel(w)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {leads.length === 0 ? (
-                <EmptyState
-                  icon={<Building2 className="w-5 h-5" />}
-                  title="Nenhum prestador localizado neste filtro"
-                  description="Execute uma nova descoberta local escolhendo cidade, categoria e fontes públicas oficiais (OpenStreetMap ODbL ou sites autorizados)."
-                />
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-[var(--ug-border)] text-[var(--ug-text-muted)]">
-                        <th className="py-2.5 pr-3 font-medium">Empresa & Origem</th>
-                        <th className="py-2.5 px-3 font-medium">Categoria & Local</th>
-                        <th className="py-2.5 px-3 font-medium">Telefone E.164</th>
-                        <th className="py-2.5 px-3 font-medium">Status WhatsApp</th>
-                        <th className="py-2.5 px-3 font-medium">Score</th>
-                        <th className="py-2.5 px-3 font-medium">Pipeline</th>
-                        <th className="py-2.5 pl-3 text-right font-medium">Ações</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--ug-border-subtle)]">
-                      {leads.map((ld) => (
-                        <tr key={ld.id} className="hover:bg-[var(--ug-surface-2)]/60 transition">
-                          <td className="py-3 pr-3 align-top">
-                            <div className="font-semibold text-[var(--ug-text-primary)]">{ld.business_name}</div>
-                            <div className="text-[var(--ug-text-muted)] mt-0.5 flex flex-wrap items-center gap-1.5">
-                              <span>{translateEnumLabel(ld.source_name)}</span>
-                              {ld.source_url && (
-                                <a
-                                  href={ld.source_url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-0.5 text-[var(--ug-accent-fg)] hover:underline"
-                                >
-                                  <span>Fonte</span>
-                                  <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                                </a>
-                              )}
-                            </div>
-                          </td>
-                          <td className="py-3 px-3 align-top text-[var(--ug-text-secondary)]">
-                            <div>{ld.category}</div>
-                            <div className="text-[var(--ug-text-muted)]">
-                              {ld.city}
-                              {ld.state ? `-${ld.state}` : ""}
-                            </div>
-                          </td>
-                          <td className="py-3 px-3 align-top">
-                            <div className="font-mono text-[var(--ug-text-primary)] tabular-nums">
-                              {ld.phone_e164 || ld.phone_original || "Sem telefone"}
-                            </div>
-                            <div className="text-[var(--ug-text-muted)]">
-                              {translateEnumLabel(ld.phone_type)} • {ld.phone_valid ? "Estrutura válida" : "Não validado"}
-                            </div>
-                          </td>
-                          <td className="py-3 px-3 align-top">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(ld.whatsapp_status)}`}>
-                              {translateEnumLabel(ld.whatsapp_status)}
-                            </span>
-                          </td>
-                          <td className="py-3 px-3 align-top tabular-nums font-semibold text-[var(--ug-text-primary)]">
-                            {ld.qualification_score}/100
-                          </td>
-                          <td className="py-3 px-3 align-top">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(ld.status)}`}>
-                              {translateEnumLabel(ld.status)}
-                            </span>
-                          </td>
-                          <td className="py-3 pl-3 align-top text-right">
-                            <div className="inline-flex flex-wrap justify-end gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => openLeadDetail(ld.id)}
-                                className="px-2.5 py-1.5 min-h-[34px] rounded-lg bg-[var(--ug-accent-soft)] text-[var(--ug-accent-fg)] hover:opacity-90 font-medium transition"
-                              >
-                                Abrir & Consentimento
-                              </button>
-                              {ld.status !== "OPT_OUT" && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleOptOut(ld.id)}
-                                  className="px-2.5 py-1.5 min-h-[34px] rounded-lg bg-[var(--ug-danger-bg)] text-[var(--ug-danger-fg)] hover:opacity-90 font-medium transition"
-                                >
-                                  Opt-out
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </SectionCard>
-
-          {searches.length > 0 && (
-            <SectionCard
-              title="Pesquisas Recentes & Agendadas"
-              subtitle="Pause ou retome coletas recorrentes a qualquer momento."
-            >
-              <div className="space-y-2 text-xs">
-                {searches.slice(0, 8).map((s) => (
-                  <div
-                    key={s.id}
-                    className="p-3 rounded-xl bg-[var(--ug-surface-2)] flex flex-wrap items-center justify-between gap-3"
-                  >
-                    <div className="space-y-0.5">
-                      <div className="font-semibold text-[var(--ug-text-primary)]">
-                        {s.category} em {s.city}
-                        {s.state ? `-${s.state}` : ""}
-                      </div>
-                      <div className="text-[var(--ug-text-muted)] tabular-nums">
-                        Encontrados: {s.found_count} • Novos: {s.new_count} • Duplicados: {s.duplicate_count} • Telefones válidos: {s.valid_phone_count}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className={`px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(s.status)}`}>
-                        {translateEnumLabel(s.status)}
-                      </span>
-                      {s.status === "PAUSED" ? (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await apiFetch(`/api/v1/local-leads/searches/${s.id}/resume`, { method: "POST" });
-                            showNotice("Pesquisa retomada.");
-                            await loadModuleData();
-                          }}
-                          className="px-2.5 py-1.5 min-h-[34px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] inline-flex items-center gap-1"
-                        >
-                          <PlayCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Retomar</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await apiFetch(`/api/v1/local-leads/searches/${s.id}/pause`, { method: "POST" });
-                            showNotice("Pesquisa pausada.");
-                            await loadModuleData();
-                          }}
-                          className="px-2.5 py-1.5 min-h-[34px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] inline-flex items-center gap-1"
-                        >
-                          <PauseCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Pausar</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </SectionCard>
-          )}
-        </div>
-      )}
-
-      {/* ABA 2: MODELOS COMERCIAIS */}
-      {activeTab === "templates" && (
-        <div className="space-y-4">
-          <SectionCard
-            title="Modelos de Comunicação Autorizados"
-            subtitle="Variáveis permitidas: {{nome_empresa}}, {{categoria}}, {{cidade}}, {{nome_operador}}. Spintax e variações automatizadas são bloqueadas."
-            action={
+            <Coins className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Google Places &amp; Custos</span>
+          </button>
+        }
+      >
+        <form onSubmit={handleRunSearch} className="space-y-4 text-xs">
+          {/* Exemplos rápidos 1 clique */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[var(--ug-text-muted)] mr-1">Exemplos rápidos:</span>
+            {QUICK_SEARCH_EXAMPLES.map((ex) => (
               <button
+                key={ex.label}
                 type="button"
                 onClick={() => {
-                  setEditingTpl(null);
-                  setTplName("");
-                  setTplObjective("");
-                  setNewTplOpen(true);
+                  setQueryText(ex.query);
+                  setSearchCategory(ex.category);
+                  setSearchCity(ex.city);
+                  setSearchState(ex.state);
+                  setSearchCountry("Brasil");
                 }}
-                className="px-3.5 py-2 min-h-[36px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                className="px-2.5 py-1 rounded-full bg-[var(--ug-surface-2)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] transition"
               >
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Novo Modelo</span>
+                {ex.label}
               </button>
-            }
-          >
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-              {templates.map((tpl) => (
-                <div
-                  key={tpl.id}
-                  className="p-4 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] space-y-3 flex flex-col justify-between"
-                >
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="font-semibold text-sm text-[var(--ug-text-primary)]">
-                        {tpl.name} <span className="text-xs font-normal text-[var(--ug-text-muted)]">v{tpl.version}</span>
-                      </div>
-                      <span
-                        className={`px-2 py-0.5 rounded-full font-medium ${
-                          tpl.approved_by_operator
-                            ? "bg-[var(--ug-success-bg)] text-[var(--ug-success-fg)]"
-                            : "bg-[var(--ug-warning-bg)] text-[var(--ug-warning-fg)]"
-                        }`}
-                      >
-                        {tpl.approved_by_operator ? "Aprovado para envio" : "Aguardando aprovação"}
-                      </span>
-                    </div>
-                    <p className="text-[var(--ug-text-muted)]">{tpl.objective}</p>
-                    <pre className="whitespace-pre-wrap font-sans p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
-                      {tpl.body_text}
-                    </pre>
-                    {previewTextByTpl[tpl.id] && (
-                      <div className="p-3 rounded-lg bg-[var(--ug-accent-soft)] text-[var(--ug-text-primary)] space-y-1">
-                        <div className="font-semibold text-[var(--ug-accent-fg)]">Prévia Renderizada:</div>
-                        <div>{previewTextByTpl[tpl.id]}</div>
-                      </div>
-                    )}
-                  </div>
+            ))}
+          </div>
 
-                  <div className="flex flex-wrap items-center gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => handlePreviewTemplate(tpl.id)}
-                      className="px-3 py-1.5 min-h-[34px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
-                    >
-                      Pré-visualizar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingTpl(tpl);
-                        setTplName(tpl.name);
-                        setTplObjective(tpl.objective);
-                        setTplCategoryKey(tpl.category_key);
-                        setTplBody(tpl.body_text);
-                        setNewTplOpen(true);
-                      }}
-                      className="px-3 py-1.5 min-h-[34px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
-                    >
-                      Editar
-                    </button>
-                    {!tpl.approved_by_operator && (
-                      <button
-                        type="button"
-                        onClick={() => handleApproveTemplate(tpl.id)}
-                        className="px-3 py-1.5 min-h-[34px] rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
-                      >
-                        Aprovar Modelo
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <div className="md:col-span-5 space-y-1">
+              <label htmlFor="pi-query" className="block font-medium text-[var(--ug-text-secondary)]">
+                O que deseja encontrar?
+              </label>
+              <input
+                id="pi-query"
+                type="text"
+                value={queryText}
+                onChange={(e) => setQueryText(e.target.value)}
+                placeholder="Ex: Oficinas mecânicas em Bauru - SP"
+                className="w-full min-h-[40px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+              />
             </div>
-          </SectionCard>
-        </div>
-      )}
-
-      {/* ABA 3: COMUNICAÇÃO & WHATSAPP */}
-      {activeTab === "communication" && (
-        <div className="space-y-6">
-          <SectionCard
-            title="Provedor WhatsApp Business & Fila de Comunicação"
-            subtitle="Sem APIs não oficiais ou envio em massa. Apenas contatos com consentimento ativo entram em fila ou recebem link individual manual."
-            action={
-              <button
-                type="button"
-                onClick={async () => {
-                  const res = await apiFetch("/api/v1/local-leads/queue/process", { method: "POST" });
-                  showNotice(`Fila processada: ${res?.processed ?? 0} verificados, ${res?.sent ?? 0} enviados.`);
-                  await loadModuleData();
-                }}
-                className="px-3.5 py-2 min-h-[36px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-              >
-                <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Processar Fila</span>
-              </button>
-            }
-          >
-            <div className="space-y-4 text-xs">
-              <div className="p-3.5 rounded-xl bg-[var(--ug-surface-2)] flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="font-semibold text-[var(--ug-text-primary)]">
-                    OfficialMetaWhatsAppCloudAPI — {translateEnumLabel(waStatus?.status || "PENDING_CONFIGURATION")}
-                  </div>
-                  <div className="text-[var(--ug-text-muted)]">
-                    Envio automático: {waStatus?.auto_send_enabled ? "Habilitado" : "Desativado (use link manual individual por lead)"}
-                  </div>
-                </div>
-                <span className={`px-2.5 py-1 rounded-full font-medium ${statusBadgeClass(waStatus?.status || "PENDING_CONFIGURATION")}`}>
-                  {translateEnumLabel(waStatus?.status || "PENDING_CONFIGURATION")}
-                </span>
-              </div>
-
-              {queueItems.length === 0 ? (
-                <EmptyState
-                  icon={<MessageSquare className="w-5 h-5" />}
-                  title="Nenhuma mensagem na fila"
-                  description="Abra um lead qualificado, registre o consentimento verificável LGPD e prepare um contato manual ou oficial."
-                />
-              ) : (
-                <div className="space-y-2">
-                  {queueItems.map((q) => (
-                    <div
-                      key={q.id}
-                      className="p-3 rounded-xl bg-[var(--ug-surface-2)] flex flex-wrap items-center justify-between gap-3"
-                    >
-                      <div className="space-y-1 min-w-0 flex-1">
-                        <div className="font-semibold text-[var(--ug-text-primary)]">
-                          {q.business_name} • {q.channel}
-                        </div>
-                        <div className="text-[var(--ug-text-secondary)] truncate">{q.rendered_message}</div>
-                        {q.last_error && <div className="text-[var(--ug-danger-fg)]">{q.last_error}</div>}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className={`px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(q.status)}`}>
-                          {translateEnumLabel(q.status)}
-                        </span>
-                        {q.status === "QUEUED" && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await apiFetch(`/api/v1/local-leads/queue/${q.id}/cancel`, { method: "POST" });
-                              showNotice("Envio cancelado na fila.");
-                              await loadModuleData();
-                            }}
-                            className="px-2.5 py-1.5 min-h-[34px] rounded-lg bg-[var(--ug-danger-bg)] text-[var(--ug-danger-fg)] font-medium"
-                          >
-                            Cancelar
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </SectionCard>
-
-          <SectionCard
-            title="Lista de Supressão Permanente (Opt-out)"
-            subtitle="Números nesta lista são bloqueados automaticamente contra qualquer contato ou futura reimportação ativa."
-          >
-            {suppressionItems.length === 0 ? (
-              <p className="text-xs text-[var(--ug-text-muted)]">Nenhum número em lista de supressão no momento.</p>
-            ) : (
-              <div className="space-y-2 text-xs">
-                {suppressionItems.map((s) => (
-                  <div key={s.id} className="p-3 rounded-xl bg-[var(--ug-surface-2)] flex flex-wrap justify-between gap-2">
-                    <span className="font-mono font-semibold text-[var(--ug-text-primary)]">{s.phone_e164}</span>
-                    <span className="text-[var(--ug-text-secondary)]">{s.reason}</span>
-                    <span className="text-[var(--ug-text-muted)]">{formatDateBR(s.created_at)}</span>
-                  </div>
+            <div className="md:col-span-3 space-y-1">
+              <label htmlFor="pi-category" className="block font-medium text-[var(--ug-text-secondary)]">
+                Categoria empresarial
+              </label>
+              <input
+                id="pi-category"
+                type="text"
+                list="pi-cat-list"
+                value={searchCategory}
+                onChange={(e) => setSearchCategory(e.target.value)}
+                placeholder="Ex: Oficinas mecânicas"
+                className="w-full min-h-[40px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+              />
+              <datalist id="pi-cat-list">
+                {PRESET_CATEGORIES.map((c) => (
+                  <option key={c} value={c} />
                 ))}
-              </div>
-            )}
-          </SectionCard>
-        </div>
-      )}
-
-      {/* ABA 4: AUTOMAÇÕES & LGPD */}
-      {activeTab === "governance" && (
-        <div className="space-y-6">
-          {cfgDraft && (
-            <SectionCard
-              title="Regras Operacionais, Horário Comercial & Retenção LGPD"
-              subtitle="Defina janelas permitidas, limites diários por hora e retenção de dados no tenant."
-            >
-              <form onSubmit={handleSaveConfig} className="space-y-4 text-xs">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  <div className="space-y-1">
-                    <label htmlFor="cfg-city" className="block font-medium text-[var(--ug-text-secondary)]">
-                      Cidade padrão
-                    </label>
-                    <input
-                      id="cfg-city"
-                      type="text"
-                      value={cfgDraft.default_city || ""}
-                      onChange={(e) => setCfgDraft({ ...cfgDraft, default_city: e.target.value })}
-                      className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label htmlFor="cfg-phone" className="block font-medium text-[var(--ug-text-secondary)]">
-                      Telefone do operador
-                    </label>
-                    <input
-                      id="cfg-phone"
-                      type="text"
-                      value={cfgDraft.operator_phone || ""}
-                      onChange={(e) => setCfgDraft({ ...cfgDraft, operator_phone: e.target.value })}
-                      placeholder="(11) 99999-8888"
-                      className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label htmlFor="cfg-start" className="block font-medium text-[var(--ug-text-secondary)]">
-                      Início horário comercial
-                    </label>
-                    <input
-                      id="cfg-start"
-                      type="text"
-                      value={cfgDraft.business_hours_start || "08:00"}
-                      onChange={(e) => setCfgDraft({ ...cfgDraft, business_hours_start: e.target.value })}
-                      className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label htmlFor="cfg-end" className="block font-medium text-[var(--ug-text-secondary)]">
-                      Fim horário comercial
-                    </label>
-                    <input
-                      id="cfg-end"
-                      type="text"
-                      value={cfgDraft.business_hours_end || "18:00"}
-                      onChange={(e) => setCfgDraft({ ...cfgDraft, business_hours_end: e.target.value })}
-                      className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label htmlFor="cfg-daily" className="block font-medium text-[var(--ug-text-secondary)]">
-                      Limite diário mensagens
-                    </label>
-                    <input
-                      id="cfg-daily"
-                      type="number"
-                      min={1}
-                      max={500}
-                      value={cfgDraft.daily_message_limit ?? 30}
-                      onChange={(e) => setCfgDraft({ ...cfgDraft, daily_message_limit: Number(e.target.value) })}
-                      className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label htmlFor="cfg-hourly" className="block font-medium text-[var(--ug-text-secondary)]">
-                      Limite por hora
-                    </label>
-                    <input
-                      id="cfg-hourly"
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={cfgDraft.hourly_message_limit ?? 10}
-                      onChange={(e) => setCfgDraft({ ...cfgDraft, hourly_message_limit: Number(e.target.value) })}
-                      className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label htmlFor="cfg-ret" className="block font-medium text-[var(--ug-text-secondary)]">
-                      Retenção LGPD (dias)
-                    </label>
-                    <input
-                      id="cfg-ret"
-                      type="number"
-                      min={30}
-                      max={1825}
-                      value={cfgDraft.retention_days ?? 180}
-                      onChange={(e) => setCfgDraft({ ...cfgDraft, retention_days: Number(e.target.value) })}
-                      className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                    />
-                  </div>
-                  <div className="flex items-end pb-2">
-                    <label className="inline-flex items-center gap-2 font-medium text-[var(--ug-text-primary)] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(cfgDraft.global_messaging_paused)}
-                        onChange={(e) => setCfgDraft({ ...cfgDraft, global_messaging_paused: e.target.checked })}
-                      />
-                      <span>Pausar fila global de mensageria</span>
-                    </label>
-                  </div>
-                </div>
-                <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={cfgBusy}
-                    className="px-4 py-2 min-h-[38px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
-                  >
-                    {cfgBusy ? "Salvando..." : "Salvar Regras LGPD"}
-                  </button>
-                </div>
-              </form>
-            </SectionCard>
-          )}
-
-          <SectionCard
-            title="Rotinas Autônomas Nativas (APScheduler Python — Zero n8n)"
-            subtitle="8 rotinas internas monitoradas com rastreabilidade de duração, registros processados e retentativas."
-          >
-            <div className="space-y-2.5 text-xs">
-              {routines.map((r) => (
-                <div
-                  key={r.key}
-                  className="p-3.5 rounded-xl bg-[var(--ug-surface-2)] flex flex-wrap items-center justify-between gap-3"
-                >
-                  <div className="space-y-0.5 min-w-0 flex-1">
-                    <div className="font-semibold text-[var(--ug-text-primary)]">
-                      {r.name} <span className="text-[var(--ug-text-muted)] font-normal">• {r.interval_label}</span>
-                    </div>
-                    <div className="text-[var(--ug-text-muted)]">{r.description}</div>
-                    {r.latest_run && (
-                      <div className="text-[var(--ug-text-secondary)] tabular-nums">
-                        Última execução: {formatDateBR(r.latest_run.finished_at || r.latest_run.started_at)} • {r.latest_run.duration_ms}ms • {r.latest_run.summary}
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {r.latest_run && (
-                      <span className={`px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(r.latest_run.status)}`}>
-                        {translateEnumLabel(r.latest_run.status)}
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const res = await apiFetch(`/api/v1/local-leads/routines/${r.key}/run`, { method: "POST" });
-                        showNotice(`${r.name}: ${res?.summary || "Concluída"}`);
-                        await loadModuleData();
-                      }}
-                      className="px-3 py-1.5 min-h-[34px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium inline-flex items-center gap-1"
-                    >
-                      <Play className="w-3 h-3" aria-hidden="true" />
-                      <span>Executar agora</span>
-                    </button>
-                  </div>
-                </div>
-              ))}
+              </datalist>
             </div>
-          </SectionCard>
-        </div>
-      )}
+            <div className="md:col-span-2 space-y-1">
+              <label htmlFor="pi-city" className="block font-medium text-[var(--ug-text-secondary)]">
+                Cidade
+              </label>
+              <input
+                id="pi-city"
+                type="text"
+                value={searchCity}
+                onChange={(e) => setSearchCity(e.target.value)}
+                placeholder="Bauru"
+                className="w-full min-h-[40px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+              />
+            </div>
+            <div className="md:col-span-2 space-y-1">
+              <label htmlFor="pi-state" className="block font-medium text-[var(--ug-text-secondary)]">
+                Estado (UF)
+              </label>
+              <input
+                id="pi-state"
+                type="text"
+                value={searchState}
+                onChange={(e) => setSearchState(e.target.value)}
+                placeholder="SP"
+                className="w-full min-h-[40px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+              />
+            </div>
+          </div>
 
-      {/* MODAL: NOVO / EDITAR MODELO COMERCIAL */}
-      <ModalShell
-        open={newTplOpen}
-        onClose={() => setNewTplOpen(false)}
-        title={editingTpl ? `Editar Modelo v${editingTpl.version}` : "Novo Modelo de Mensagem Comercial"}
-        subtitle="Use apenas {{nome_empresa}}, {{categoria}}, {{cidade}} e {{nome_operador}}."
-      >
-        <form onSubmit={handleSaveTemplate} className="space-y-4 text-xs">
-          <div className="space-y-1">
-            <label htmlFor="tpl-name" className="block font-medium text-[var(--ug-text-secondary)]">
-              Nome do modelo *
-            </label>
-            <input
-              id="tpl-name"
-              type="text"
-              value={tplName}
-              onChange={(e) => setTplName(e.target.value)}
-              required
-              className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="space-y-1">
+              <label htmlFor="pi-country" className="block font-medium text-[var(--ug-text-secondary)]">
+                País
+              </label>
+              <input
+                id="pi-country"
+                type="text"
+                value={searchCountry}
+                onChange={(e) => setSearchCountry(e.target.value)}
+                className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+              />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="pi-radius" className="block font-medium text-[var(--ug-text-secondary)]">
+                Raio (km)
+              </label>
+              <input
+                id="pi-radius"
+                type="number"
+                min={1}
+                max={100}
+                value={searchRadius}
+                onChange={(e) => setSearchRadius(e.target.value)}
+                className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+              />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="pi-max" className="block font-medium text-[var(--ug-text-secondary)]">
+                Quantidade máxima
+              </label>
+              <input
+                id="pi-max"
+                type="number"
+                min={1}
+                max={100}
+                value={searchMaxResults}
+                onChange={(e) => setSearchMaxResults(e.target.value)}
+                className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+              />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="pi-seeds" className="block font-medium text-[var(--ug-text-secondary)]">
+                Sites para enriquecer (opcional)
+              </label>
+              <input
+                id="pi-seeds"
+                type="text"
+                value={seedUrlsText}
+                onChange={(e) => setSeedUrlsText(e.target.value)}
+                placeholder="https://empresa.com.br"
+                className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+              />
+            </div>
           </div>
-          <div className="space-y-1">
-            <label htmlFor="tpl-obj" className="block font-medium text-[var(--ug-text-secondary)]">
-              Objetivo comercial *
-            </label>
-            <input
-              id="tpl-obj"
-              type="text"
-              value={tplObjective}
-              onChange={(e) => setTplObjective(e.target.value)}
-              required
-              className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-            />
-          </div>
-          <div className="space-y-1">
-            <label htmlFor="tpl-body" className="block font-medium text-[var(--ug-text-secondary)]">
-              Texto do modelo *
-            </label>
-            <textarea
-              id="tpl-body"
-              rows={5}
-              value={tplBody}
-              onChange={(e) => setTplBody(e.target.value)}
-              required
-              className="w-full p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setNewTplOpen(false)}
-              className="px-3.5 py-2 min-h-[38px] rounded-lg ug-card text-[var(--ug-text-secondary)]"
-            >
-              Cancelar
-            </button>
+
+          {/* Fontes disponíveis com identificação transparente */}
+          <div className="p-3.5 rounded-xl bg-[var(--ug-surface-2)] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="font-medium text-[var(--ug-text-primary)]">Fontes de pesquisa:</span>
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg ug-card cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={selectedSources.includes("openstreetmap")}
+                  onChange={() => toggleSource("openstreetmap")}
+                />
+                <span>OpenStreetMap / Nominatim / Photon</span>
+                <span className="text-[11px] text-[var(--ug-success-fg)] font-semibold">(Gratuito)</span>
+              </label>
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg ug-card cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={selectedSources.includes("website")}
+                  onChange={() => toggleSource("website")}
+                />
+                <span>Sites Públicos</span>
+                <span className="text-[11px] text-[var(--ug-success-fg)] font-semibold">(Gratuito)</span>
+              </label>
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg ug-card cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={selectedSources.includes("google_places")}
+                  onChange={() => toggleSource("google_places")}
+                />
+                <span>Google Places Oficial</span>
+                <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${statusBadgeClass(gpStatus?.state_code || "NAO_CONFIGURADO")}`}>
+                  {gpStatus?.state_label || "NÃO CONFIGURADO"}
+                </span>
+              </label>
+            </div>
+
             <button
               type="submit"
-              className="px-4 py-2 min-h-[38px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+              disabled={searching}
+              className="px-5 py-2.5 min-h-[40px] rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-semibold inline-flex items-center gap-2"
             >
-              Salvar Modelo
+              <Search className="w-4 h-4" aria-hidden="true" />
+              <span>{searching ? "Consultando fontes..." : "Buscar Empresas"}</span>
             </button>
           </div>
         </form>
+      </SectionCard>
+
+      {/* Resumo Transparente da Última Pesquisa (Seção 10.1) */}
+      {lastSearchResult && (
+        <SectionCard
+          title="Resumo da Pesquisa Executada"
+          subtitle={`Tempo: ${Math.round((lastSearchResult.execution_time_ms || 0) / 100) / 10}s • Retornados: ${lastSearchResult.found_count} • Novos: ${lastSearchResult.new_count} • Duplicados exatos: ${lastSearchResult.duplicate_count} • Possíveis duplicados: ${lastSearchResult.possible_duplicate_count} • Incompletos: ${lastSearchResult.incomplete_count}`}
+        >
+          <div className="space-y-3 text-xs">
+            {lastSearchResult.helpful_explanation && (
+              <div className="p-3 rounded-xl bg-[var(--ug-warning-bg)] text-[var(--ug-warning-fg)] font-medium">
+                {lastSearchResult.helpful_explanation}
+              </div>
+            )}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {Object.entries(lastSearchResult.source_summary || {}).map(([key, info]: [string, any]) => (
+                <div key={key} className="p-3 rounded-xl bg-[var(--ug-surface-2)] space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[var(--ug-text-primary)]">{info.display_name || key}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${statusBadgeClass(info.status)}`}>
+                      {info.status}
+                    </span>
+                  </div>
+                  <div className="text-[var(--ug-text-muted)] tabular-nums">
+                    Retornados: {info.returned ?? 0} • Tempo: {info.duration_ms ?? 0}ms {info.enriched ? `• Enriquecidos: ${info.enriched}` : ""}
+                  </div>
+                  {info.error && <div className="text-[var(--ug-danger-fg)]">{info.error}</div>}
+                </div>
+              ))}
+            </div>
+          </div>
+        </SectionCard>
+      )}
+
+      {/* Resultados & Tabela Profissional (Seção 10) */}
+      <SectionCard
+        title="Empresas Encontradas & Organização Comercial"
+        subtitle="Cada resultado exibe sua procedência real, validade do telefone separada do consentimento e permite envio selecionado ao CRM."
+        badge={
+          <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--ug-surface-2)] text-[var(--ug-text-secondary)] tabular-nums">
+            {leadsTotal} empresas
+          </span>
+        }
+      >
+        <div className="space-y-4 text-xs">
+          {/* Filtros completos */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            <input
+              type="text"
+              aria-label="Buscar empresa, telefone ou e-mail"
+              value={filterSearch}
+              onChange={(e) => setFilterSearch(e.target.value)}
+              placeholder="Empresa, telefone ou e-mail..."
+              className="min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+            />
+            <input
+              type="text"
+              aria-label="Filtrar por cidade"
+              value={filterCity}
+              onChange={(e) => setFilterCity(e.target.value)}
+              placeholder="Cidade..."
+              className="min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+            />
+            <input
+              type="text"
+              aria-label="Filtrar por categoria"
+              value={filterCategory}
+              onChange={(e) => setFilterCategory(e.target.value)}
+              placeholder="Categoria..."
+              className="min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+            />
+            <select
+              aria-label="Filtrar por fonte"
+              value={filterSource}
+              onChange={(e) => setFilterSource(e.target.value)}
+              className="min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+            >
+              <option value="">Todas as fontes</option>
+              <option value="openstreetmap">OpenStreetMap</option>
+              <option value="google_places">Google Places</option>
+              <option value="website">Site público</option>
+              <option value="directory">Diretório aberto</option>
+            </select>
+            <select
+              aria-label="Filtrar por consentimento"
+              value={filterWaStatus}
+              onChange={(e) => setFilterWaStatus(e.target.value)}
+              className="min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+            >
+              <option value="">Consentimento: todos</option>
+              <option value="UNVERIFIED">Sem consentimento registrado</option>
+              <option value="CONSENT_RECORDED">Consentimento registrado</option>
+              <option value="OPT_OUT">Opt-out (bloqueado)</option>
+              <option value="BLOCKED">Revogado/Bloqueado</option>
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filtrar com telefone"
+              value={filterHasPhone}
+              onChange={(e) => setFilterHasPhone(e.target.value)}
+              className="min-h-[34px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-secondary)]"
+            >
+              <option value="">Telefone: todos</option>
+              <option value="true">Com telefone</option>
+              <option value="false">Sem telefone</option>
+            </select>
+            <select
+              aria-label="Filtrar telefone válido"
+              value={filterPhoneValid}
+              onChange={(e) => setFilterPhoneValid(e.target.value)}
+              className="min-h-[34px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-secondary)]"
+            >
+              <option value="">Validade E.164: todas</option>
+              <option value="true">Telefone válido</option>
+              <option value="false">Telefone inválido/ausente</option>
+            </select>
+            <select
+              aria-label="Filtrar com site"
+              value={filterHasSite}
+              onChange={(e) => setFilterHasSite(e.target.value)}
+              className="min-h-[34px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-secondary)]"
+            >
+              <option value="">Site: todos</option>
+              <option value="true">Com site</option>
+              <option value="false">Sem site</option>
+            </select>
+            <select
+              aria-label="Filtrar duplicados"
+              value={filterDupStatus}
+              onChange={(e) => setFilterDupStatus(e.target.value)}
+              className="min-h-[34px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-secondary)]"
+            >
+              <option value="">Duplicidade: todas</option>
+              <option value="POSSIBLE_DUPLICATE">Possível duplicado (revisar)</option>
+              <option value="UNIQUE">Únicos</option>
+            </select>
+            <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--ug-surface-2)] text-[var(--ug-text-secondary)] cursor-pointer">
+              <input type="checkbox" checked={filterHasEmail} onChange={(e) => setFilterHasEmail(e.target.checked)} />
+              <span>Com e-mail</span>
+            </label>
+          </div>
+
+          {/* Barra de Ação em Lote para CRM */}
+          {selectedLeadIds.length > 0 && (
+            <div className="p-3.5 rounded-xl bg-[var(--ug-accent-soft)] border border-[var(--ug-accent-border)] flex flex-wrap items-center justify-between gap-3">
+              <span className="font-semibold text-[var(--ug-accent-fg)]">
+                {selectedLeadIds.length} empresa(s) selecionada(s)
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Estágio inicial no CRM"
+                  value={batchStage}
+                  onChange={(e) => setBatchStage(e.target.value)}
+                  className="min-h-[34px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                >
+                  <option value="NEW_LEAD">Estágio: Novo Lead</option>
+                  <option value="QUALIFICATION">Estágio: Qualificação</option>
+                </select>
+                <input
+                  type="text"
+                  aria-label="Responsável no CRM"
+                  value={batchAssignee}
+                  onChange={(e) => setBatchAssignee(e.target.value)}
+                  placeholder="Responsável (e-mail opcional)"
+                  className="min-h-[34px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                />
+                <button
+                  type="button"
+                  disabled={busyAction === "batch_crm"}
+                  onClick={handleBatchPromoteToCrm}
+                  className="px-3.5 py-1.5 min-h-[34px] rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold inline-flex items-center gap-1.5"
+                >
+                  <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{busyAction === "batch_crm" ? "Enviando..." : "Adicionar ao CRM"}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Tabela Limpa */}
+          {leads.length === 0 ? (
+            <EmptyState
+              icon={<Building2 className="w-5 h-5" />}
+              title="Nenhuma empresa exibida"
+              description="Faça uma pesquisa acima escolhendo cidade, categoria e fontes disponíveis. Não criamos resultados fictícios quando a busca não retorna empresas."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[var(--ug-border)] text-[var(--ug-text-muted)]">
+                    <th className="py-2.5 pr-2">
+                      <input
+                        type="checkbox"
+                        aria-label="Selecionar todas as empresas visíveis"
+                        checked={leads.length > 0 && leads.every((l) => selectedLeadIds.includes(l.id))}
+                        onChange={toggleSelectAllVisible}
+                      />
+                    </th>
+                    <th className="py-2.5 px-2 font-medium">Empresa</th>
+                    <th className="py-2.5 px-2 font-medium">Categoria</th>
+                    <th className="py-2.5 px-2 font-medium">Cidade</th>
+                    <th className="py-2.5 px-2 font-medium">Telefone</th>
+                    <th className="py-2.5 px-2 font-medium">Site</th>
+                    <th className="py-2.5 px-2 font-medium">Origem</th>
+                    <th className="py-2.5 px-2 font-medium">Qualidade do contato</th>
+                    <th className="py-2.5 px-2 font-medium">Status de consentimento</th>
+                    <th className="py-2.5 pl-2 text-right font-medium">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--ug-border-subtle)]">
+                  {leads.map((ld) => (
+                    <tr key={ld.id} className="hover:bg-[var(--ug-surface-2)]/60 transition">
+                      <td className="py-3 pr-2 align-top">
+                        <input
+                          type="checkbox"
+                          aria-label={`Selecionar ${ld.business_name}`}
+                          checked={selectedLeadIds.includes(ld.id)}
+                          onChange={() => toggleSelectLead(ld.id)}
+                        />
+                      </td>
+                      <td className="py-3 px-2 align-top max-w-[220px]">
+                        <div className="font-semibold text-[var(--ug-text-primary)]">{ld.business_name}</div>
+                        {ld.address && <div className="text-[var(--ug-text-muted)] truncate">{ld.address}</div>}
+                        {ld.email && (
+                          <div className="text-[var(--ug-accent-fg)] flex items-center gap-1 mt-0.5">
+                            <Mail className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span className="truncate">{ld.email}</span>
+                          </div>
+                        )}
+                        {ld.duplicate_status === "POSSIBLE_DUPLICATE" && (
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                            <span className="px-1.5 py-0.5 rounded bg-[var(--ug-warning-bg)] text-[var(--ug-warning-fg)] text-[10px] font-semibold">
+                              Possível duplicado ({Math.round((ld.duplicate_similarity_score || 0) * 100)}%)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleResolveDuplicate(ld.id, "CONFIRM_UNIQUE")}
+                              className="text-[11px] underline text-[var(--ug-accent-fg)]"
+                            >
+                              É única
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-2 align-top text-[var(--ug-text-secondary)]">{ld.category}</td>
+                      <td className="py-3 px-2 align-top text-[var(--ug-text-secondary)] whitespace-nowrap">
+                        {ld.city}
+                        {ld.state ? `-${ld.state}` : ""}
+                      </td>
+                      <td className="py-3 px-2 align-top whitespace-nowrap">
+                        <div className="font-mono text-[var(--ug-text-primary)] tabular-nums">
+                          {ld.phone_e164 || ld.phone_original || "Sem telefone"}
+                        </div>
+                        <div className="text-[11px] text-[var(--ug-text-muted)]">
+                          {translateEnumLabel(ld.phone_verification_status)}
+                        </div>
+                      </td>
+                      <td className="py-3 px-2 align-top max-w-[150px]">
+                        {ld.website ? (
+                          <a
+                            href={ld.website}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[var(--ug-accent-fg)] hover:underline truncate max-w-full"
+                          >
+                            <Globe className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span className="truncate">{ld.domain_normalized || "Visitar site"}</span>
+                          </a>
+                        ) : (
+                          <span className="text-[var(--ug-text-muted)]">—</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-2 align-top">
+                        <span className={`px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${statusBadgeClass(ld.source_name)}`}>
+                          {translateEnumLabel(ld.source_name)}
+                        </span>
+                      </td>
+                      <td className="py-3 px-2 align-top tabular-nums font-semibold text-[var(--ug-text-primary)] whitespace-nowrap">
+                        {ld.qualification_score}/100
+                      </td>
+                      <td className="py-3 px-2 align-top">
+                        <span className={`px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${statusBadgeClass(ld.whatsapp_status)}`}>
+                          {translateEnumLabel(ld.whatsapp_status)}
+                        </span>
+                      </td>
+                      <td className="py-3 pl-2 align-top text-right whitespace-nowrap">
+                        <div className="inline-flex flex-wrap justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openLeadDetail(ld.id)}
+                            className="px-2.5 py-1.5 min-h-[32px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
+                          >
+                            Visualizar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyAction === `crm_${ld.id}`}
+                            onClick={async () => {
+                              setBusyAction(`crm_${ld.id}`);
+                              try {
+                                const r = await apiFetch(`/api/v1/local-leads/${ld.id}/promote`, { method: "POST", body: "{}" });
+                                showNotice(`Lead no CRM (#${r?.crm_lead_id}). Consentimento só é marcado se já registrado.`);
+                                await loadModuleData();
+                                await onReload();
+                              } finally {
+                                setBusyAction("");
+                              }
+                            }}
+                            className="px-2.5 py-1.5 min-h-[32px] rounded-lg bg-[var(--ug-surface-2)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
+                          >
+                            {ld.crm_lead_id ? `CRM #${ld.crm_lead_id}` : "Adicionar ao CRM"}
+                          </button>
+                          {ld.status !== "OPT_OUT" && ld.phone_e164 && onOpenWhatsAppForLead && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenWhatsAppForLead(ld.id)}
+                              className="px-2.5 py-1.5 min-h-[32px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+                            >
+                              WhatsApp
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </SectionCard>
+
+      {/* Pesquisas Agendadas Recentes */}
+      {searches.length > 0 && (
+        <SectionCard title="Histórico de Pesquisas" subtitle="Acompanhe os resultados reais por busca ou pause coletas recorrentes.">
+          <div className="space-y-2 text-xs">
+            {searches.slice(0, 6).map((s) => (
+              <div key={s.id} className="p-3 rounded-xl bg-[var(--ug-surface-2)] flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <div className="font-semibold text-[var(--ug-text-primary)]">
+                    {s.query_text || `${s.category} em ${s.city}${s.state ? `-${s.state}` : ""}`}
+                  </div>
+                  <div className="text-[var(--ug-text-muted)] tabular-nums">
+                    Retornados: {s.found_count} • Novos: {s.new_count} • Duplicados: {s.duplicate_count} • Telefones válidos: {s.valid_phone_count}
+                    {s.execution_time_ms ? ` • ${Math.round(s.execution_time_ms / 100) / 10}s` : ""}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={`px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(s.status)}`}>
+                    {translateEnumLabel(s.status)}
+                  </span>
+                  {s.schedule_cron && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ep = s.status === "PAUSED" ? "resume" : "pause";
+                        await apiFetch(`/api/v1/local-leads/searches/${s.id}/${ep}`, { method: "POST" });
+                        showNotice(ep === "pause" ? "Coleta pausada." : "Coleta retomada.");
+                        await loadModuleData();
+                      }}
+                      className="px-2.5 py-1 min-h-[32px] rounded-lg ug-card text-[var(--ug-text-primary)] inline-flex items-center gap-1"
+                    >
+                      {s.status === "PAUSED" ? <PlayCircle className="w-3.5 h-3.5" /> : <PauseCircle className="w-3.5 h-3.5" />}
+                      <span>{s.status === "PAUSED" ? "Retomar" : "Pausar"}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </SectionCard>
+      )}
+
+      {/* MODAL: CONTROLE FINANCEIRO E CONFIGURAÇÃO GOOGLE PLACES API (NEW) */}
+      <ModalShell
+        open={gpModalOpen}
+        onClose={() => setGpModalOpen(false)}
+        maxWidthClass="max-w-2xl"
+        title="Google Places API (New) — Controle Financeiro e Credenciais"
+        subtitle={`Status atual: ${gpStatus?.state_label || "NÃO CONFIGURADO"}`}
+      >
+        <div className="space-y-4 text-xs">
+          <div className="p-3.5 rounded-xl bg-[var(--ug-warning-bg)] text-[var(--ug-warning-fg)] space-y-1">
+            <div className="font-semibold">Controle Financeiro Obrigatório (Google Maps Platform)</div>
+            <p>
+              Nenhuma cobrança ou projeto é criado automaticamente. A busca Google Places permanece bloqueada até que exista API Key e sua autorização expressa abaixo. Fontes abertas gratuitas continuam funcionando normalmente sem o Google.
+            </p>
+          </div>
+
+          {/* 5 informações obrigatórias da Seção 6.2 */}
+          {gpStatus?.financial_disclosure && (
+            <div className="p-3.5 rounded-xl bg-[var(--ug-surface-2)] space-y-2.5">
+              <div className="font-semibold text-[var(--ug-text-primary)]">Transparência de APIs, SKUs e Custos Oficiais</div>
+              <div>
+                <strong>1. APIs necessárias:</strong> {gpStatus.financial_disclosure.apis_needed.join("; ")}
+              </div>
+              <div>
+                <strong>2. Campos consultados:</strong> Nome, Place ID, Endereço, Localização, Link Maps e (opcional) Telefone/Site.
+              </div>
+              <div>
+                <strong>3. SKUs aplicáveis:</strong>
+                <ul className="list-disc pl-5 mt-1 space-y-0.5 text-[var(--ug-text-secondary)]">
+                  {gpStatus.financial_disclosure.skus_triggered.map((s: any) => (
+                    <li key={s.sku}>
+                      <strong>{s.sku}</strong> ({s.tier}): {s.free_monthly_cap} grátis/mês; excedente US$ {s.price_per_1000_usd.toFixed(2)}/1.000 — {s.trigger}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <strong>4. Estimativa por volume:</strong>
+                <ul className="list-disc pl-5 mt-1 space-y-0.5 text-[var(--ug-text-secondary)]">
+                  {gpStatus.financial_disclosure.cost_estimate_per_volume.map((c: any) => (
+                    <li key={c.volume_searches}>
+                      {c.volume_searches} buscas ({c.estimated_results}): <strong>US$ {c.estimated_cost_usd.toFixed(2)}</strong> {c.note ? `— ${c.note}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <strong>5. Alternativas gratuitas ativas:</strong> {gpStatus.financial_disclosure.free_alternatives.join(" • ")}
+              </div>
+              <div className="text-[11px] text-[var(--ug-text-muted)] pt-1 border-t border-[var(--ug-border-subtle)]">
+                {gpStatus.financial_disclosure.retention_terms_notice}
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={handleSaveGooglePlaces} className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label htmlFor="gp-key" className="block font-medium text-[var(--ug-text-secondary)]">
+                  Google Places API Key
+                </label>
+                <input
+                  id="gp-key"
+                  type="password"
+                  value={gpApiKeyInput}
+                  onChange={(e) => setGpApiKeyInput(e.target.value)}
+                  placeholder={gpStatus?.masked_api_key || "Cole sua API Key autorizada"}
+                  className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="gp-limit" className="block font-medium text-[var(--ug-text-secondary)]">
+                  Limite diário preventivo de chamadas
+                </label>
+                <input
+                  id="gp-limit"
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={gpDailyLimit}
+                  onChange={(e) => setGpDailyLimit(e.target.value)}
+                  className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="flex items-start gap-2 cursor-pointer text-[var(--ug-text-primary)]">
+                <input type="checkbox" checked={gpIncludeContacts} onChange={(e) => setGpIncludeContacts(e.target.checked)} className="mt-0.5" />
+                <span>Incluir Telefone e Site Oficial na consulta (SKU Enterprise; desmarque para modo Pro sem telefone)</span>
+              </label>
+              <label className="flex items-start gap-2 cursor-pointer text-[var(--ug-text-primary)]">
+                <input type="checkbox" checked={gpEnabled} onChange={(e) => setGpEnabled(e.target.checked)} className="mt-0.5" />
+                <span>Manter conector habilitado neste workspace</span>
+              </label>
+              <label className="flex items-start gap-2 cursor-pointer text-[var(--ug-warning-fg)] font-semibold">
+                <input type="checkbox" checked={gpBillingAuth} onChange={(e) => setGpBillingAuth(e.target.checked)} className="mt-0.5" />
+                <span>Autorizo expressamente o uso da minha API Key Google Places e eventual faturamento Google caso o volume exceda as cotas gratuitas.</span>
+              </label>
+            </div>
+
+            <div className="flex flex-wrap justify-between gap-2 pt-2">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={busyAction === "test_gp"}
+                  onClick={handleTestGooglePlaces}
+                  className="px-3 py-2 min-h-[36px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
+                >
+                  {busyAction === "test_gp" ? "Testando..." : "Testar Conexão (IDs Only $0)"}
+                </button>
+                {gpStatus?.has_api_key && (
+                  <button
+                    type="button"
+                    disabled={busyAction === "disc_gp"}
+                    onClick={handleDisconnectGooglePlaces}
+                    className="px-3 py-2 min-h-[36px] rounded-lg bg-[var(--ug-danger-bg)] text-[var(--ug-danger-fg)] font-medium"
+                  >
+                    Desativar
+                  </button>
+                )}
+              </div>
+              <button
+                type="submit"
+                disabled={busyAction === "save_gp"}
+                className="px-4 py-2 min-h-[36px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+              >
+                {busyAction === "save_gp" ? "Salvando..." : "Salvar Configuração"}
+              </button>
+            </div>
+          </form>
+        </div>
       </ModalShell>
 
-      {/* DRAWER LATERAL: DETALHES DO LEAD, CONSENTIMENTO LGPD & CONTATO */}
+      {/* DRAWER DETALHES DA EMPRESA, ENRIQUECIMENTO & CONSENTIMENTO LGPD */}
       <Drawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        title={selectedLead?.business_name || "Lead Local"}
+        title={selectedLead?.business_name || "Detalhes da Empresa"}
         subtitle={`${selectedLead?.category || ""} • ${selectedLead?.city || ""}${selectedLead?.state ? `-${selectedLead.state}` : ""}`}
         widthClass="max-w-2xl"
       >
         {selectedLead && (
-          <div className="space-y-5 text-xs">
-            {/* Dados Estruturados & Qualidade Verificável */}
-            <div className="p-4 rounded-xl bg-[var(--ug-surface-2)] space-y-2.5">
+          <div className="space-y-4 text-xs">
+            <div className="p-4 rounded-xl bg-[var(--ug-surface-2)] space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
-                  <Phone className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
-                  <span>{selectedLead.phone_e164 || selectedLead.phone_original || "Sem telefone"}</span>
-                </div>
-                <span className={`px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(selectedLead.whatsapp_status)}`}>
-                  {translateEnumLabel(selectedLead.whatsapp_status)}
+                <span className="font-mono font-semibold text-sm text-[var(--ug-text-primary)]">
+                  {selectedLead.phone_e164 || selectedLead.phone_original || "Sem telefone"}
                 </span>
-              </div>
-              <div className="text-[var(--ug-text-muted)]">
-                Tipo: {translateEnumLabel(selectedLead.phone_type)} • Validade estrutural: {selectedLead.phone_valid ? "Válido (E.164)" : "Inválido/ausente"}. Validade telefônica não comprova existência de WhatsApp.
+                <span className={`px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(selectedLead.phone_verification_status)}`}>
+                  {translateEnumLabel(selectedLead.phone_verification_status)}
+                </span>
               </div>
               <div className="text-[var(--ug-text-secondary)]">
                 Endereço: {selectedLead.address || "Não informado"} {selectedLead.postal_code ? `(${selectedLead.postal_code})` : ""}
               </div>
               <div className="flex flex-wrap gap-3 text-[var(--ug-text-muted)]">
                 <span>Origem: {translateEnumLabel(selectedLead.source_name)}</span>
-                <span>Base legal: {selectedLead.legal_basis}</span>
-                <span>Score verificável: {selectedLead.qualification_score}/100</span>
+                {selectedLead.email && <span>E-mail: {selectedLead.email}</span>}
+                {selectedLead.google_place_id && <span>Place ID: {selectedLead.google_place_id}</span>}
+              </div>
+              <div className="flex flex-wrap gap-2 pt-1">
+                {selectedLead.website && (
+                  <button
+                    type="button"
+                    disabled={busyAction === `enrich_${selectedLead.id}`}
+                    onClick={() => handleEnrichWebsite(selectedLead.id)}
+                    className="px-3 py-1.5 min-h-[34px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
+                  >
+                    {busyAction === `enrich_${selectedLead.id}` ? "Consultando site..." : "Enriquecer Contatos do Site"}
+                  </button>
+                )}
+                {selectedLead.phone_e164 && selectedLead.status !== "OPT_OUT" && onOpenWhatsAppForLead && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawerOpen(false);
+                      onOpenWhatsAppForLead(selectedLead.id);
+                    }}
+                    className="px-3 py-1.5 min-h-[34px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Preparar Mensagem no WhatsApp</span>
+                  </button>
+                )}
               </div>
             </div>
 
-            {/* Registrar ou Revogar Consentimento LGPD */}
+            {/* Consentimento LGPD */}
             <form onSubmit={handleRecordConsent} className="p-4 rounded-xl ug-card space-y-3">
               <div className="font-semibold text-sm text-[var(--ug-text-primary)] flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-[var(--ug-success-fg)]" aria-hidden="true" />
-                <span>Registro Auditável de Consentimento LGPD</span>
+                <span>Consentimento LGPD Auditável</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label htmlFor="cs-status" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                    Decisão do titular
-                  </label>
-                  <select
-                    id="cs-status"
-                    value={consentStatus}
-                    onChange={(e) => setConsentStatus(e.target.value as any)}
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                  >
-                    <option value="GRANTED">Consentimento concedido</option>
-                    <option value="PENDING">Aguardando confirmação</option>
-                    <option value="REVOKED">Revogar consentimento</option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="cs-source" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                    Origem da autorização
-                  </label>
-                  <input
-                    id="cs-source"
-                    type="text"
-                    value={consentSource}
-                    onChange={(e) => setConsentSource(e.target.value)}
-                    required
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                  />
-                </div>
-              </div>
-              <div>
-                <label htmlFor="cs-evidence" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                  Evidência verificável
-                </label>
+                <select
+                  aria-label="Decisão do titular"
+                  value={consentStatus}
+                  onChange={(e) => setConsentStatus(e.target.value as any)}
+                  className="min-h-[36px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                >
+                  <option value="GRANTED">Consentimento concedido</option>
+                  <option value="PENDING">Aguardando confirmação</option>
+                  <option value="REVOKED">Revogar consentimento</option>
+                </select>
                 <input
-                  id="cs-evidence"
                   type="text"
-                  value={consentEvidence}
-                  onChange={(e) => setConsentEvidence(e.target.value)}
+                  value={consentSource}
+                  onChange={(e) => setConsentSource(e.target.value)}
+                  placeholder="Origem da autorização"
                   required
-                  className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                  className="min-h-[36px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
                 />
               </div>
-              <div>
-                <label htmlFor="cs-purpose" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                  Finalidade específica
-                </label>
-                <input
-                  id="cs-purpose"
-                  type="text"
-                  value={consentPurpose}
-                  onChange={(e) => setConsentPurpose(e.target.value)}
-                  required
-                  className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                />
-              </div>
+              <input
+                type="text"
+                value={consentEvidence}
+                onChange={(e) => setConsentEvidence(e.target.value)}
+                placeholder="Evidência verificável"
+                required
+                className="w-full min-h-[36px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+              />
+              <input
+                type="text"
+                value={consentPurpose}
+                onChange={(e) => setConsentPurpose(e.target.value)}
+                placeholder="Finalidade comercial específica"
+                required
+                className="w-full min-h-[36px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+              />
               <div className="flex flex-wrap justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => handleOptOut(selectedLead.id)}
-                  className="px-3 py-2 min-h-[36px] rounded-lg bg-[var(--ug-danger-bg)] text-[var(--ug-danger-fg)] font-semibold"
+                  className="px-3 py-1.5 min-h-[34px] rounded-lg bg-[var(--ug-danger-bg)] text-[var(--ug-danger-fg)] font-semibold"
                 >
                   Registrar Opt-out Definitivo
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 min-h-[36px] rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
+                  disabled={busyAction === "save_consent"}
+                  className="px-4 py-1.5 min-h-[34px] rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
                 >
                   Salvar Consentimento
                 </button>
               </div>
             </form>
 
-            {/* Preparar Mensagem Autorizada / WhatsApp Oficial ou Manual */}
+            {/* Pipeline, Notas & Exclusão LGPD */}
             <div className="p-4 rounded-xl ug-card space-y-3">
-              <div className="font-semibold text-sm text-[var(--ug-text-primary)] flex items-center gap-2">
-                <Send className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
-                <span>Contato Comercial Autorizado</span>
-              </div>
-              <div>
-                <label htmlFor="int-tpl" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                  Modelo aprovado ({approvedTemplates.length} disponível/is)
-                </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <select
-                  id="int-tpl"
-                  value={interactTemplateId}
-                  onChange={(e) => setInteractTemplateId(e.target.value)}
-                  className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                  aria-label="Estágio"
+                  value={leadStatusDraft}
+                  onChange={(e) => setLeadStatusDraft(e.target.value)}
+                  className="min-h-[36px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
                 >
-                  <option value="">Mensagem personalizada (ou selecione um modelo aprovado)</option>
-                  {approvedTemplates.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} (v{t.version})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="int-msg" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                  Complemento ou mensagem personalizada (opcional se modelo selecionado)
-                </label>
-                <textarea
-                  id="int-msg"
-                  rows={2}
-                  value={interactMessage}
-                  onChange={(e) => setInteractMessage(e.target.value)}
-                  className="w-full p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                />
-              </div>
-              {!selectedLead.phone_e164 && (
-                <p className="text-[var(--ug-warning-fg)] bg-[var(--ug-warning-bg)] px-3 py-2 rounded-lg">
-                  Este cadastro não possui telefone E.164 válido. Utilize registro de ligação/nota ou aguarde enriquecimento antes de abrir contato via WhatsApp.
-                </p>
-              )}
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={!selectedLead.phone_e164}
-                  onClick={() => handlePrepareInteraction("WHATSAPP_MANUAL_LINK")}
-                  className="px-3 py-2 min-h-[36px] rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold"
-                >
-                  Preparar Link WhatsApp Manual
-                </button>
-                <button
-                  type="button"
-                  disabled={!selectedLead.phone_e164}
-                  onClick={() => handlePrepareInteraction("WHATSAPP_OFFICIAL")}
-                  className="px-3 py-2 min-h-[36px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] disabled:opacity-50 disabled:cursor-not-allowed text-[var(--ug-text-primary)] font-medium"
-                >
-                  Enfileirar WhatsApp Cloud API
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handlePrepareInteraction("PHONE_CALL")}
-                  className="px-3 py-2 min-h-[36px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
-                >
-                  Registrar Ligação
-                </button>
-              </div>
-
-              {lastPreparedInteract && (
-                <div className="p-3 rounded-lg bg-[var(--ug-surface-2)] space-y-2 border border-[var(--ug-border)]">
-                  <div className="font-semibold text-[var(--ug-text-primary)]">
-                    Status: {translateEnumLabel(lastPreparedInteract.status)}
-                  </div>
-                  {lastPreparedInteract.rendered_message && (
-                    <p className="text-[var(--ug-text-secondary)]">{lastPreparedInteract.rendered_message}</p>
+                  {["NEW", "INCOMPLETE", "QUALIFIED", "AWAITING_CONSENT", "AUTHORIZED", "CONTACTED", "NEGOTIATING", "CONVERTED", "NOT_INTERESTED", "OPT_OUT"].map(
+                    (s) => (
+                      <option key={s} value={s}>
+                        {translateEnumLabel(s)}
+                      </option>
+                    )
                   )}
-                  <div className="flex flex-wrap gap-2">
-                    {lastPreparedInteract.manual_whatsapp_link && (
-                      <a
-                        href={lastPreparedInteract.manual_whatsapp_link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-1.5 min-h-[34px] rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold inline-flex items-center gap-1.5"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Abrir conversa individual (wa.me)</span>
-                      </a>
-                    )}
-                    {lastPreparedInteract.rendered_message && (
-                      <button
-                        type="button"
-                        onClick={() => copyText(lastPreparedInteract.rendered_message)}
-                        className="px-3 py-1.5 min-h-[34px] rounded-lg ug-card text-[var(--ug-text-primary)] inline-flex items-center gap-1.5"
-                      >
-                        <ClipboardCopy className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Copiar mensagem</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Pipeline, CRM & Exclusão LGPD */}
-            <div className="p-4 rounded-xl ug-card space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="ld-st" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                    Estágio do Pipeline
-                  </label>
-                  <select
-                    id="ld-st"
-                    value={leadStatusDraft}
-                    onChange={(e) => setLeadStatusDraft(e.target.value)}
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                  >
-                    {["NEW", "INCOMPLETE", "QUALIFIED", "AWAITING_CONSENT", "AUTHORIZED", "CONTACTED", "NEGOTIATING", "CONVERTED", "NOT_INTERESTED", "OPT_OUT"].map(
-                      (s) => (
-                        <option key={s} value={s}>
-                          {translateEnumLabel(s)}
-                        </option>
-                      )
-                    )}
-                  </select>
-                </div>
-                <div className="flex items-end gap-2">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        await apiFetch(`/api/v1/local-leads/${selectedLead.id}`, {
-                          method: "PATCH",
-                          body: JSON.stringify({ status: leadStatusDraft, notes: leadNotesDraft }),
-                        });
-                        showNotice("Estágio e notas atualizados.");
-                        await openLeadDetail(selectedLead.id);
-                        await loadModuleData();
-                      } catch (err: any) {
-                        showNotice(err?.message || "Erro ao atualizar lead.");
-                      }
-                    }}
-                    className="px-3.5 py-2 min-h-[38px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
-                  >
-                    Atualizar Pipeline
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handlePromoteToCrm(selectedLead.id)}
-                    className="px-3.5 py-2 min-h-[38px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
-                  >
-                    {selectedLead.crm_lead_id ? `No CRM (#${selectedLead.crm_lead_id})` : "Enviar para CRM"}
-                  </button>
-                </div>
+                </select>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await apiFetch(`/api/v1/local-leads/${selectedLead.id}`, {
+                        method: "PATCH",
+                        body: JSON.stringify({ status: leadStatusDraft, notes: leadNotesDraft }),
+                      });
+                      showNotice("Dados atualizados.");
+                      await openLeadDetail(selectedLead.id);
+                      await loadModuleData();
+                    } catch (err: any) {
+                      showNotice(err?.message || "Erro ao atualizar.");
+                    }
+                  }}
+                  className="px-3 py-1.5 min-h-[36px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+                >
+                  Salvar Observações
+                </button>
               </div>
-              <div>
-                <label htmlFor="ld-notes" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                  Observações comerciais
-                </label>
-                <textarea
-                  id="ld-notes"
-                  rows={2}
-                  value={leadNotesDraft}
-                  onChange={(e) => setLeadNotesDraft(e.target.value)}
-                  className="w-full p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                />
-              </div>
+              <textarea
+                rows={2}
+                value={leadNotesDraft}
+                onChange={(e) => setLeadNotesDraft(e.target.value)}
+                placeholder="Observações comerciais..."
+                className="w-full p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+              />
               <div className="flex justify-between items-center pt-1">
                 <button
                   type="button"
-                  onClick={() => handleDeleteLeadLgpd(selectedLead.id)}
-                  className="px-3 py-1.5 min-h-[34px] rounded-lg bg-[var(--ug-danger-bg)] text-[var(--ug-danger-fg)] font-medium inline-flex items-center gap-1.5"
+                  onClick={async () => {
+                    await apiFetch(`/api/v1/local-leads/${selectedLead.id}?reason=LGPD_TITULAR_REQUEST`, { method: "DELETE" });
+                    showNotice("Empresa excluída conforme LGPD.");
+                    setDrawerOpen(false);
+                    setSelectedLead(null);
+                    await loadModuleData();
+                  }}
+                  className="px-3 py-1.5 min-h-[34px] rounded-lg bg-[var(--ug-danger-bg)] text-[var(--ug-danger-fg)] font-medium inline-flex items-center gap-1"
                 >
                   <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Excluir Lead (LGPD)</span>
+                  <span>Excluir (LGPD)</span>
                 </button>
-                <span className="text-[var(--ug-text-muted)]">
-                  Retenção prevista: {formatDateBR(selectedLead.retention_until)}
-                </span>
-              </div>
-            </div>
-
-            {/* Trilha Histórica de Consentimentos & Interações */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="p-3.5 rounded-xl bg-[var(--ug-surface-2)] space-y-2">
-                <div className="font-semibold text-[var(--ug-text-primary)]">Histórico de Consentimentos</div>
-                {(selectedLead.consents || []).length === 0 ? (
-                  <p className="text-[var(--ug-text-muted)]">Nenhum consentimento registrado.</p>
-                ) : (
-                  (selectedLead.consents || []).map((c: any) => (
-                    <div key={c.id} className="border-t border-[var(--ug-border-subtle)] pt-1.5 space-y-0.5">
-                      <div className="font-medium text-[var(--ug-text-primary)]">
-                        {translateEnumLabel(c.consent_status)} • {c.consent_source}
-                      </div>
-                      <div className="text-[var(--ug-text-muted)]">{c.consent_evidence}</div>
-                    </div>
-                  ))
-                )}
-              </div>
-              <div className="p-3.5 rounded-xl bg-[var(--ug-surface-2)] space-y-2">
-                <div className="font-semibold text-[var(--ug-text-primary)]">Histórico de Interações</div>
-                {(selectedLead.interactions || []).length === 0 ? (
-                  <p className="text-[var(--ug-text-muted)]">Nenhuma interação registrada.</p>
-                ) : (
-                  (selectedLead.interactions || []).map((ix: any) => (
-                    <div key={ix.id} className="border-t border-[var(--ug-border-subtle)] pt-1.5 space-y-0.5">
-                      <div className="font-medium text-[var(--ug-text-primary)]">
-                        {ix.channel} • {translateEnumLabel(ix.status)}
-                      </div>
-                      <div className="text-[var(--ug-text-muted)] truncate">
-                        {ix.error_detail || ix.message_preview || "Registro concluído"}
-                      </div>
-                    </div>
-                  ))
-                )}
+                <span className="text-[var(--ug-text-muted)]">Retenção: {formatDateBR(selectedLead.retention_until)}</span>
               </div>
             </div>
           </div>

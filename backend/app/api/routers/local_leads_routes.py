@@ -1,4 +1,4 @@
-"""Modular FastAPI sub-router for UNION LOCAL LEADS AI (v2.8.0)."""
+"""Modular FastAPI sub-router for Prospecção Inteligente + WhatsApp Experience 2.0 (v2.9.0)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,8 @@ import json
 import re
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -32,34 +33,53 @@ from app.services.local_leads.connectors import CATEGORY_TO_OSM_SPEC
 from app.services.local_leads.engine import (
     ALLOWED_TEMPLATE_VARIABLES,
     VALID_PIPELINE_STATUSES,
+    confirm_manual_whatsapp_sent,
     delete_local_lead_lgpd,
+    enrich_local_lead_from_website,
     ensure_default_message_templates,
     export_local_leads_csv,
     get_local_leads_metrics,
     get_or_create_local_config,
+    get_whatsapp_hub_overview,
     prepare_or_enqueue_interaction,
     process_communication_queue,
     promote_local_lead_to_crm,
+    promote_local_leads_batch_to_crm,
     record_lead_consent,
     record_lead_opt_out,
+    resolve_possible_duplicate,
     run_local_discovery_search,
     serialize_lead,
     validate_and_render_template,
 )
-from app.services.local_leads.phone_and_scoring import normalize_br_phone
+from app.services.local_leads.google_places import (
+    configure_google_places,
+    disconnect_google_places,
+    get_google_places_governance_status,
+    test_google_places_connection,
+)
+from app.services.local_leads.phone_and_scoring import normalize_phone
 from app.services.local_leads.scheduler_jobs import (
     get_local_leads_routines_status,
     run_local_leads_routine,
 )
+from app.services.local_leads.whatsapp_provider import (
+    OfficialMetaWhatsAppProvider,
+    process_whatsapp_webhook_payload,
+    verify_whatsapp_webhook_challenge,
+)
 from app.services.plans_and_audit import record_audit_log
 
 local_leads_router = APIRouter(prefix="/local-leads", tags=["UNION Local Leads AI"])
+whatsapp_webhook_router = APIRouter(prefix="/webhooks/whatsapp", tags=["WhatsApp Cloud Webhook"])
 
 
 class LocalSearchInput(BaseModel):
-    city: str = Field(..., min_length=2, max_length=120)
+    query_text: str = Field(default="", max_length=255)
+    city: str = Field(default="", max_length=120)
     state: str = Field(default="", max_length=40)
-    category: str = Field(..., min_length=2, max_length=120)
+    country: str = Field(default="Brasil", max_length=80)
+    category: str = Field(default="", max_length=120)
     subcategory: str = Field(default="", max_length=120)
     radius_km: float | None = Field(default=None, ge=1.0, le=100.0)
     max_results: int = Field(default=20, ge=1, le=100)
@@ -72,6 +92,7 @@ class LocalSearchInput(BaseModel):
 class LocalConfigInput(BaseModel):
     default_city: str = Field(default="São Paulo", min_length=2, max_length=120)
     default_state: str = Field(default="SP", max_length=40)
+    default_country: str = Field(default="Brasil", max_length=80)
     default_radius_km: float = Field(default=15.0, ge=1.0, le=100.0)
     operator_phone: str = Field(default="", max_length=40)
     business_hours_start: str = Field(default="08:00", pattern=r"^\d{2}:\d{2}$")
@@ -81,12 +102,50 @@ class LocalConfigInput(BaseModel):
     daily_message_limit: int = Field(default=30, ge=1, le=500)
     hourly_message_limit: int = Field(default=10, ge=1, le=100)
     global_messaging_paused: bool = Field(default=False)
+    auto_send_enabled: bool = Field(default=False)
+    auto_followup_enabled: bool = Field(default=False)
+    auto_followup_daily_limit: int = Field(default=10, ge=1, le=100)
+    auto_followup_delay_hours: int = Field(default=24, ge=1, le=168)
     retention_days: int = Field(default=180, ge=30, le=1825)
+
+
+class GooglePlacesConfigureInput(BaseModel):
+    api_key: str = Field(default="", max_length=255)
+    billing_authorized: bool = Field(default=False)
+    enabled: bool = Field(default=True)
+    include_contact_fields: bool = Field(default=True)
+    max_calls_per_day: int = Field(default=25, ge=1, le=500)
+
+
+class WhatsAppConfigureInput(BaseModel):
+    phone_number_id: str = Field(..., min_length=4, max_length=120)
+    waba_id: str = Field(default="", max_length=120)
+    access_token: str = Field(default="", max_length=600)
+    app_secret: str = Field(default="", max_length=300)
+    verify_token: str = Field(default="", max_length=200)
 
 
 class LocalLeadPatchInput(BaseModel):
     status: str | None = Field(default=None, max_length=40)
     notes: str | None = Field(default=None, max_length=2000)
+    assigned_to_email: str | None = Field(default=None, max_length=255)
+
+
+class PromoteLeadInput(BaseModel):
+    assigned_to_email: str = Field(default="", max_length=255)
+    pipeline_stage: str = Field(default="NEW_LEAD", max_length=50)
+    classification: str = Field(default="", max_length=50)
+
+
+class PromoteBatchInput(BaseModel):
+    lead_ids: list[int] = Field(..., min_length=1, max_length=100)
+    assigned_to_email: str = Field(default="", max_length=255)
+    pipeline_stage: str = Field(default="NEW_LEAD", max_length=50)
+    classification: str = Field(default="", max_length=50)
+
+
+class ResolveDuplicateInput(BaseModel):
+    action: str = Field(..., pattern=r"^(CONFIRM_UNIQUE|MERGE_INTO_EXISTING)$")
 
 
 class ConsentRecordInput(BaseModel):
@@ -124,8 +183,8 @@ class TemplateUpdateInput(BaseModel):
 class TemplatePreviewInput(BaseModel):
     lead_id: int | None = Field(default=None)
     nome_empresa: str = Field(default="Empresa Exemplo Ltda", max_length=120)
-    categoria: str = Field(default="Eletricistas", max_length=120)
-    cidade: str = Field(default="Campinas", max_length=120)
+    categoria: str = Field(default="Oficinas mecânicas", max_length=120)
+    cidade: str = Field(default="Bauru", max_length=120)
     nome_operador: str = Field(default="Consultor Union", max_length=120)
 
 
@@ -136,6 +195,11 @@ class InteractionInput(BaseModel):
     custom_message: str = Field(default="", max_length=2000)
     operator_name: str = Field(default="", max_length=120)
     idempotency_key: str = Field(default="", max_length=120)
+    confirm_send: bool = Field(default=True)
+
+
+class ManualConfirmInput(BaseModel):
+    note: str = Field(default="", max_length=300)
 
 
 def _serialize_config(cfg) -> dict[str, Any]:
@@ -147,6 +211,7 @@ def _serialize_config(cfg) -> dict[str, Any]:
         "tenant_id": cfg.tenant_id,
         "default_city": cfg.default_city,
         "default_state": cfg.default_state,
+        "default_country": getattr(cfg, "default_country", "Brasil") or "Brasil",
         "default_radius_km": cfg.default_radius_km,
         "operator_phone_e164": cfg.operator_phone_e164,
         "business_hours_start": cfg.business_hours_start,
@@ -156,6 +221,10 @@ def _serialize_config(cfg) -> dict[str, Any]:
         "daily_message_limit": cfg.daily_message_limit,
         "hourly_message_limit": cfg.hourly_message_limit,
         "global_messaging_paused": bool(cfg.global_messaging_paused),
+        "auto_send_enabled": bool(getattr(cfg, "auto_send_enabled", False)),
+        "auto_followup_enabled": bool(getattr(cfg, "auto_followup_enabled", False)),
+        "auto_followup_daily_limit": int(getattr(cfg, "auto_followup_daily_limit", 10) or 10),
+        "auto_followup_delay_hours": int(getattr(cfg, "auto_followup_delay_hours", 24) or 24),
         "retention_days": cfg.retention_days,
         "legal_basis_default": cfg.legal_basis_default,
         "purpose_default": cfg.purpose_default,
@@ -187,6 +256,40 @@ def _serialize_template(tpl: LocalMessageTemplate) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------------------
+# Public Meta WhatsApp Webhook Endpoints (Signature-Protected)
+# ------------------------------------------------------------------------------
+
+@whatsapp_webhook_router.get("")
+def whatsapp_webhook_verify(
+    hub_mode: str = Query(default="", alias="hub.mode"),
+    hub_verify_token: str = Query(default="", alias="hub.verify_token"),
+    hub_challenge: str = Query(default="", alias="hub.challenge"),
+    db: Session = Depends(get_db),
+):
+    challenge = verify_whatsapp_webhook_challenge(
+        db,
+        mode=hub_mode,
+        verify_token=hub_verify_token,
+        challenge=hub_challenge,
+    )
+    if challenge is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Token de verificação WhatsApp inválido.")
+    return PlainTextResponse(content=challenge, status_code=200)
+
+
+@whatsapp_webhook_router.post("")
+async def whatsapp_webhook_receive(request: Request, db: Session = Depends(get_db)):
+    raw_body = await request.body()
+    sig = request.headers.get("x-hub-signature-256", "")
+    try:
+        return process_whatsapp_webhook_payload(db, raw_body=raw_body, signature_header=sig)
+    except PermissionError as pe:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(pe))
+    except ValueError as ve:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ve))
+
+
+# ------------------------------------------------------------------------------
 # Static & Operational Collection Endpoints (declared BEFORE /{lead_id})
 # ------------------------------------------------------------------------------
 
@@ -198,6 +301,11 @@ def list_local_leads(
     source_name: str = Query(default=""),
     status_filter: str = Query(default="", alias="status"),
     whatsapp_status: str = Query(default=""),
+    phone_valid: bool | None = Query(default=None),
+    has_phone: bool | None = Query(default=None),
+    has_website: bool | None = Query(default=None),
+    has_email: bool | None = Query(default=None),
+    duplicate_status: str = Query(default=""),
     min_score: int = Query(default=0, ge=0, le=100),
     search: str = Query(default=""),
     limit: int = Query(default=100, ge=1, le=250),
@@ -219,6 +327,20 @@ def list_local_leads(
         q = q.filter(LocalLead.status == status_filter.strip().upper())
     if whatsapp_status.strip():
         q = q.filter(LocalLead.whatsapp_status == whatsapp_status.strip().upper())
+    if phone_valid is not None:
+        q = q.filter(LocalLead.phone_valid == phone_valid)
+    if has_phone is True:
+        q = q.filter((LocalLead.phone_original != "") | (LocalLead.phone_valid == True))
+    elif has_phone is False:
+        q = q.filter((LocalLead.phone_original == "") & (LocalLead.phone_valid == False))
+    if has_website is True:
+        q = q.filter(LocalLead.website != "")
+    elif has_website is False:
+        q = q.filter((LocalLead.website == "") | (LocalLead.website.is_(None)))
+    if has_email is True:
+        q = q.filter(LocalLead.email != "")
+    if duplicate_status.strip():
+        q = q.filter(LocalLead.duplicate_status == duplicate_status.strip().upper())
     if min_score > 0:
         q = q.filter(LocalLead.qualification_score >= min_score)
     if search.strip():
@@ -227,6 +349,7 @@ def list_local_leads(
             (LocalLead.business_name.ilike(term))
             | (LocalLead.phone_original.ilike(term))
             | (LocalLead.phone_e164.ilike(term))
+            | (LocalLead.email.ilike(term))
             | (LocalLead.address.ilike(term))
         )
     total = q.count()
@@ -256,8 +379,10 @@ def search_local_leads(
             db,
             tenant_id=tid,
             actor=user.email,
+            query_text=payload.query_text,
             city=payload.city,
             state=payload.state,
+            country=payload.country,
             category=payload.category,
             subcategory=payload.subcategory,
             radius_km=payload.radius_km,
@@ -288,8 +413,10 @@ def list_local_searches(
         "items": [
             {
                 "id": r.id,
+                "query_text": getattr(r, "query_text", "") or "",
                 "city": r.city,
                 "state": r.state,
+                "country": getattr(r, "country", "Brasil") or "Brasil",
                 "category": r.category,
                 "subcategory": r.subcategory,
                 "radius_km": r.radius_km,
@@ -300,7 +427,12 @@ def list_local_searches(
                 "found_count": r.found_count,
                 "new_count": r.new_count,
                 "duplicate_count": r.duplicate_count,
+                "possible_duplicate_count": getattr(r, "possible_duplicate_count", 0) or 0,
+                "incomplete_count": getattr(r, "incomplete_count", 0) or 0,
                 "valid_phone_count": r.valid_phone_count,
+                "email_found_count": getattr(r, "email_found_count", 0) or 0,
+                "execution_time_ms": getattr(r, "execution_time_ms", 0.0) or 0.0,
+                "source_summary": json.loads(getattr(r, "source_summary_json", "{}") or "{}"),
                 "error_message": r.error_message,
                 "last_run_at": r.last_run_at.isoformat() if r.last_run_at else None,
                 "created_at": r.created_at.isoformat() if r.created_at else None,
@@ -369,14 +501,173 @@ def local_leads_connectors(
     return {
         "connectors": metrics["connectors"],
         "whatsapp_status": metrics["whatsapp_status"],
+        "google_places": get_google_places_governance_status(db, tid),
         "supported_categories": sorted(CATEGORY_TO_OSM_SPEC.keys()),
         "compliance_policy": {
             "blocks_google_maps_scraping": True,
             "blocks_unofficial_whatsapp_api": True,
             "respects_robots_txt": True,
             "blocks_captcha_or_antispam_evasion": True,
+            "requires_explicit_billing_auth_for_google_places": True,
         },
     }
+
+
+@local_leads_router.get("/google-places/status")
+def google_places_status(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    return get_google_places_governance_status(db, tid)
+
+
+@local_leads_router.post("/google-places/configure")
+def google_places_configure(
+    payload: GooglePlacesConfigureInput,
+    user: User = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    res = configure_google_places(
+        db,
+        tenant_id=tid,
+        api_key=payload.api_key,
+        billing_authorized=payload.billing_authorized,
+        enabled=payload.enabled,
+        include_contact_fields=payload.include_contact_fields,
+        max_calls_per_day=payload.max_calls_per_day,
+        actor=user.email,
+    )
+    record_audit_log(
+        db,
+        tenant_id=tid,
+        user_id=user.id,
+        actor=user.email,
+        action="GOOGLE_PLACES_CONFIGURED",
+        resource_type="integration",
+        resource_id="google_places",
+        details={"state": res.get("state_code"), "billing_authorized": res.get("billing_authorized")},
+    )
+    return res
+
+
+@local_leads_router.post("/google-places/test")
+def google_places_test(
+    user: User = Depends(require_roles("owner", "admin", "manager")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    return test_google_places_connection(db, tenant_id=tid)
+
+
+@local_leads_router.post("/google-places/disconnect")
+def google_places_disconnect(
+    user: User = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    return disconnect_google_places(db, tenant_id=tid)
+
+
+@local_leads_router.get("/whatsapp/status")
+def whatsapp_hub_status(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    ensure_default_message_templates(db, tid)
+    get_or_create_local_config(db, tid)
+    return get_whatsapp_hub_overview(db, tid)
+
+
+@local_leads_router.post("/whatsapp/configure")
+def whatsapp_hub_configure(
+    payload: WhatsAppConfigureInput,
+    user: User = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    provider = OfficialMetaWhatsAppProvider(db, tid)
+    res = provider.configure(
+        phone_number_id=payload.phone_number_id,
+        waba_id=payload.waba_id,
+        access_token=payload.access_token,
+        app_secret=payload.app_secret,
+        verify_token=payload.verify_token,
+        actor=user.email,
+    )
+    record_audit_log(
+        db,
+        tenant_id=tid,
+        user_id=user.id,
+        actor=user.email,
+        action="WHATSAPP_CLOUD_CONFIGURED",
+        resource_type="integration",
+        resource_id="whatsapp_business",
+        details={"ok": res.get("ok"), "state": (res.get("status") or {}).get("connection_state")},
+    )
+    return res
+
+
+@local_leads_router.post("/whatsapp/test")
+def whatsapp_hub_test(
+    user: User = Depends(require_roles("owner", "admin", "manager")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    provider = OfficialMetaWhatsAppProvider(db, tid)
+    return provider.validate_connection()
+
+
+@local_leads_router.post("/whatsapp/disconnect")
+def whatsapp_hub_disconnect(
+    user: User = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    provider = OfficialMetaWhatsAppProvider(db, tid)
+    return provider.disconnect()
+
+
+@local_leads_router.post("/interactions/{interaction_id}/confirm-manual-sent")
+def whatsapp_confirm_manual_sent(
+    interaction_id: int,
+    payload: ManualConfirmInput,
+    user: User = Depends(require_roles("owner", "admin", "manager")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    try:
+        return confirm_manual_whatsapp_sent(
+            db,
+            tenant_id=tid,
+            interaction_id=interaction_id,
+            actor=user.email,
+            note=payload.note,
+        )
+    except LookupError as le:
+        raise HTTPException(status_code=404, detail=str(le))
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+
+
+@local_leads_router.post("/promote-batch")
+def promote_leads_batch(
+    payload: PromoteBatchInput,
+    user: User = Depends(require_roles("owner", "admin", "manager")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    return promote_local_leads_batch_to_crm(
+        db,
+        tenant_id=tid,
+        lead_ids=payload.lead_ids,
+        actor=user.email,
+        assigned_to_email=payload.assigned_to_email,
+        pipeline_stage=payload.pipeline_stage,
+        classification=payload.classification,
+    )
 
 
 @local_leads_router.get("/config")
@@ -399,7 +690,7 @@ def update_local_config(
     cfg = get_or_create_local_config(db, tid)
     op_e164 = ""
     if payload.operator_phone.strip():
-        p = normalize_br_phone(payload.operator_phone.strip(), "BR")
+        p = normalize_phone(payload.operator_phone.strip(), payload.default_country or "BR")
         if not p["phone_valid"] or not p["phone_e164"]:
             raise HTTPException(status_code=400, detail="Telefone do operador inválido.")
         op_e164 = p["phone_e164"]
@@ -407,6 +698,7 @@ def update_local_config(
     valid_days = sorted({d for d in payload.business_days if 0 <= d <= 6}) or [0, 1, 2, 3, 4]
     cfg.default_city = sanitize_text(payload.default_city)[:120]
     cfg.default_state = sanitize_text(payload.default_state)[:40]
+    cfg.default_country = sanitize_text(payload.default_country)[:80] or "Brasil"
     cfg.default_radius_km = payload.default_radius_km
     cfg.operator_phone_e164 = op_e164
     cfg.business_hours_start = payload.business_hours_start
@@ -416,6 +708,10 @@ def update_local_config(
     cfg.daily_message_limit = payload.daily_message_limit
     cfg.hourly_message_limit = payload.hourly_message_limit
     cfg.global_messaging_paused = payload.global_messaging_paused
+    cfg.auto_send_enabled = bool(payload.auto_send_enabled)
+    cfg.auto_followup_enabled = bool(payload.auto_followup_enabled)
+    cfg.auto_followup_daily_limit = payload.auto_followup_daily_limit
+    cfg.auto_followup_delay_hours = payload.auto_followup_delay_hours
     cfg.retention_days = payload.retention_days
     db.commit()
     db.refresh(cfg)
@@ -827,10 +1123,43 @@ def patch_local_lead(
 
     if payload.notes is not None:
         lead.notes = sanitize_text(payload.notes)[:2000]
+    if payload.assigned_to_email is not None:
+        lead.assigned_to_email = sanitize_text(payload.assigned_to_email)[:255]
 
     db.commit()
     db.refresh(lead)
     return serialize_lead(lead)
+
+
+@local_leads_router.post("/{lead_id}/enrich")
+def enrich_local_lead(
+    lead_id: int,
+    user: User = Depends(require_roles("owner", "admin", "manager")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    try:
+        return enrich_local_lead_from_website(db, tenant_id=tid, lead_id=lead_id, actor=user.email)
+    except LookupError as le:
+        raise HTTPException(status_code=404, detail=str(le))
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+
+
+@local_leads_router.post("/{lead_id}/resolve-duplicate")
+def resolve_local_lead_duplicate(
+    lead_id: int,
+    payload: ResolveDuplicateInput,
+    user: User = Depends(require_roles("owner", "admin", "manager")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    try:
+        return resolve_possible_duplicate(db, tenant_id=tid, lead_id=lead_id, action=payload.action, actor=user.email)
+    except LookupError as le:
+        raise HTTPException(status_code=404, detail=str(le))
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
 
 
 @local_leads_router.post("/{lead_id}/consent")
@@ -910,6 +1239,7 @@ def interact_with_local_lead(
             custom_message=payload.custom_message,
             operator_name=payload.operator_name or user.full_name or user.email.split("@")[0],
             idempotency_key=payload.idempotency_key,
+            confirm_send=payload.confirm_send,
         )
     except LookupError as le:
         raise HTTPException(status_code=404, detail=str(le))
@@ -922,12 +1252,22 @@ def interact_with_local_lead(
 @local_leads_router.post("/{lead_id}/promote")
 def promote_local_lead(
     lead_id: int,
+    payload: PromoteLeadInput | None = None,
     user: User = Depends(require_roles("owner", "admin", "manager")),
     db: Session = Depends(get_db),
 ):
     tid = get_active_tenant_id(user)
+    p = payload or PromoteLeadInput()
     try:
-        return promote_local_lead_to_crm(db, tenant_id=tid, lead_id=lead_id, actor=user.email)
+        return promote_local_lead_to_crm(
+            db,
+            tenant_id=tid,
+            lead_id=lead_id,
+            actor=user.email,
+            assigned_to_email=p.assigned_to_email,
+            pipeline_stage=p.pipeline_stage,
+            classification=p.classification,
+        )
     except LookupError as le:
         raise HTTPException(status_code=404, detail=str(le))
 

@@ -301,6 +301,7 @@ class CRMCompany(Base):
     website = Column(String(255), default="")
     size = Column(String(60), default="PME")
     notes = Column(Text, default="")
+    assigned_to_email = Column(String(255), default="")
     created_at = Column(DateTime, default=utcnow)
 
 
@@ -336,6 +337,7 @@ class CRMLead(Base):
     last_outreach_at = Column(DateTime, nullable=True)
     last_contact_at = Column(DateTime, default=utcnow)
     notes = Column(Text, default="")
+    assigned_to_email = Column(String(255), default="")
     created_at = Column(DateTime, default=utcnow)
 
 
@@ -1552,6 +1554,19 @@ class LocalLead(Base):
     state = Column(String(40), default="", index=True)
     postal_code = Column(String(24), default="")
     website = Column(String(500), default="")
+    email = Column(String(255), default="")
+    country = Column(String(80), default="Brasil")
+    google_place_id = Column(String(160), nullable=True, index=True)
+    external_source_id = Column(String(160), default="", index=True)
+    domain_normalized = Column(String(180), default="", index=True)
+    phone_verification_status = Column(String(40), default="PHONE_MISSING", index=True)  # PHONE_MISSING, PHONE_FOUND, PHONE_SYNTACTICALLY_VALID, WHATSAPP_CONFIRMED, WHATSAPP_UNVERIFIED
+    duplicate_status = Column(String(40), default="UNIQUE", index=True)  # UNIQUE, POSSIBLE_DUPLICATE, MERGED
+    duplicate_of_lead_id = Column(Integer, nullable=True)
+    duplicate_similarity_score = Column(Float, default=0.0)
+    duplicate_reason = Column(String(255), default="")
+    google_maps_url = Column(String(500), default="")
+    retention_policy_type = Column(String(40), default="OPEN_SOURCE_STANDARD")  # OPEN_SOURCE_STANDARD, GOOGLE_MAPS_PLATFORM_LIMITED
+    assigned_to_email = Column(String(255), default="")
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
     source_url = Column(String(600), default="")
@@ -1568,6 +1583,7 @@ class LocalLead(Base):
     crm_lead_id = Column(Integer, ForeignKey("crm_leads.id", ondelete="SET NULL"), nullable=True)
     search_job_id = Column(Integer, nullable=True, index=True)
     notes = Column(Text, default="")
+    assigned_to_email = Column(String(255), default="")
     created_at = Column(DateTime, default=utcnow)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -1601,6 +1617,14 @@ class LocalLeadInteraction(Base):
     message_reference = Column(String(180), default="")
     message_preview = Column(Text, default="")
     status = Column(String(50), nullable=False, index=True)  # QUEUED, BLOCKED, PENDING_CONFIGURATION, PREPARED_MANUAL, SENT, FAILED, CANCELLED
+    delivery_status = Column(String(40), default="PREPARED", index=True)  # PREPARED, MANUAL_OPENED, MANUAL_CONFIRMED_SENT, QUEUED, ACCEPTED_BY_PROVIDER, DELIVERED, READ, FAILED, BLOCKED, RECEIVED_INBOUND
+    direction = Column(String(20), default="OUTBOUND", index=True)  # OUTBOUND, INBOUND
+    external_message_id = Column(String(180), default="", index=True)
+    provider_accepted_at = Column(DateTime, nullable=True)
+    delivered_at = Column(DateTime, nullable=True)
+    read_at = Column(DateTime, nullable=True)
+    failed_at = Column(DateTime, nullable=True)
+    confirmed_by_operator = Column(Boolean, default=False)
     idempotency_key = Column(String(120), default="", index=True)
     error_detail = Column(Text, default="")
     created_by = Column(String(255), default="")
@@ -1629,6 +1653,7 @@ class LocalProspectingConfig(Base):
     tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), unique=True, index=True, nullable=False)
     default_city = Column(String(120), default="São Paulo")
     default_state = Column(String(40), default="SP")
+    default_country = Column(String(80), default="Brasil")
     default_radius_km = Column(Float, default=15.0)
     operator_phone_e164 = Column(String(32), default="")
     business_hours_start = Column(String(8), default="08:00")
@@ -1638,6 +1663,10 @@ class LocalProspectingConfig(Base):
     daily_message_limit = Column(Integer, default=30)
     hourly_message_limit = Column(Integer, default=10)
     global_messaging_paused = Column(Boolean, default=False)
+    auto_send_enabled = Column(Boolean, default=False)
+    auto_followup_enabled = Column(Boolean, default=False)
+    auto_followup_daily_limit = Column(Integer, default=10)
+    auto_followup_delay_hours = Column(Integer, default=24)
     retention_days = Column(Integer, default=180)
     legal_basis_default = Column(String(80), default="INTERESSE_LEGITIMO_B2B_AVALIADO")
     purpose_default = Column(String(255), default="Prospecção comercial B2B e atendimento autorizado com consentimento LGPD")
@@ -1662,6 +1691,13 @@ class LocalProspectingSearch(Base):
     new_count = Column(Integer, default=0)
     duplicate_count = Column(Integer, default=0)
     valid_phone_count = Column(Integer, default=0)
+    query_text = Column(String(255), default="")
+    country = Column(String(80), default="Brasil")
+    incomplete_count = Column(Integer, default=0)
+    possible_duplicate_count = Column(Integer, default=0)
+    email_found_count = Column(Integer, default=0)
+    execution_time_ms = Column(Float, default=0.0)
+    source_summary_json = Column(Text, default="{}")
     error_message = Column(Text, default="")
     last_run_at = Column(DateTime, nullable=True)
     next_run_at = Column(DateTime, nullable=True)
