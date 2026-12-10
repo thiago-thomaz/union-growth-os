@@ -47,6 +47,7 @@ export function CRMAndLeadsWorkspace({
   apiFetch,
   onReload,
   onNavigate,
+  onOpenWhatsAppForLead,
   showNotice,
 }: {
   crmData: any;
@@ -68,9 +69,11 @@ export function CRMAndLeadsWorkspace({
   apiFetch: (path: string, options?: RequestInit) => Promise<any>;
   onReload: () => Promise<void>;
   onNavigate: (view: LegacyMenuId) => void;
+  onOpenWhatsAppForLead?: (leadId: number) => void;
   showNotice: (msg: string) => void;
 }) {
   const [followUpBusyId, setFollowUpBusyId] = useState<number | null>(null);
+  const [waBusyLeadId, setWaBusyLeadId] = useState<number | null>(null);
   const [smartFollowupByLead, setSmartFollowupByLead] = useState<Record<number, any>>({});
   const [crmStageTab, setCrmStageTab] = useState<"ALL" | "NEW_LEAD" | "QUALIFICATION" | "NEGOTIATION" | "HOT">("ALL");
   const [leadBusy, setLeadBusy] = useState(false);
@@ -449,6 +452,28 @@ export function CRMAndLeadsWorkspace({
                     >
                       Follow-up IA
                     </button>
+                    {!l.opt_out && l.phone && onOpenWhatsAppForLead && (
+                      <button
+                        type="button"
+                        disabled={waBusyLeadId === l.id}
+                        onClick={async () => {
+                          setWaBusyLeadId(l.id);
+                          try {
+                            const res = await apiFetch(`/api/v1/local-leads/whatsapp/crm/${l.id}/prepare`, { method: "POST" });
+                            if (res?.lead?.id) {
+                              onOpenWhatsAppForLead(res.lead.id);
+                            }
+                          } catch (err: any) {
+                            showNotice(err?.message || "Não foi possível abrir contato no WhatsApp.");
+                          } finally {
+                            setWaBusyLeadId(null);
+                          }
+                        }}
+                        className="min-h-[34px] px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-semibold"
+                      >
+                        {waBusyLeadId === l.id ? "Abrindo..." : "WhatsApp"}
+                      </button>
+                    )}
                     {hotLeadIds.has(l.id) && (
                       <button
                         type="button"

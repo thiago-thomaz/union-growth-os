@@ -487,7 +487,7 @@ def test_04_whatsapp_20_guided_setup_8steps_assisted_manual_and_signed_webhooks(
         json={"channel": "WHATSAPP_MANUAL_LINK", "custom_message": "Oi", "confirm_send": False},
     ).status_code == 400
 
-    # 2. Modo Assistido prepara link sem marcar enviado automaticamente, até operador confirmar manualmente
+    # 2. Modo Assistido prepara link (PREPARED) -> marcar abertura (WHATSAPP_OPENED) -> confirmar manualmente (MANUAL_CONFIRMED_SENT)
     r_man = client.post(
         f"/api/v1/local-leads/{lead_id}/interact",
         headers=_h(tok_a),
@@ -496,10 +496,13 @@ def test_04_whatsapp_20_guided_setup_8steps_assisted_manual_and_signed_webhooks(
     assert r_man.status_code == 200
     mj = r_man.json()
     assert mj["status"] == "PREPARED_MANUAL"
-    assert mj["delivery_status"] == "MANUAL_OPENED"
+    assert mj["delivery_status"] == "PREPARED"
     assert mj["auto_sent"] is False
     assert "wa.me/5514991237788" in mj["manual_whatsapp_link"]
     ix_id = mj["interaction_id"]
+
+    r_open = client.post(f"/api/v1/local-leads/interactions/{ix_id}/mark-opened", headers=_h(tok_a))
+    assert r_open.status_code == 200 and r_open.json()["delivery_status"] == "WHATSAPP_OPENED"
 
     # Confirmar envio manual -> muda para MANUAL_CONFIRMED_SENT e incrementa métrica
     r_conf = client.post(
@@ -570,7 +573,10 @@ def test_04_whatsapp_20_guided_setup_8steps_assisted_manual_and_signed_webhooks(
     )
     assert q_res.status_code == 200 and q_res.json()["status"] == "QUEUED"
 
-    monday_utc = datetime(2026, 12, 7, 14, 0, tzinfo=timezone.utc)
+    base_day = (datetime.now(timezone.utc) + timedelta(days=3)).replace(hour=14, minute=0, second=0, microsecond=0)
+    while base_day.weekday() >= 5:
+        base_day += timedelta(days=1)
+    monday_utc = base_day
     db = SessionLocal()
     try:
         prov = OfficialMetaWhatsAppProvider(db, tid_a)

@@ -200,11 +200,11 @@ INTEGRATION_CATALOG: dict[str, dict[str, Any]] = {
         "provider_name": "WhatsApp Business Cloud API (Oficial Meta)",
         "category": "Mensageria & Comercial",
         "required_credentials": ["phone_number_id", "waba_id", "permanent_access_token"],
-        "where_to_obtain": "Meta for Developers -> WhatsApp -> Configuração da API Cloud.",
+        "where_to_obtain": "Meta for Developers -> WhatsApp -> Configuração da API Cloud (Token Permanente System User + Phone Number ID).",
         "permissions_required": ["whatsapp_business_messaging", "whatsapp_business_management"],
-        "how_to_test": "Consulta GET https://graph.facebook.com/v21.0/{phone_number_id} com o Bearer Token.",
-        "features_unlocked": "Envio oficial de templates aprovados para follow-up comercial e recuperação de oportunidades.",
-        "oauth_authorize_url": "https://www.facebook.com/v21.0/dialog/oauth",
+        "how_to_test": "Consulta GET https://graph.facebook.com/v21.0/{phone_number_id} e /me/permissions com o Bearer Token.",
+        "features_unlocked": "Envio direto e por fila via API Oficial Meta + webhooks assinados HMAC-SHA256.",
+        "oauth_authorize_url": "",
     },
     "mercado_pago": {
         "provider_key": "mercado_pago",
@@ -638,9 +638,18 @@ def save_integration_credentials(
         db.commit()
         db.refresh(conn)
 
-    raw_str = json.dumps(credentials, ensure_ascii=False)
+    merged_creds = dict(credentials or {})
+    if conn.encrypted_credentials:
+        try:
+            existing_raw = decrypt_secret(conn.encrypted_credentials)
+            existing_dict = json.loads(existing_raw) if existing_raw else {}
+            if isinstance(existing_dict, dict):
+                merged_creds = {**existing_dict, **merged_creds}
+        except Exception:
+            pass
+    raw_str = json.dumps(merged_creds, ensure_ascii=False)
     conn.encrypted_credentials = encrypt_secret(raw_str)
-    first_secret = next((str(v) for v in credentials.values() if v), "")
+    first_secret = next((str(v) for v in merged_creds.values() if v), "")
     conn.masked_credentials_preview = mask_secret(first_secret)
     if account_identifier:
         conn.account_identifier = account_identifier

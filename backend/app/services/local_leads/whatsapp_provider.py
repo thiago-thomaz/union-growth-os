@@ -47,13 +47,93 @@ class WhatsAppProvider(ABC):
         ...
 
     @staticmethod
-    def build_individual_chat_link(to_e164: str | None, text: str = "") -> str:
-        digits = "".join(ch for ch in (to_e164 or "") if ch.isdigit())
-        if not digits:
-            return ""
-        if text:
-            return f"https://wa.me/{digits}?text={urllib.parse.quote(text)}"
-        return f"https://wa.me/{digits}"
+    def validate_and_format_phone(raw_phone: str | None, default_region: str = "BR") -> dict[str, Any]:
+        from app.services.local_leads.phone_and_scoring import normalize_phone
+
+        return normalize_phone(raw_phone, default_region=default_region)
+
+    @staticmethod
+    def _clean_outbound_text(text: str | None) -> str:
+        raw = str(text or "")
+        # Preserva acentos, emojis e quebras de linha, removendo apenas caracteres de controle inválidos.
+        cleaned = "".join(ch for ch in raw if ch in ("\n", "\r", "\t") or ord(ch) >= 32)
+        return cleaned.strip()
+
+    @staticmethod
+    def build_validated_link_payload(
+        to_phone: str | None,
+        text: str = "",
+        *,
+        default_region: str = "BR",
+        require_message: bool = False,
+    ) -> dict[str, Any]:
+        norm = WhatsAppProvider.validate_and_format_phone(to_phone, default_region=default_region)
+        msg = WhatsAppProvider._clean_outbound_text(text)
+        if not norm.get("phone_valid") or not norm.get("phone_e164"):
+            return {
+                "valid": False,
+                "phone_original": norm.get("phone_original", ""),
+                "phone_e164": None,
+                "phone_country": norm.get("phone_country", ""),
+                "digits": "",
+                "whatsapp_link": "",
+                "message": msg,
+                "error": norm.get("validation_reason") or "Telefone inválido para gerar link WhatsApp (informe DDD/código do país).",
+            }
+        digits = "".join(ch for ch in str(norm["phone_e164"]) if ch.isdigit())
+        if len(digits) < 8:
+            return {
+                "valid": False,
+                "phone_original": norm.get("phone_original", ""),
+                "phone_e164": norm.get("phone_e164"),
+                "phone_country": norm.get("phone_country", ""),
+                "digits": digits,
+                "whatsapp_link": "",
+                "message": msg,
+                "error": "Número sem DDI/DDD completos para abrir no WhatsApp.",
+            }
+        if require_message and not msg:
+            return {
+                "valid": False,
+                "phone_original": norm.get("phone_original", ""),
+                "phone_e164": norm.get("phone_e164"),
+                "phone_country": norm.get("phone_country", ""),
+                "digits": digits,
+                "whatsapp_link": "",
+                "message": "",
+                "error": "Escreva uma mensagem válida antes de gerar o link do WhatsApp.",
+            }
+        if msg:
+            encoded = urllib.parse.quote(msg, safe="", encoding="utf-8")
+            url = f"https://wa.me/{digits}?text={encoded}"
+        else:
+            url = f"https://wa.me/{digits}"
+        return {
+            "valid": True,
+            "phone_original": norm.get("phone_original", ""),
+            "phone_e164": norm.get("phone_e164"),
+            "phone_country": norm.get("phone_country", ""),
+            "digits": digits,
+            "whatsapp_link": url,
+            "message": msg,
+            "error": "",
+        }
+
+    @staticmethod
+    def build_individual_chat_link(
+        to_e164: str | None,
+        text: str = "",
+        *,
+        default_region: str = "BR",
+        require_message: bool = False,
+    ) -> str:
+        res = WhatsAppProvider.build_validated_link_payload(
+            to_e164,
+            text,
+            default_region=default_region,
+            require_message=require_message,
+        )
+        return str(res.get("whatsapp_link") or "")
 
 
 class OfficialMetaWhatsAppProvider(WhatsAppProvider):
@@ -105,6 +185,7 @@ class OfficialMetaWhatsAppProvider(WhatsAppProvider):
                             "quality_rating": str(data.get("quality_rating") or ""),
                             "meta_templates_count": int(data.get("meta_templates_count") or 0),
                             "meta_approved_templates_count": int(data.get("meta_approved_templates_count") or 0),
+                            "permissions_granted": list(data.get("permissions_granted") or []),
                             "source": "TENANT_INTEGRATION_VAULT",
                         }
                 except Exception:
@@ -138,7 +219,7 @@ class OfficialMetaWhatsAppProvider(WhatsAppProvider):
             return (self._row.status or "").upper() in ("CONNECTED", "AUTHENTICATED")
         return True
 
-    def get_status(self) -> dict[str, Any]:
+    def get_status(self, *, internal_approved_templates_count: int = 0) -> dict[str, Any]:
         token = str(self._creds.get("access_token") or "")
         pn_id = str(self._creds.get("phone_number_id") or "")
         waba_id = str(self._creds.get("waba_id") or "")
@@ -149,9 +230,20 @@ class OfficialMetaWhatsAppProvider(WhatsAppProvider):
         last_tested = self._row.last_tested_at.isoformat() if (self._row and self._row.last_tested_at) else None
         approved_cnt = int(self._creds.get("meta_approved_templates_count") or 0)
         tpl_total = int(self._creds.get("meta_templates_count") or 0)
+        permissions_granted = list(self._creds.get("permissions_granted") or [])
 
         configured = self.is_configured()
         connected = bool(configured and raw_status == "CONNECTED")
+
+        missing_fields: list[str] = []
+        if not token:
+            missing_fields.append("Token Permanente da Meta API")
+        if not pn_id:
+            missing_fields.append("ID do Número Comercial (Phone Number ID)")
+        if not waba_id:
+            missing_fields.append("ID da Conta WhatsApp Business (WABA ID — opcional para templates)")
+        if not verify_token or not app_secret:
+            missing_fields.append("App Secret e Verify Token (para webhooks de entrega/leitura)")
 
         if raw_status == "ERROR" and (token or pn_id):
             conn_state = "ERRO_AUTENTICACAO"
@@ -162,13 +254,13 @@ class OfficialMetaWhatsAppProvider(WhatsAppProvider):
         elif token and not pn_id:
             conn_state = "NUMERO_EMPRESARIAL_PENDENTE"
             conn_label = "Número empresarial pendente"
-        elif not token or (token and pn_id and not waba_id):
+        elif pn_id and not token:
             conn_state = "CONFIGURACAO_INCOMPLETA"
-            conn_label = "Configuração incompleta"
+            conn_label = "Configuração incompleta (token ausente)"
         elif connected and waba_id and tpl_total > 0 and approved_cnt == 0:
             conn_state = "TEMPLATE_PENDENTE"
             conn_label = "Template pendente na Meta"
-        elif connected:
+        elif connected or (configured and not self._row):
             conn_state = "INTEGRACAO_OPERACIONAL"
             conn_label = "API oficial conectada e operacional"
         else:
@@ -189,17 +281,17 @@ class OfficialMetaWhatsAppProvider(WhatsAppProvider):
                 "key": "business_number",
                 "title": "Número empresarial validado",
                 "done": bool(connected and pn_id),
-                "description": self._creds.get("display_phone_number") or "Validação em tempo real da conta comercial.",
+                "description": self._creds.get("display_phone_number") or "Validação em tempo real na Graph API v21.0.",
             },
             {
                 "step": 3,
                 "key": "templates",
                 "title": "Modelos de mensagem aprovados",
-                "done": approved_cnt > 0 or bool(self.db and self.tenant_id),
+                "done": bool(approved_cnt > 0 or internal_approved_templates_count > 0),
                 "description": (
-                    f"{approved_cnt} template(s) aprovado(s) na WABA Meta"
-                    if approved_cnt > 0
-                    else "Modelos internos com aprovação do operador + templates Meta."
+                    f"{approved_cnt} template(s) Meta aprovado(s) • {internal_approved_templates_count} modelo(s) interno(s) aprovado(s)"
+                    if (approved_cnt > 0 or internal_approved_templates_count > 0)
+                    else "Aprove pelo menos 1 modelo interno ou template na Meta WABA (mensagens livres seguem liberadas no Modo Assistido)."
                 ),
             },
             {
@@ -231,6 +323,9 @@ class OfficialMetaWhatsAppProvider(WhatsAppProvider):
             "quality_rating": self._creds.get("quality_rating") or "",
             "meta_templates_count": tpl_total,
             "meta_approved_templates_count": approved_cnt,
+            "internal_approved_templates_count": internal_approved_templates_count,
+            "permissions_granted": permissions_granted,
+            "missing_fields": missing_fields,
             "webhook_url": webhook_url,
             "webhook_configured": bool(verify_token and app_secret),
             "verify_token_configured": bool(verify_token),
@@ -241,7 +336,7 @@ class OfficialMetaWhatsAppProvider(WhatsAppProvider):
             "notice": (
                 f"WhatsApp Cloud API oficial ativa ({self._creds.get('display_phone_number') or 'número conectado'})."
                 if connected or (configured and not self._row)
-                else "WhatsApp operando no Modo Assistido (wa.me): prepare a mensagem, abra no WhatsApp e confirme manualmente sem simulação de envio."
+                else "WhatsApp operando no Modo Assistido (wa.me): gere e abra a mensagem no WhatsApp e confirme manualmente após concluir o envio."
             ),
         }
 
@@ -353,11 +448,12 @@ class OfficialMetaWhatsAppProvider(WhatsAppProvider):
             }
 
         headers = {"Authorization": f"Bearer {token}"}
+        permissions_granted: list[str] = []
         try:
             with httpx.Client(timeout=10.0) as client:
                 pn_resp = client.get(
                     f"https://graph.facebook.com/v21.0/{pn_id}",
-                    params={"fields": "display_phone_number,verified_name,quality_rating"},
+                    params={"fields": "id,display_phone_number,verified_name,quality_rating"},
                     headers=headers,
                 )
                 if pn_resp.status_code != 200:
@@ -377,6 +473,35 @@ class OfficialMetaWhatsAppProvider(WhatsAppProvider):
                         "status": self.get_status(),
                     }
                 pn_data = pn_resp.json() or {}
+
+                # Verificar permissões concedidas ao token quando endpoint disponível
+                try:
+                    perm_resp = client.get("https://graph.facebook.com/v21.0/me/permissions", headers=headers)
+                    if perm_resp.status_code == 200:
+                        pdata = (perm_resp.json() or {}).get("data") or []
+                        permissions_granted = [
+                            str(p.get("permission"))
+                            for p in pdata
+                            if str(p.get("status") or "").lower() == "granted" and p.get("permission")
+                        ]
+                        declined = [
+                            str(p.get("permission"))
+                            for p in pdata
+                            if str(p.get("status") or "").lower() == "declined" and p.get("permission")
+                        ]
+                        if "whatsapp_business_messaging" in declined:
+                            if self._row:
+                                self._row.status = "ERROR"
+                                self._row.last_error = "Permissão obrigatória whatsapp_business_messaging recusada na Meta."
+                                self._row.last_tested_at = datetime.now(timezone.utc)
+                                self.db.commit()
+                            return {
+                                "ok": False,
+                                "message": "Permissão whatsapp_business_messaging recusada no token Meta.",
+                                "status": self.get_status(),
+                            }
+                except Exception:
+                    pass
 
                 tpl_total = 0
                 approved_cnt = 0
@@ -404,6 +529,7 @@ class OfficialMetaWhatsAppProvider(WhatsAppProvider):
                         "quality_rating": str(pn_data.get("quality_rating") or ""),
                         "meta_templates_count": tpl_total,
                         "meta_approved_templates_count": approved_cnt,
+                        "permissions_granted": permissions_granted,
                     }
                 )
                 self._row.encrypted_credentials = encrypt_secret(json.dumps(stored, ensure_ascii=False))
@@ -746,7 +872,7 @@ def process_whatsapp_webhook_payload(
                         direction="INBOUND",
                         external_message_id=wamid,
                         message_reference=wamid,
-                        message_preview=sanitize_text(text_body)[:500],
+                        message_preview=WhatsAppProvider._clean_outbound_text(text_body),
                         status="SENT",
                         delivery_status="RECEIVED_INBOUND",
                         idempotency_key=f"in:{wamid}",

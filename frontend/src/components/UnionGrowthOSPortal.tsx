@@ -967,7 +967,7 @@ export default function UnionGrowthOSPortal() {
               <div className="text-sm font-semibold tracking-tight text-[var(--ug-text-primary)]">
                 UNION GROWTH OS
               </div>
-              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.9.0"} • Workspace Executivo</div>
+              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.9.1"} • Workspace Executivo</div>
             </div>
           </div>
           <button
@@ -1399,10 +1399,10 @@ export default function UnionGrowthOSPortal() {
                       closeAllOverlays("release");
                       setReleaseDrawerOpen(true);
                     }}
-                    aria-label={`Versão ${versionInfo?.version || "2.9.0"} — Abrir histórico de releases`}
+                    aria-label={`Versão ${versionInfo?.version || "2.9.1"} — Abrir histórico de releases`}
                     className="font-mono hover:text-[var(--ug-text-primary)] hover:underline transition"
                   >
-                    v{versionInfo?.version || "2.9.0"}
+                    v{versionInfo?.version || "2.9.1"}
                     <span className="sr-only"> • {versionInfo?.environment_label || "PRODUCTION"}</span>
                   </button>
                 </div>
@@ -1614,7 +1614,7 @@ export default function UnionGrowthOSPortal() {
                         {meData?.user?.full_name}
                       </div>
                       <div className="text-xs text-[var(--ug-text-muted)] truncate">
-                        {meData?.active_tenant?.brand_name || "Workspace"} • v{versionInfo?.version || "2.9.0"}
+                        {meData?.active_tenant?.brand_name || "Workspace"} • v{versionInfo?.version || "2.9.1"}
                       </div>
                     </div>
 
@@ -1723,7 +1723,7 @@ export default function UnionGrowthOSPortal() {
                         <History className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" />
                         <span>Notas de versão</span>
                       </span>
-                      <span className="font-mono text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.9.0"}</span>
+                      <span className="font-mono text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.9.1"}</span>
                     </button>
 
                     <div className="my-1 border-t border-[var(--ug-border-subtle)]" />
@@ -2081,6 +2081,10 @@ export default function UnionGrowthOSPortal() {
               apiFetch={apiFetch}
               onReload={loadAllActiveData}
               onNavigate={navigateTo}
+              onOpenWhatsAppForLead={(leadId: number) => {
+                setWhatsappComposeLeadId(leadId);
+                navigateTo("whatsapp");
+              }}
               showNotice={showNotice}
             />
           )}
@@ -2240,6 +2244,7 @@ export default function UnionGrowthOSPortal() {
               auditData={auditData}
               apiFetch={apiFetch}
               onReload={loadAllActiveData}
+              onNavigate={navigateTo}
               showNotice={showNotice}
             />
           )}

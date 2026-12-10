@@ -1,5 +1,19 @@
 # Changelog — UNION GROWTH OS
 
+## [2.9.1 — WHATSAPP FUNCTIONAL RECOVERY] — 2026-12-10
+
+### Correção Emergencial do Fluxo WhatsApp (Modo Assistido, API Oficial Meta, Contatos Unificados & Histórico)
+- **Validação de Link `wa.me` & Modo Assistido Real (`whatsapp_provider.py`, `engine.py`, `local_leads_routes.py`)**:
+  - `WhatsAppProvider.build_validated_link_payload()` valida números com `phonenumbers` (`default_region="BR"`), gera exclusivamente dígitos em `https://wa.me/{digits}?text={utf8}`, codifica em UTF-8 (`safe=""`) preservando acentos, emojis e textos longos, bloqueia números inválidos e links sem mensagem.
+  - Fluxo assistido distingue estritamente **`PREPARED`** (*Mensagem preparada*) → **`WHATSAPP_OPENED`** (*WhatsApp aberto*, via `POST /interactions/{id}/mark-opened` após clique explícito) → **`MANUAL_CONFIRMED_SENT`** (*Envio manual confirmado pelo usuário*, somente via `POST /interactions/{id}/confirm-manual-sent`).
+  - Removido truncamento artificial de 500 caracteres em `LocalLeadInteraction.message_preview`.
+- **API Oficial Meta & Integrações (`whatsapp_provider.py`, `engine.py`, `integrations_and_social_engine.py`, `ManagementAndIntegrationsWorkspace.tsx`)**:
+  - Envio direto `OFFICIAL_WABA_SEND` (`send_now=true`) chama imediatamente `POST /{phone_number_id}/messages`, grava `external_message_id` real (`ACCEPTED_BY_PROVIDER`) ou registra falha real (`FAILED` + HTTP `502`), sem falsa indicação de sucesso nem fila silenciosa.
+  - Corrigida precedência de status quando `waba_id` está vazio após validação aprovada, checagem `/me/permissions`, preservação de `app_secret`/`verify_token` ao salvar via **Integrações**, além de teste autorizado `POST /whatsapp/test-send`.
+- **UI Limpa e Contatos Unificados (`WhatsAppCentralWorkspace.tsx`, `CommercialRevenueWorkspace.tsx`, `plainLanguage.ts`)**:
+  - Aba inicial **Enviar WhatsApp** consolidada nos 5 passos práticos com lista unificada `LocalLead` + `CRMLead` (`/whatsapp/contacts`, `/whatsapp/crm/{id}/prepare`), cadastro rápido de contato/teste autorizado (`/whatsapp/contacts/manual`), atalho **WhatsApp** direto em **Leads & CRM** e em **Integrações**, tratamento completo de carregamento/erro inline em todos os botões e exclusão de controles decorativos.
+- **Testes (`backend/tests/test_whatsapp_recovery_v291.py`)**: 18 cenários obrigatórios automatizados no CI + E2E real no Chrome (Desktop & Mobile).
+
 ## [2.9.0 — WHATSAPP EXPERIENCE 2.0 + LEAD DISCOVERY 2.0] — 2026-12-06
 
 ### Reconstrução Completa da Central de WhatsApp e Busca Inteligente de Contatos

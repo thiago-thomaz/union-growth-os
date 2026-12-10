@@ -4,6 +4,7 @@ import csv
 import io
 import json
 import re
+import threading
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -45,6 +46,18 @@ from app.services.local_leads.whatsapp_provider import OfficialMetaWhatsAppProvi
 from app.services.plans_and_audit import record_audit_log
 
 ALLOWED_TEMPLATE_VARIABLES = ("nome_empresa", "categoria", "cidade", "nome_operador")
+
+
+def _clean_whatsapp_message(value: str | None) -> str:
+    """Limpa scripts/caracteres de controle sem truncar nem corromper acentos/emojis/pontuação."""
+    if not value:
+        return ""
+    raw = str(value)
+    cleaned = re.sub(r"<script.*?>.*?</script>", "", raw, flags=re.IGNORECASE | re.DOTALL)
+    cleaned = re.sub(r"javascript:", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"on\w+\s*=", "", cleaned, flags=re.IGNORECASE)
+    cleaned = "".join(ch for ch in cleaned if ch in ("\n", "\r", "\t") or ord(ch) >= 32)
+    return cleaned.strip()
 
 VALID_PIPELINE_STATUSES = (
     "NEW",
@@ -118,6 +131,9 @@ DEFAULT_5_TEMPLATES: list[dict[str, str]] = [
 ]
 
 
+_local_seed_lock = threading.Lock()
+
+
 def _utc_naive_now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
@@ -126,32 +142,40 @@ def get_or_create_local_config(db: Session, tenant_id: int) -> LocalProspectingC
     cfg = db.query(LocalProspectingConfig).filter(LocalProspectingConfig.tenant_id == tenant_id).first()
     if cfg:
         return cfg
-    cfg = LocalProspectingConfig(tenant_id=tenant_id)
-    db.add(cfg)
-    db.commit()
-    db.refresh(cfg)
-    return cfg
+    with _local_seed_lock:
+        cfg = db.query(LocalProspectingConfig).filter(LocalProspectingConfig.tenant_id == tenant_id).first()
+        if cfg:
+            return cfg
+        cfg = LocalProspectingConfig(tenant_id=tenant_id)
+        db.add(cfg)
+        db.commit()
+        db.refresh(cfg)
+        return cfg
 
 
 def ensure_default_message_templates(db: Session, tenant_id: int) -> list[LocalMessageTemplate]:
     existing = db.query(LocalMessageTemplate).filter(LocalMessageTemplate.tenant_id == tenant_id).all()
     if existing:
         return existing
-    for item in DEFAULT_5_TEMPLATES:
-        tpl = LocalMessageTemplate(
-            tenant_id=tenant_id,
-            name=item["name"],
-            objective=item["objective"],
-            category_key=item["category_key"],
-            body_text=item["body_text"],
-            allowed_variables_json=json.dumps(list(ALLOWED_TEMPLATE_VARIABLES)),
-            approved_by_operator=False,
-            version=1,
-            change_history_json=json.dumps([{"version": 1, "action": "SEEDED", "at": _utc_naive_now().isoformat()}]),
-        )
-        db.add(tpl)
-    db.commit()
-    return db.query(LocalMessageTemplate).filter(LocalMessageTemplate.tenant_id == tenant_id).all()
+    with _local_seed_lock:
+        existing = db.query(LocalMessageTemplate).filter(LocalMessageTemplate.tenant_id == tenant_id).all()
+        if existing:
+            return existing
+        for item in DEFAULT_5_TEMPLATES:
+            tpl = LocalMessageTemplate(
+                tenant_id=tenant_id,
+                name=item["name"],
+                objective=item["objective"],
+                category_key=item["category_key"],
+                body_text=item["body_text"],
+                allowed_variables_json=json.dumps(list(ALLOWED_TEMPLATE_VARIABLES)),
+                approved_by_operator=False,
+                version=1,
+                change_history_json=json.dumps([{"version": 1, "action": "SEEDED", "at": _utc_naive_now().isoformat()}]),
+            )
+            db.add(tpl)
+        db.commit()
+        return db.query(LocalMessageTemplate).filter(LocalMessageTemplate.tenant_id == tenant_id).all()
 
 
 def validate_and_render_template(body_text: str, context: dict[str, str]) -> tuple[str, list[str]]:
@@ -223,7 +247,10 @@ def _serialize_lead(
         "crm_lead_id": lead.crm_lead_id,
         "notes": lead.notes,
         "manual_whatsapp_link": (
-            WhatsAppProvider.build_individual_chat_link(lead.phone_e164)
+            WhatsAppProvider.build_individual_chat_link(
+                lead.phone_e164,
+                default_region=getattr(lead, "country", "BR") or "BR",
+            )
             if lead.phone_e164 and lead.whatsapp_status == "CONSENT_RECORDED"
             else ""
         ),
@@ -1119,6 +1146,7 @@ def prepare_or_enqueue_interaction(
     operator_name: str = "",
     idempotency_key: str = "",
     confirm_send: bool = True,
+    send_now: bool = False,
     provider: WhatsAppProvider | None = None,
     now_utc: datetime | None = None,
 ) -> dict[str, Any]:
@@ -1142,7 +1170,41 @@ def prepare_or_enqueue_interaction(
             "queue_id": existing_q.id,
             "status": existing_q.status,
             "rendered_message": existing_q.rendered_message,
-            "manual_whatsapp_link": WhatsAppProvider.build_individual_chat_link(lead.phone_e164, existing_q.rendered_message),
+            "manual_whatsapp_link": WhatsAppProvider.build_individual_chat_link(
+                lead.phone_e164,
+                existing_q.rendered_message,
+                default_region=getattr(lead, "country", "BR") or "BR",
+            ),
+        }
+
+    existing_ix = (
+        db.query(LocalLeadInteraction)
+        .filter(
+            LocalLeadInteraction.tenant_id == tenant_id,
+            LocalLeadInteraction.idempotency_key == idem,
+            LocalLeadInteraction.status != "BLOCKED",
+        )
+        .first()
+    )
+    if existing_ix and idempotency_key:
+        wa_link = (
+            WhatsAppProvider.build_individual_chat_link(
+                lead.phone_e164,
+                existing_ix.message_preview or "",
+                default_region=getattr(lead, "country", "BR") or "BR",
+            )
+            if existing_ix.channel in ("WHATSAPP_MANUAL_LINK", "WHATSAPP_OFFICIAL")
+            else ""
+        )
+        return {
+            "idempotent_replay": True,
+            "ok": existing_ix.status != "FAILED",
+            "interaction_id": existing_ix.id,
+            "status": existing_ix.status,
+            "delivery_status": existing_ix.delivery_status,
+            "external_message_id": existing_ix.external_message_id,
+            "rendered_message": existing_ix.message_preview,
+            "manual_whatsapp_link": wa_link,
         }
 
     is_messaging = channel in ("WHATSAPP_OFFICIAL", "WHATSAPP_MANUAL_LINK", "EMAIL")
@@ -1197,10 +1259,18 @@ def prepare_or_enqueue_interaction(
         db.commit()
         raise PermissionError("Comunicação bloqueada: registre o consentimento verificável do destinatário antes do contato.")
 
-    if is_messaging and not lead.phone_e164:
-        raise ValueError("Lead sem telefone normalizado em E.164 válido.")
+    if is_messaging:
+        norm_check = WhatsAppProvider.validate_and_format_phone(
+            lead.phone_e164 or lead.phone_original,
+            default_region=getattr(lead, "country", "BR") or "BR",
+        )
+        if not norm_check.get("phone_valid") or not norm_check.get("phone_e164"):
+            raise ValueError(norm_check.get("validation_reason") or "Lead sem telefone válido no padrão internacional E.164.")
+        if not lead.phone_e164:
+            lead.phone_e164 = norm_check["phone_e164"]
+            lead.phone_valid = True
 
-    rendered_msg = sanitize_text(custom_message or "").strip()
+    rendered_msg = _clean_whatsapp_message(custom_message)
     if template_id is not None:
         tpl = (
             db.query(LocalMessageTemplate)
@@ -1221,9 +1291,11 @@ def prepare_or_enqueue_interaction(
             },
         )
         if not rendered_msg:
-            rendered_msg = tpl_rendered
+            rendered_msg = _clean_whatsapp_message(tpl_rendered)
 
     if not rendered_msg:
+        if channel in ("WHATSAPP_MANUAL_LINK", "WHATSAPP_OFFICIAL"):
+            raise ValueError("Escreva uma mensagem ou selecione um modelo aprovado antes de gerar ou enviar no WhatsApp.")
         rendered_msg = f"Olá {lead.business_name}, contato autorizado de {operator_name or actor.split('@')[0]} ({lead.city}). Caso não deseje receber mensagens, responda SAIR."
 
     if channel in ("INTERNAL_NOTE", "PHONE_CALL"):
@@ -1233,7 +1305,7 @@ def prepare_or_enqueue_interaction(
             channel=channel,
             interaction_type=interaction_type,
             template_id=template_id,
-            message_preview=rendered_msg[:500],
+            message_preview=rendered_msg,
             status="SENT",
             delivery_status="RECORDED",
             confirmed_by_operator=True,
@@ -1245,16 +1317,25 @@ def prepare_or_enqueue_interaction(
         return {"status": "SENT", "delivery_status": "RECORDED", "interaction_id": ix.id, "rendered_message": rendered_msg}
 
     if channel == "WHATSAPP_MANUAL_LINK":
-        # Modo assistido: prepara o link wa.me sem marcar como enviado até o operador confirmar envio manual!
+        # Modo assistido: prepara o link wa.me validado (status PREPARED) sem abrir nem marcar como enviado!
+        link_info = WhatsAppProvider.build_validated_link_payload(
+            lead.phone_e164,
+            rendered_msg,
+            default_region=getattr(lead, "country", "BR") or "BR",
+            require_message=True,
+        )
+        if not link_info.get("valid") or not link_info.get("whatsapp_link"):
+            raise ValueError(link_info.get("error") or "Não foi possível gerar um link WhatsApp válido para este contato.")
+
         ix = LocalLeadInteraction(
             tenant_id=tenant_id,
             lead_id=lead.id,
             channel="WHATSAPP_MANUAL_LINK",
             interaction_type=interaction_type,
             template_id=template_id,
-            message_preview=rendered_msg[:500],
+            message_preview=rendered_msg,
             status="PREPARED_MANUAL",
-            delivery_status="MANUAL_OPENED",
+            delivery_status="PREPARED",
             confirmed_by_operator=False,
             idempotency_key=idem,
             created_by=actor,
@@ -1263,13 +1344,15 @@ def prepare_or_enqueue_interaction(
         db.commit()
         return {
             "status": "PREPARED_MANUAL",
-            "delivery_status": "MANUAL_OPENED",
+            "delivery_status": "PREPARED",
             "manual_mode": True,
             "auto_sent": False,
             "interaction_id": ix.id,
             "rendered_message": rendered_msg,
-            "manual_whatsapp_link": WhatsAppProvider.build_individual_chat_link(lead.phone_e164, rendered_msg),
-            "message": "Mensagem preparada no Modo Assistido. O envio é manual pelo WhatsApp (wa.me); confirme após enviar.",
+            "phone_e164": link_info["phone_e164"],
+            "digits": link_info["digits"],
+            "manual_whatsapp_link": link_info["whatsapp_link"],
+            "message": "Mensagem preparada no Modo Assistido. Clique em Abrir WhatsApp para iniciar no aplicativo.",
         }
 
     # Fluxo WHATSAPP_OFFICIAL
@@ -1280,7 +1363,7 @@ def prepare_or_enqueue_interaction(
             channel=channel,
             interaction_type=interaction_type,
             template_id=template_id,
-            message_preview=rendered_msg[:500],
+            message_preview=rendered_msg,
             status="BLOCKED",
             delivery_status="BLOCKED",
             idempotency_key=idem,
@@ -1293,13 +1376,19 @@ def prepare_or_enqueue_interaction(
 
     wa_provider = provider or OfficialMetaWhatsAppProvider(db, tenant_id)
     if not wa_provider.is_configured():
+        link_info = WhatsAppProvider.build_validated_link_payload(
+            lead.phone_e164,
+            rendered_msg,
+            default_region=getattr(lead, "country", "BR") or "BR",
+            require_message=True,
+        )
         ix = LocalLeadInteraction(
             tenant_id=tenant_id,
             lead_id=lead.id,
             channel=channel,
             interaction_type=interaction_type,
             template_id=template_id,
-            message_preview=rendered_msg[:500],
+            message_preview=rendered_msg,
             status="PENDING_CONFIGURATION",
             delivery_status="PENDING_CONFIGURATION",
             idempotency_key=idem,
@@ -1314,8 +1403,8 @@ def prepare_or_enqueue_interaction(
             "auto_send_enabled": False,
             "interaction_id": ix.id,
             "rendered_message": rendered_msg,
-            "manual_whatsapp_link": WhatsAppProvider.build_individual_chat_link(lead.phone_e164, rendered_msg),
-            "message": "WhatsApp oficial PENDING_CONFIGURATION: envio automático desativado; utilize o link manual ou copie a mensagem.",
+            "manual_whatsapp_link": link_info.get("whatsapp_link", ""),
+            "message": "WhatsApp oficial PENDING_CONFIGURATION: envio automático desativado; utilize o Modo Assistido ou configure a API Oficial.",
         }
 
     now_naive = (now_utc.astimezone(timezone.utc).replace(tzinfo=None) if now_utc else _utc_naive_now())
@@ -1328,7 +1417,17 @@ def prepare_or_enqueue_interaction(
         )
         .count()
     )
-    if day_count >= max(1, int(cfg.daily_message_limit or 30)):
+    direct_sent_day = (
+        db.query(LocalLeadInteraction)
+        .filter(
+            LocalLeadInteraction.tenant_id == tenant_id,
+            LocalLeadInteraction.channel == "WHATSAPP_OFFICIAL",
+            LocalLeadInteraction.status == "SENT",
+            LocalLeadInteraction.provider_accepted_at >= now_naive - timedelta(days=1),
+        )
+        .count()
+    )
+    if max(day_count, direct_sent_day) >= max(1, int(cfg.daily_message_limit or 30)):
         raise PermissionError("Limite diário operacional de mensagens atingido.")
 
     hour_count = (
@@ -1340,8 +1439,97 @@ def prepare_or_enqueue_interaction(
         )
         .count()
     )
-    if hour_count >= max(1, int(cfg.hourly_message_limit or 10)):
+    direct_sent_hr = (
+        db.query(LocalLeadInteraction)
+        .filter(
+            LocalLeadInteraction.tenant_id == tenant_id,
+            LocalLeadInteraction.channel == "WHATSAPP_OFFICIAL",
+            LocalLeadInteraction.status == "SENT",
+            LocalLeadInteraction.provider_accepted_at >= now_naive - timedelta(hours=1),
+        )
+        .count()
+    )
+    if max(hour_count, direct_sent_hr) >= max(1, int(cfg.hourly_message_limit or 10)):
         raise PermissionError("Limite por hora operacional de mensagens atingido.")
+
+    # Envio direto imediato quando acionado explicitamente pelo operador (OFFICIAL_WABA_SEND ou send_now=True)
+    if send_now or interaction_type == "OFFICIAL_WABA_SEND":
+        send_res = wa_provider.send_message(
+            to_e164=lead.phone_e164 or "",
+            text=rendered_msg,
+            idempotency_key=idem,
+        )
+        if send_res.get("ok"):
+            msg_ref = str(send_res.get("message_reference") or "")
+            ix = LocalLeadInteraction(
+                tenant_id=tenant_id,
+                lead_id=lead.id,
+                channel=channel,
+                interaction_type=interaction_type,
+                template_id=template_id,
+                message_reference=msg_ref,
+                external_message_id=msg_ref,
+                message_preview=rendered_msg,
+                status="SENT",
+                delivery_status="ACCEPTED_BY_PROVIDER",
+                provider_accepted_at=now_naive,
+                confirmed_by_operator=True,
+                idempotency_key=idem,
+                created_by=actor,
+            )
+            db.add(ix)
+            if lead.status in ("NEW", "QUALIFIED", "AUTHORIZED"):
+                lead.status = "CONTACTED"
+                lead.updated_at = now_naive
+            db.commit()
+            db.refresh(ix)
+            record_audit_log(
+                db,
+                tenant_id=tenant_id,
+                user_id=None,
+                actor=actor,
+                action="WHATSAPP_OFFICIAL_SENT",
+                resource_type="lead_interaction",
+                resource_id=str(ix.id),
+                details={"lead_id": lead.id, "external_message_id": msg_ref},
+            )
+            return {
+                "ok": True,
+                "interaction_id": ix.id,
+                "status": "SENT",
+                "delivery_status": "ACCEPTED_BY_PROVIDER",
+                "external_message_id": msg_ref,
+                "rendered_message": rendered_msg,
+                "message": f"Envio aceito pela API oficial da Meta (ID: {msg_ref}). Acompanhe entrega e leitura no Histórico.",
+            }
+        err_msg = str(send_res.get("error") or "Falha no envio pela API oficial Meta.")
+        ix_fail = LocalLeadInteraction(
+            tenant_id=tenant_id,
+            lead_id=lead.id,
+            channel=channel,
+            interaction_type=interaction_type,
+            template_id=template_id,
+            message_preview=rendered_msg,
+            status="FAILED",
+            delivery_status="FAILED",
+            failed_at=now_naive,
+            confirmed_by_operator=True,
+            idempotency_key=idem,
+            error_detail=err_msg[:400],
+            created_by=actor,
+        )
+        db.add(ix_fail)
+        db.commit()
+        db.refresh(ix_fail)
+        return {
+            "ok": False,
+            "interaction_id": ix_fail.id,
+            "status": "FAILED",
+            "delivery_status": "FAILED",
+            "rendered_message": rendered_msg,
+            "error": err_msg,
+            "message": err_msg,
+        }
 
     in_hours, sched_time = is_within_business_hours(cfg, now_utc)
     q_item = LocalCommunicationQueue(
@@ -1363,7 +1551,7 @@ def prepare_or_enqueue_interaction(
         channel=channel,
         interaction_type=interaction_type,
         template_id=template_id,
-        message_preview=rendered_msg[:500],
+        message_preview=rendered_msg,
         status="QUEUED",
         delivery_status="QUEUED",
         confirmed_by_operator=True,
@@ -1381,7 +1569,50 @@ def prepare_or_enqueue_interaction(
         "within_business_hours": in_hours,
         "scheduled_for": sched_time.isoformat(),
         "rendered_message": rendered_msg,
-        "manual_whatsapp_link": WhatsAppProvider.build_individual_chat_link(lead.phone_e164, rendered_msg),
+        "manual_whatsapp_link": WhatsAppProvider.build_individual_chat_link(
+            lead.phone_e164,
+            rendered_msg,
+            default_region=getattr(lead, "country", "BR") or "BR",
+        ),
+    }
+
+
+def mark_manual_whatsapp_opened(
+    db: Session,
+    *,
+    tenant_id: int,
+    interaction_id: int,
+    actor: str,
+) -> dict[str, Any]:
+    ix = (
+        db.query(LocalLeadInteraction)
+        .filter(LocalLeadInteraction.id == interaction_id, LocalLeadInteraction.tenant_id == tenant_id)
+        .first()
+    )
+    if not ix:
+        raise LookupError("Registro de interação não encontrado.")
+    if ix.channel != "WHATSAPP_MANUAL_LINK":
+        raise ValueError("Abertura manual disponível apenas para interações do Modo Assistido.")
+    if ix.delivery_status != "MANUAL_CONFIRMED_SENT":
+        ix.delivery_status = "WHATSAPP_OPENED"
+        db.commit()
+    record_audit_log(
+        db,
+        tenant_id=tenant_id,
+        user_id=None,
+        actor=actor,
+        action="WHATSAPP_MANUAL_LINK_OPENED",
+        resource_type="lead_interaction",
+        resource_id=str(ix.id),
+        details={"lead_id": ix.lead_id},
+    )
+    return {
+        "ok": True,
+        "interaction_id": ix.id,
+        "status": ix.status,
+        "delivery_status": ix.delivery_status,
+        "confirmed_by_operator": bool(ix.confirmed_by_operator),
+        "message": "WhatsApp aberto. Revise a mensagem e conclua o envio no aplicativo.",
     }
 
 
@@ -1432,7 +1663,7 @@ def confirm_manual_whatsapp_sent(
         "status": ix.status,
         "delivery_status": ix.delivery_status,
         "confirmed_by_operator": True,
-        "message": "Envio manual confirmado pelo operador e registrado no histórico.",
+        "message": "Envio manual confirmado pelo usuário e registrado no histórico.",
     }
 
 
@@ -1556,7 +1787,7 @@ def process_communication_queue(
                         template_id=item.template_id,
                         message_reference=msg_ref,
                         external_message_id=msg_ref,
-                        message_preview=item.rendered_message[:500],
+                        message_preview=item.rendered_message,
                         status="SENT",
                         delivery_status="ACCEPTED_BY_PROVIDER",
                         provider_accepted_at=now_naive,
@@ -1596,9 +1827,18 @@ def process_communication_queue(
 
 
 def get_whatsapp_hub_overview(db: Session, tenant_id: int) -> dict[str, Any]:
-    """Retorna visão executiva real da Central de WhatsApp separando aceitação, entrega, leitura, falha e pendência."""
+    """Retorna visão executiva real da Central de WhatsApp separando preparação, abertura manual, confirmação manual, aceitação na API, entrega, leitura e falha."""
     wa = OfficialMetaWhatsAppProvider(db, tenant_id)
-    wa_status = wa.get_status()
+    internal_approved_cnt = (
+        db.query(LocalMessageTemplate)
+        .filter(
+            LocalMessageTemplate.tenant_id == tenant_id,
+            LocalMessageTemplate.is_active == True,  # noqa: E712
+            LocalMessageTemplate.approved_by_operator == True,  # noqa: E712
+        )
+        .count()
+    )
+    wa_status = wa.get_status(internal_approved_templates_count=internal_approved_cnt)
 
     interactions = (
         db.query(LocalLeadInteraction)
@@ -1629,7 +1869,9 @@ def get_whatsapp_hub_overview(db: Session, tenant_id: int) -> dict[str, Any]:
     delivered_cnt = sum(1 for ix in interactions if (ix.delivery_status or "") in ("DELIVERED", "READ"))
     read_cnt = sum(1 for ix in interactions if (ix.delivery_status or "") == "READ")
     failed_cnt = sum(1 for ix in interactions if ix.status == "FAILED" or (ix.delivery_status or "") == "FAILED")
-    manual_opened_cnt = sum(1 for ix in interactions if (ix.delivery_status or "") == "MANUAL_OPENED")
+    prepared_only_cnt = sum(1 for ix in interactions if (ix.delivery_status or "") == "PREPARED")
+    whatsapp_opened_cnt = sum(1 for ix in interactions if (ix.delivery_status or "") in ("WHATSAPP_OPENED", "MANUAL_OPENED"))
+    manual_opened_cnt = prepared_only_cnt + whatsapp_opened_cnt
     manual_confirmed_cnt = sum(1 for ix in interactions if (ix.delivery_status or "") == "MANUAL_CONFIRMED_SENT")
     inbound_cnt = sum(1 for ix in interactions if (ix.direction or "OUTBOUND") == "INBOUND")
 
@@ -1696,6 +1938,8 @@ def get_whatsapp_hub_overview(db: Session, tenant_id: int) -> dict[str, Any]:
             "read": read_cnt,
             "failed": failed_cnt,
             "pending": queue_pending,
+            "prepared_only": prepared_only_cnt,
+            "whatsapp_opened": whatsapp_opened_cnt,
             "manual_prepared": manual_opened_cnt,
             "manual_confirmed_sent": manual_confirmed_cnt,
             "inbound_replies": inbound_cnt,
@@ -1703,6 +1947,255 @@ def get_whatsapp_hub_overview(db: Session, tenant_id: int) -> dict[str, Any]:
         "conversations": list(conv_map.values()),
         "history": history,
     }
+
+
+def list_whatsapp_contacts(db: Session, tenant_id: int) -> list[dict[str, Any]]:
+    """Lista contatos unificados do tenant (LocalLeads + CRMLeads disponíveis para preparar no WhatsApp)."""
+    local_rows = (
+        db.query(LocalLead)
+        .filter(LocalLead.tenant_id == tenant_id)
+        .order_by(LocalLead.id.desc())
+        .limit(250)
+        .all()
+    )
+    crm_rows = (
+        db.query(CRMLead)
+        .filter(CRMLead.tenant_id == tenant_id)
+        .order_by(CRMLead.id.desc())
+        .limit(150)
+        .all()
+    )
+
+    items: list[dict[str, Any]] = []
+    linked_crm_ids: set[int] = set()
+    existing_e164s: set[str] = set()
+
+    for ld in local_rows:
+        if ld.crm_lead_id:
+            linked_crm_ids.add(ld.crm_lead_id)
+        if ld.phone_e164:
+            existing_e164s.add(ld.phone_e164)
+        items.append(
+            {
+                "contact_key": f"local:{ld.id}",
+                "source_table": "LOCAL",
+                "local_lead_id": ld.id,
+                "crm_lead_id": ld.crm_lead_id,
+                "business_name": ld.business_name,
+                "city": ld.city,
+                "state": ld.state,
+                "phone_original": ld.phone_original,
+                "phone_e164": ld.phone_e164,
+                "phone_country": ld.phone_country or "BR",
+                "phone_valid": bool(ld.phone_valid),
+                "phone_verification_status": ld.phone_verification_status or "PHONE_MISSING",
+                "whatsapp_status": ld.whatsapp_status,
+                "status": ld.status,
+            }
+        )
+
+    for crm in crm_rows:
+        if crm.id in linked_crm_ids:
+            continue
+        norm = normalize_phone(crm.phone or "", "BR")
+        e164 = norm.get("phone_e164")
+        if e164 and e164 in existing_e164s:
+            continue
+        wa_st = "OPT_OUT" if crm.opt_out else ("CONSENT_RECORDED" if crm.consent_lgpd else "UNVERIFIED")
+        items.append(
+            {
+                "contact_key": f"crm:{crm.id}",
+                "source_table": "CRM",
+                "local_lead_id": None,
+                "crm_lead_id": crm.id,
+                "business_name": crm.company_name or crm.full_name or f"CRM #{crm.id}",
+                "city": "",
+                "state": "",
+                "phone_original": crm.phone or "",
+                "phone_e164": e164,
+                "phone_country": norm.get("phone_country") or "BR",
+                "phone_valid": bool(norm.get("phone_valid")),
+                "phone_verification_status": norm.get("phone_verification_status") or "PHONE_MISSING",
+                "whatsapp_status": wa_st,
+                "status": "OPT_OUT" if crm.opt_out else (crm.qualification_status or "NEW"),
+            }
+        )
+    return items
+
+
+def prepare_whatsapp_contact_from_crm(
+    db: Session,
+    *,
+    tenant_id: int,
+    crm_lead_id: int,
+    actor: str,
+) -> dict[str, Any]:
+    """Sincroniza um CRMLead existente para uso auditável no WhatsApp sem criar módulo paralelo nem presumir consentimento."""
+    crm = db.query(CRMLead).filter(CRMLead.id == crm_lead_id, CRMLead.tenant_id == tenant_id).first()
+    if not crm:
+        raise LookupError("Lead do CRM não encontrado neste workspace.")
+
+    existing = (
+        db.query(LocalLead)
+        .filter(LocalLead.tenant_id == tenant_id, LocalLead.crm_lead_id == crm.id)
+        .first()
+    )
+    norm = normalize_phone(crm.phone or "", "BR")
+    e164 = norm.get("phone_e164")
+
+    if not existing and e164:
+        existing = (
+            db.query(LocalLead)
+            .filter(LocalLead.tenant_id == tenant_id, LocalLead.phone_e164 == e164)
+            .first()
+        )
+        if existing and not existing.crm_lead_id:
+            existing.crm_lead_id = crm.id
+            db.commit()
+
+    if existing:
+        if norm.get("phone_valid") and e164 and not existing.phone_e164:
+            existing.phone_e164 = e164
+            existing.phone_original = norm.get("phone_original") or ""
+            existing.phone_country = norm.get("phone_country") or "BR"
+            existing.phone_valid = True
+            if existing.phone_verification_status in ("PHONE_MISSING", "PHONE_FOUND"):
+                existing.phone_verification_status = "WHATSAPP_UNVERIFIED"
+            db.commit()
+        return _serialize_lead(existing)
+
+    suppressed = (
+        db.query(LocalLeadSuppression)
+        .filter(LocalLeadSuppression.tenant_id == tenant_id, LocalLeadSuppression.phone_e164 == e164)
+        .first()
+        if e164
+        else None
+    )
+    is_opt_out = bool(crm.opt_out or suppressed)
+    has_crm_consent = bool(crm.consent_lgpd and not is_opt_out)
+    wa_st = "OPT_OUT" if is_opt_out else ("CONSENT_RECORDED" if has_crm_consent else "UNVERIFIED")
+    st_val = "OPT_OUT" if is_opt_out else ("AUTHORIZED" if has_crm_consent else ("QUALIFIED" if norm.get("phone_valid") else "INCOMPLETE"))
+    bname = sanitize_text(crm.company_name or crm.full_name or f"Contato CRM #{crm.id}")[:220]
+
+    ld = LocalLead(
+        tenant_id=tenant_id,
+        business_name=bname,
+        category="CRM / Atendimento",
+        phone_original=norm.get("phone_original") or "",
+        phone_e164=e164,
+        phone_country=norm.get("phone_country") or "BR",
+        phone_type=norm.get("phone_type") or "UNKNOWN",
+        phone_valid=bool(norm.get("phone_valid")),
+        phone_verification_status=norm.get("phone_verification_status") or "PHONE_MISSING",
+        whatsapp_status=wa_st,
+        city="",
+        state="",
+        country="Brasil",
+        email=sanitize_text(crm.email or "")[:255],
+        source_name="crm",
+        source_url=f"/crm/leads/{crm.id}",
+        qualification_score=int(crm.lead_score or (65 if norm.get("phone_valid") else 25)),
+        status=st_val,
+        crm_lead_id=crm.id,
+        dedupe_fingerprint=build_dedupe_fingerprint(bname, "", ""),
+    )
+    db.add(ld)
+    db.flush()
+    if has_crm_consent:
+        db.add(
+            LocalLeadConsent(
+                tenant_id=tenant_id,
+                lead_id=ld.id,
+                consent_status="GRANTED",
+                consent_source=sanitize_text(crm.consent_source or "CRM LGPD")[:160],
+                consent_evidence=f"Sincronizado do CRM Lead #{crm.id} ({sanitize_text(crm.consent_source or 'Consentimento CRM')})",
+                purpose=sanitize_text(crm.purpose_description or "Atendimento comercial autorizado")[:255],
+                legal_basis=sanitize_text(crm.legal_basis or "CONSENTIMENTO_TITULAR")[:80],
+                recorded_by=actor,
+            )
+        )
+    db.commit()
+    db.refresh(ld)
+    return _serialize_lead(ld)
+
+
+def create_or_update_manual_whatsapp_contact(
+    db: Session,
+    *,
+    tenant_id: int,
+    business_name: str,
+    phone: str,
+    country: str = "Brasil",
+    city: str = "",
+    state: str = "",
+    grant_consent: bool = False,
+    consent_source: str = "",
+    consent_evidence: str = "",
+    consent_purpose: str = "Atendimento comercial autorizado via WhatsApp",
+    actor: str,
+) -> dict[str, Any]:
+    """Cadastra ou localiza contato individual validado (ex.: teste autorizado ou cliente direto) respeitando opt-out e LGPD."""
+    clean_name = sanitize_text(business_name)[:220]
+    if not clean_name:
+        raise ValueError("Informe o nome da empresa ou contato.")
+    norm = normalize_phone(phone, default_region=country or "Brasil")
+    if not norm.get("phone_valid") or not norm.get("phone_e164"):
+        raise ValueError(norm.get("validation_reason") or "Telefone inválido no formato internacional/nacional.")
+    e164 = str(norm["phone_e164"])
+
+    sup = (
+        db.query(LocalLeadSuppression)
+        .filter(LocalLeadSuppression.tenant_id == tenant_id, LocalLeadSuppression.phone_e164 == e164)
+        .first()
+    )
+    if sup and grant_consent:
+        raise PermissionError("Número bloqueado por Opt-out ativo na lista de supressão.")
+
+    ld = (
+        db.query(LocalLead)
+        .filter(LocalLead.tenant_id == tenant_id, LocalLead.phone_e164 == e164)
+        .first()
+    )
+    if not ld:
+        ld = LocalLead(
+            tenant_id=tenant_id,
+            business_name=clean_name,
+            category="Contato Direto WhatsApp",
+            phone_original=norm.get("phone_original") or "",
+            phone_e164=e164,
+            phone_country=norm.get("phone_country") or "BR",
+            phone_type=norm.get("phone_type") or "UNKNOWN",
+            phone_valid=True,
+            phone_verification_status="WHATSAPP_UNVERIFIED",
+            whatsapp_status="OPT_OUT" if sup else "UNVERIFIED",
+            city=sanitize_text(city)[:120],
+            state=sanitize_text(state)[:40],
+            country=sanitize_text(country or "Brasil")[:80],
+            source_name="manual",
+            qualification_score=70,
+            status="OPT_OUT" if sup else "QUALIFIED",
+            dedupe_fingerprint=build_dedupe_fingerprint(clean_name, city, state),
+        )
+        db.add(ld)
+        db.commit()
+        db.refresh(ld)
+
+    if grant_consent:
+        if not consent_source.strip() or not consent_evidence.strip():
+            raise ValueError("Informe a origem e a evidência da autorização para registrar consentimento LGPD.")
+        record_lead_consent(
+            db,
+            tenant_id=tenant_id,
+            lead_id=ld.id,
+            consent_status="GRANTED",
+            consent_source=consent_source,
+            consent_evidence=consent_evidence,
+            purpose=consent_purpose or "Atendimento comercial autorizado via WhatsApp",
+            actor=actor,
+        )
+        db.refresh(ld)
+
+    return _serialize_lead(ld)
 
 
 def _csv_safe(val: Any) -> str:

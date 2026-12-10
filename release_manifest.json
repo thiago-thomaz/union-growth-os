@@ -1,16 +1,40 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.9.0",
+  "current_version": "2.9.1",
   "semver": {
     "major": 2,
     "minor": 9,
-    "patch": 0
+    "patch": 1
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.9.0",
-  "phase": "WHATSAPP EXPERIENCE 2.0 + LEAD DISCOVERY 2.0",
+  "git_tag": "v2.9.1",
+  "phase": "OPERATIONAL RECOVERY — WHATSAPP FUNCTIONAL RECOVERY",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.9.1",
+      "git_tag": "v2.9.1",
+      "release_date": "2026-12-10",
+      "phase": "OPERATIONAL RECOVERY — WHATSAPP FUNCTIONAL RECOVERY",
+      "title": "Recuperação Funcional Completa do WhatsApp: Fluxo Prático Imediato (Modo Assistido wa.me + API Oficial Meta), Contatos Unificados CRM/Prospecção e Histórico Sem Truncamento",
+      "environment_default": "production",
+      "deploy_status": "PUBLISHED",
+      "features": [
+        "Fluxo prático imediato de 5 passos na aba Enviar WhatsApp: Selecionar/Cadastrar contato -> Escrever mensagem livre -> Visualizar & Validar -> Abrir WhatsApp (somente após clique) -> Registrar envio manual explícito",
+        "Contatos unificados CRM + Prospecção Local + cadastro rápido de teste autorizado (/whatsapp/contacts, /whatsapp/crm/{id}/prepare, /whatsapp/contacts/manual) + atalho WhatsApp direto na lista de Leads & CRM",
+        "Envio direto imediato via API Oficial Meta (/interact com OFFICIAL_WABA_SEND / send_now=true) com gravação real de wamid (ACCEPTED_BY_PROVIDER) ou falha explícita (FAILED), além de teste autorizado /whatsapp/test-send"
+      ],
+      "fixes": [
+        "Corrigida geração de links wa.me para validar telefone via phonenumbers (E.164 somente dígitos, adicionando DDI configurável quando válido, bloqueando números inválidos/links vazios e codificando UTF-8 safe='' sem perder acentos, emojis ou mensagens longas)",
+        "Removido truncamento de 500 caracteres em message_preview das interações e corrigida separação real entre PREPARED, WHATSAPP_OPENED e MANUAL_CONFIRMED_SENT com abertura via clique explícito e endpoint /interactions/{id}/mark-opened",
+        "Corrigida precedência de estado e checklist na API Oficial Meta (waba_id opcional não rebaixa conexão validada para incompleta; save_integration_credentials preserva app_secret/verify_token; banners de erro nunca mais exibidos em toast verde de sucesso; try/catch completo em Modelos e Integrações)"
+      ],
+      "security_improvements": [
+        "Validação autoritativa no backend para telefone E.164, consentimento LGPD ativo, opt-out/supressão e idempotência por idempotency_key tanto no Modo Assistido quanto no envio imediato pela Meta API",
+        "Nova suíte de regressão com os 18 cenários obrigatórios (backend/tests/test_whatsapp_recovery_v291.py) integrada ao CI/CD"
+      ],
+      "tests_summary": "pytest backend/tests/ -v (111+ testes incluindo test_whatsapp_recovery_v291.py) + tsc --noEmit + npm run build + validação E2E Chrome Desktop e Mobile"
+    },
     {
       "version": "2.9.0",
       "git_tag": "v2.9.0",

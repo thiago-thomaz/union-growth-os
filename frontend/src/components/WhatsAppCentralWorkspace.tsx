@@ -8,7 +8,6 @@ import {
   Clock,
   ExternalLink,
   FileCheck2,
-  HelpCircle,
   History,
   ListChecks,
   MessageSquare,
@@ -16,13 +15,11 @@ import {
   Play,
   Plus,
   RefreshCw,
-  Search,
   Send,
   Settings,
-  ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Unplug,
+  UserPlus,
 } from "lucide-react";
 import {
   EmptyState,
@@ -36,14 +33,51 @@ import {
 import { formatDateBR } from "@/lib/formatters";
 import { translateEnumLabel } from "@/lib/plainLanguage";
 
-type WaTabId =
-  | "overview"
-  | "conversations"
-  | "compose"
-  | "templates"
-  | "queue"
-  | "history"
-  | "settings";
+type WaTabId = "compose" | "history" | "conversations" | "templates" | "queue" | "settings";
+
+function statusBadgeClass(st: string): string {
+  const s = (st || "").toUpperCase();
+  if (
+    [
+      "CONNECTED",
+      "INTEGRACAO_OPERACIONAL",
+      "API_OFICIAL_CONECTADA",
+      "READ",
+      "DELIVERED",
+      "ACCEPTED_BY_PROVIDER",
+      "MANUAL_CONFIRMED_SENT",
+      "SENT",
+      "CONSENT_RECORDED",
+      "WHATSAPP_CONFIRMED",
+      "GRANTED",
+    ].includes(s)
+  ) {
+    return "bg-[var(--ug-success-bg)] text-[var(--ug-success-fg)]";
+  }
+  if (["OPT_OUT", "BLOCKED", "FAILED", "ERRO_AUTENTICACAO", "REVOKED"].includes(s)) {
+    return "bg-[var(--ug-danger-bg)] text-[var(--ug-danger-fg)]";
+  }
+  if (
+    [
+      "WHATSAPP_OPENED",
+      "MANUAL_OPENED",
+      "PREPARED",
+      "PREPARED_MANUAL",
+      "QUEUED",
+      "WHATSAPP_UNVERIFIED",
+      "CONFIGURACAO_INCOMPLETA",
+      "NUMERO_EMPRESARIAL_PENDENTE",
+      "TEMPLATE_PENDENTE",
+    ].includes(s)
+  ) {
+    return "bg-[var(--ug-warning-bg)] text-[var(--ug-warning-fg)]";
+  }
+  return "bg-[var(--ug-info-bg)] text-[var(--ug-info-fg)]";
+}
+
+function makeUuidLikeKey(): string {
+  return `wa-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 export function WhatsAppCentralWorkspace({
   apiFetch,
@@ -58,44 +92,51 @@ export function WhatsAppCentralWorkspace({
   activeTenantId: number | null;
   meData: any;
   showNotice: (msg: string) => void;
-  onNavigate: (view: any) => void;
+  onNavigate?: (view: any) => void;
   preselectedLeadId?: number | null;
   onClearPreselectedLead?: () => void;
 }) {
-  const [activeTab, setActiveTab] = useState<WaTabId>(preselectedLeadId ? "compose" : "overview");
+  const [activeTab, setActiveTab] = useState<WaTabId>("compose");
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState<string>("");
-  const [helpOpen, setHelpOpen] = useState(false);
+  const [inlineAlert, setInlineAlert] = useState<{ type: "error" | "success" | "info"; text: string } | null>(null);
 
   const [hubData, setHubData] = useState<any>(null);
-  const [leads, setLeads] = useState<any[]>([]);
+  const [contacts, setContacts] = useState<any[]>([]);
   const [templates, setTemplates] = useState<any[]>([]);
   const [queueItems, setQueueItems] = useState<any[]>([]);
   const [suppressionItems, setSuppressionItems] = useState<any[]>([]);
-  const [routines, setRoutines] = useState<any[]>([]);
   const [config, setConfig] = useState<any>(null);
   const [cfgDraft, setCfgDraft] = useState<any>(null);
 
-  // Conversas
+  // Passo 1..5 — Fluxo Direto WhatsApp
+  const [contactSearch, setContactSearch] = useState("");
+  const [selectedLeadId, setSelectedLeadId] = useState<number | null>(preselectedLeadId || null);
+  const [leadDetail, setLeadDetail] = useState<any>(null);
+  const [selectedTplId, setSelectedTplId] = useState<string>("");
+  const [messageText, setMessageText] = useState("");
+  const [sendMode, setSendMode] = useState<"MANUAL" | "OFFICIAL">("MANUAL");
+  const [activeIdempotencyKey, setActiveIdempotencyKey] = useState<string>(() => makeUuidLikeKey());
+  const [openedResult, setOpenedResult] = useState<any>(null);
+  const [popupBlockedHint, setPopupBlockedHint] = useState(false);
+
+  // Cadastro rápido de contato / teste autorizado
+  const [newContactOpen, setNewContactOpen] = useState(false);
+  const [ncName, setNcName] = useState("");
+  const [ncPhone, setNcPhone] = useState("");
+  const [ncCountry, setNcCountry] = useState("Brasil");
+  const [ncCity, setNcCity] = useState("");
+  const [ncGrantConsent, setNcGrantConsent] = useState(false);
+  const [ncConsentSource, setNcConsentSource] = useState("");
+  const [ncConsentEvidence, setNcConsentEvidence] = useState("");
+
+  // Registro LGPD inline quando contato ainda não tem consentimento
+  const [consentSource, setConsentSource] = useState("");
+  const [consentEvidence, setConsentEvidence] = useState("");
+  const [consentPurpose, setConsentPurpose] = useState("Atendimento comercial autorizado via WhatsApp");
+
+  // Conversas & Histórico
   const [selectedConvLeadId, setSelectedConvLeadId] = useState<number | null>(null);
-
-  // Fluxo Nova Mensagem (8 Etapas)
-  const [composeLeadSearch, setComposeLeadSearch] = useState("");
-  const [composeLeadId, setComposeLeadId] = useState<number | null>(preselectedLeadId || null);
-  const [composeLeadDetail, setComposeLeadDetail] = useState<any>(null);
-  const [composeTplId, setComposeTplId] = useState<string>("");
-  const [composeCustomMsg, setComposeCustomMsg] = useState("");
-  const [composePreviewText, setComposePreviewText] = useState("");
-  const [composeChannelChoice, setComposeChannelChoice] = useState<"AUTO" | "MANUAL">("AUTO");
-  const [composeConfirmedCheck, setComposeConfirmedCheck] = useState(false);
-  const [composeResult, setComposeResult] = useState<any>(null);
-
-  // Registro rápido de consentimento LGPD na Etapa 3
-  const [consentSource, setConsentSource] = useState("Autorização recebida do responsável");
-  const [consentEvidence, setConsentEvidence] = useState("Aceite comercial registrado no atendimento");
-  const [consentPurpose, setConsentPurpose] = useState("Envio de proposta e atendimento comercial autorizado via WhatsApp");
-
-  // Histórico filtro
   const [historyFilter, setHistoryFilter] = useState<string>("ALL");
 
   // Modelos
@@ -105,85 +146,103 @@ export function WhatsAppCentralWorkspace({
   const [tplObjective, setTplObjective] = useState("");
   const [tplCategoryKey, setTplCategoryKey] = useState("PRESENTATION");
   const [tplBody, setTplBody] = useState(
-    "Olá {{nome_empresa}}, sou {{nome_operador}} ({{cidade}}). Sobre serviços de {{categoria}}, posso ajudar? Responda SAIR para cancelar."
+    "Olá {{nome_empresa}}, sou {{nome_operador}} ({{cidade}}). Sobre {{categoria}}, posso ajudar? Responda SAIR para cancelar."
   );
   const [previewTextByTpl, setPreviewTextByTpl] = useState<Record<number, string>>({});
 
-  // Assistente Configuração Meta API
+  // API Oficial Meta
   const [waPnId, setWaPnId] = useState("");
   const [waWabaId, setWaWabaId] = useState("");
   const [waToken, setWaToken] = useState("");
   const [waAppSecret, setWaAppSecret] = useState("");
   const [waVerifyToken, setWaVerifyToken] = useState("");
 
+  // Teste oficial autorizado (somente quando API conectada)
+  const [testToPhone, setTestToPhone] = useState("");
+  const [testMsg, setTestMsg] = useState("Teste oficial de integração UNION GROWTH OS.");
+  const [testAuthorized, setTestAuthorized] = useState(false);
+
+  const notifyFeedback = useCallback(
+    (type: "error" | "success" | "info", text: string) => {
+      setInlineAlert({ type, text });
+      if (type !== "error") {
+        showNotice(text);
+      }
+    },
+    [showNotice]
+  );
+
   const loadWhatsAppData = useCallback(async () => {
     setLoading(true);
     try {
-      const [hRes, lRes, tRes, qRes, sRes, rRes, cRes] = await Promise.all([
+      const [hRes, cResList, tRes, qRes, sRes, cfgRes] = await Promise.all([
         apiFetch("/api/v1/local-leads/whatsapp/status"),
-        apiFetch("/api/v1/local-leads?limit=250"),
+        apiFetch("/api/v1/local-leads/whatsapp/contacts"),
         apiFetch("/api/v1/local-leads/templates"),
         apiFetch("/api/v1/local-leads/queue"),
         apiFetch("/api/v1/local-leads/suppression"),
-        apiFetch("/api/v1/local-leads/routines"),
         apiFetch("/api/v1/local-leads/config"),
       ]);
       setHubData(hRes);
-      setLeads(lRes?.items || []);
+      setContacts(cResList?.items || []);
       setTemplates(tRes?.items || []);
       setQueueItems(qRes?.items || []);
       setSuppressionItems(sRes?.items || []);
-      setRoutines(rRes?.items || []);
-      setConfig(cRes);
+      setConfig(cfgRes);
       setCfgDraft((prev: any) =>
         prev || {
-          ...cRes,
-          operator_phone: cRes?.operator_phone_e164 || "",
+          ...cfgRes,
+          operator_phone: cfgRes?.operator_phone_e164 || "",
         }
       );
       if (hRes?.conversations?.length > 0 && !selectedConvLeadId) {
         setSelectedConvLeadId(hRes.conversations[0].lead_id);
       }
+      if (hRes?.whatsapp_status?.status === "CONNECTED") {
+        setSendMode((prev) => prev || "OFFICIAL");
+      }
     } catch (err: any) {
-      showNotice(err?.message || "Erro ao carregar Central de WhatsApp.");
+      setInlineAlert({ type: "error", text: err?.message || "Erro ao carregar a Central de WhatsApp." });
     } finally {
       setLoading(false);
     }
-  }, [apiFetch, selectedConvLeadId, showNotice]);
+  }, [apiFetch, selectedConvLeadId]);
 
   useEffect(() => {
     loadWhatsAppData();
   }, [loadWhatsAppData, activeTenantId]);
 
-  useEffect(() => {
-    if (preselectedLeadId) {
-      setComposeLeadId(preselectedLeadId);
-      setActiveTab("compose");
-      setComposeResult(null);
-      setComposeConfirmedCheck(false);
-      onClearPreselectedLead?.();
-    }
-  }, [preselectedLeadId, onClearPreselectedLead]);
-
-  const loadComposeLeadDetail = useCallback(
+  const loadLeadDetail = useCallback(
     async (leadId: number | null) => {
       if (!leadId) {
-        setComposeLeadDetail(null);
+        setLeadDetail(null);
         return;
       }
       try {
         const d = await apiFetch(`/api/v1/local-leads/${leadId}`);
-        setComposeLeadDetail(d);
-      } catch {
-        setComposeLeadDetail(null);
+        setLeadDetail(d);
+      } catch (err: any) {
+        setLeadDetail(null);
+        setInlineAlert({ type: "error", text: err?.message || "Não foi possível carregar os detalhes do contato." });
       }
     },
     [apiFetch]
   );
 
   useEffect(() => {
-    loadComposeLeadDetail(composeLeadId);
-  }, [composeLeadId, loadComposeLeadDetail]);
+    loadLeadDetail(selectedLeadId);
+  }, [selectedLeadId, loadLeadDetail]);
+
+  useEffect(() => {
+    if (preselectedLeadId) {
+      setSelectedLeadId(preselectedLeadId);
+      setActiveTab("compose");
+      setOpenedResult(null);
+      setPopupBlockedHint(false);
+      setActiveIdempotencyKey(makeUuidLikeKey());
+      onClearPreselectedLead?.();
+    }
+  }, [preselectedLeadId, onClearPreselectedLead]);
 
   const waStatus = hubData?.whatsapp_status || {};
   const waMetrics = hubData?.metrics || {};
@@ -194,71 +253,302 @@ export function WhatsAppCentralWorkspace({
     [templates]
   );
 
-  // Atualiza prévia na Etapa 5
-  useEffect(() => {
-    const opName = meData?.user?.full_name || meData?.user?.email?.split("@")[0] || "Equipe Comercial";
-    if (composeCustomMsg.trim()) {
-      setComposePreviewText(composeCustomMsg.trim());
+  const filteredContacts = useMemo(() => {
+    const term = contactSearch.trim().toLowerCase();
+    if (!term) return contacts;
+    return contacts.filter(
+      (c) =>
+        String(c.business_name || "").toLowerCase().includes(term) ||
+        String(c.phone_e164 || c.phone_original || "").toLowerCase().includes(term) ||
+        String(c.city || "").toLowerCase().includes(term)
+    );
+  }, [contacts, contactSearch]);
+
+  const selectedSelectValue = useMemo(() => {
+    if (!selectedLeadId) return "";
+    return `local:${selectedLeadId}`;
+  }, [selectedLeadId]);
+
+  const handleSelectContact = async (contactKey: string) => {
+    setOpenedResult(null);
+    setPopupBlockedHint(false);
+    setActiveIdempotencyKey(makeUuidLikeKey());
+    if (!contactKey) {
+      setSelectedLeadId(null);
       return;
     }
-    if (composeTplId && composeLeadDetail) {
-      const tpl = templates.find((t) => String(t.id) === composeTplId);
-      if (tpl) {
-        const rendered = String(tpl.body_text || "")
-          .replace(/\{\{\s*nome_empresa\s*\}\}/g, composeLeadDetail.business_name || "")
-          .replace(/\{\{\s*categoria\s*\}\}/g, composeLeadDetail.category || "")
-          .replace(/\{\{\s*cidade\s*\}\}/g, composeLeadDetail.city || "")
-          .replace(/\{\{\s*nome_operador\s*\}\}/g, opName);
-        setComposePreviewText(rendered);
-        return;
+    if (contactKey.startsWith("local:")) {
+      const id = Number(contactKey.replace("local:", ""));
+      setSelectedLeadId(Number.isFinite(id) ? id : null);
+      return;
+    }
+    if (contactKey.startsWith("crm:")) {
+      const crmId = Number(contactKey.replace("crm:", ""));
+      setBusyAction("sync_crm");
+      try {
+        const res = await apiFetch(`/api/v1/local-leads/whatsapp/crm/${crmId}/prepare`, { method: "POST" });
+        const lid = res?.lead?.id;
+        if (lid) {
+          setSelectedLeadId(lid);
+          await loadWhatsAppData();
+        }
+      } catch (err: any) {
+        notifyFeedback("error", err?.message || "Erro ao preparar contato do CRM.");
+      } finally {
+        setBusyAction("");
       }
     }
-    if (composeLeadDetail) {
-      setComposePreviewText(
-        `Olá ${composeLeadDetail.business_name}, contato autorizado de ${opName} (${composeLeadDetail.city}). Caso não deseje receber mensagens, responda SAIR.`
-      );
-    } else {
-      setComposePreviewText("");
+  };
+
+  const handleApplyTemplate = (tplIdStr: string) => {
+    setSelectedTplId(tplIdStr);
+    setOpenedResult(null);
+    setPopupBlockedHint(false);
+    setActiveIdempotencyKey(makeUuidLikeKey());
+    if (!tplIdStr) return;
+    const tpl = templates.find((t) => String(t.id) === tplIdStr);
+    if (!tpl) return;
+    const opName = meData?.user?.full_name || meData?.user?.email?.split("@")[0] || "Equipe Comercial";
+    const rendered = String(tpl.body_text || "")
+      .replace(/\{\{\s*nome_empresa\s*\}\}/g, leadDetail?.business_name || "Cliente")
+      .replace(/\{\{\s*categoria\s*\}\}/g, leadDetail?.category || "Serviços")
+      .replace(/\{\{\s*cidade\s*\}\}/g, leadDetail?.city || "sua cidade")
+      .replace(/\{\{\s*nome_operador\s*\}\}/g, opName);
+    setMessageText(rendered);
+  };
+
+  const handleCreateManualContact = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ncName.trim() || !ncPhone.trim()) {
+      notifyFeedback("error", "Informe o nome do contato/empresa e o telefone com DDD.");
+      return;
     }
-  }, [composeCustomMsg, composeTplId, composeLeadDetail, templates, meData]);
-
-  const filteredComposeLeads = useMemo(() => {
-    const term = composeLeadSearch.trim().toLowerCase();
-    return leads.filter((l) => {
-      if (!term) return true;
-      return (
-        String(l.business_name || "").toLowerCase().includes(term) ||
-        String(l.phone_e164 || l.phone_original || "").toLowerCase().includes(term) ||
-        String(l.city || "").toLowerCase().includes(term)
-      );
-    });
-  }, [leads, composeLeadSearch]);
-
-  const selectedConversation = useMemo(() => {
-    const list = hubData?.conversations || [];
-    return list.find((c: any) => c.lead_id === selectedConvLeadId) || list[0] || null;
-  }, [hubData?.conversations, selectedConvLeadId]);
-
-  const filteredHistory = useMemo(() => {
-    const list = hubData?.history || [];
-    if (historyFilter === "ALL") return list;
-    if (historyFilter === "INBOUND") return list.filter((h: any) => h.direction === "INBOUND");
-    return list.filter((h: any) => h.delivery_status === historyFilter || h.status === historyFilter);
-  }, [hubData?.history, historyFilter]);
-
-  const copyText = async (txt: string, label = "Texto copiado!") => {
+    if (ncGrantConsent && (!ncConsentSource.trim() || !ncConsentEvidence.trim())) {
+      notifyFeedback("error", "Para registrar consentimento no cadastro, informe origem e evidência reais.");
+      return;
+    }
+    setBusyAction("new_contact");
     try {
-      await navigator.clipboard.writeText(txt);
-      showNotice(label);
-    } catch {
-      showNotice("Copie manualmente o conteúdo exibido.");
+      const res = await apiFetch("/api/v1/local-leads/whatsapp/contacts/manual", {
+        method: "POST",
+        body: JSON.stringify({
+          business_name: ncName.trim(),
+          phone: ncPhone.trim(),
+          country: ncCountry.trim() || "Brasil",
+          city: ncCity.trim(),
+          grant_consent: ncGrantConsent,
+          consent_source: ncConsentSource.trim(),
+          consent_evidence: ncConsentEvidence.trim(),
+        }),
+      });
+      const createdLead = res?.lead;
+      setNewContactOpen(false);
+      setNcName("");
+      setNcPhone("");
+      setNcCity("");
+      setNcGrantConsent(false);
+      setNcConsentSource("");
+      setNcConsentEvidence("");
+      await loadWhatsAppData();
+      if (createdLead?.id) {
+        setSelectedLeadId(createdLead.id);
+        setOpenedResult(null);
+        setActiveIdempotencyKey(makeUuidLikeKey());
+      }
+      notifyFeedback("success", `Contato ${createdLead?.business_name || ""} validado (${createdLead?.phone_e164 || ""}).`);
+    } catch (err: any) {
+      notifyFeedback("error", err?.message || "Erro ao cadastrar contato.");
+    } finally {
+      setBusyAction("");
+    }
+  };
+
+  const handleQuickGrantConsent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!leadDetail) return;
+    if (!consentSource.trim() || !consentEvidence.trim()) {
+      notifyFeedback("error", "Informe a origem e a evidência da autorização do titular.");
+      return;
+    }
+    setBusyAction("grant_consent");
+    try {
+      await apiFetch(`/api/v1/local-leads/${leadDetail.id}/consent`, {
+        method: "POST",
+        body: JSON.stringify({
+          consent_status: "GRANTED",
+          consent_source: consentSource.trim(),
+          consent_evidence: consentEvidence.trim(),
+          purpose: consentPurpose.trim() || "Atendimento comercial autorizado via WhatsApp",
+        }),
+      });
+      setConsentSource("");
+      setConsentEvidence("");
+      notifyFeedback("success", "Consentimento LGPD registrado no histórico do contato.");
+      await loadLeadDetail(leadDetail.id);
+      await loadWhatsAppData();
+    } catch (err: any) {
+      notifyFeedback("error", err?.message || "Não foi possível registrar o consentimento.");
+    } finally {
+      setBusyAction("");
+    }
+  };
+
+  const phoneIsValid = Boolean(leadDetail?.phone_valid && leadDetail?.phone_e164);
+  const isOptOut = Boolean(leadDetail?.status === "OPT_OUT" || leadDetail?.whatsapp_status === "OPT_OUT" || leadDetail?.whatsapp_status === "BLOCKED");
+  const hasConsent = Boolean(leadDetail && leadDetail.whatsapp_status === "CONSENT_RECORDED" && !isOptOut);
+  const messageValid = Boolean(messageText.trim().length > 0);
+  const canExecuteSend = Boolean(leadDetail && phoneIsValid && hasConsent && messageValid);
+
+  const previewWaUrl = useMemo(() => {
+    if (!leadDetail?.phone_e164 || !messageText.trim()) return "";
+    const digits = String(leadDetail.phone_e164).replace(/\D/g, "");
+    if (digits.length < 8) return "";
+    return `https://wa.me/${digits}?text=${encodeURIComponent(messageText.trim())}`;
+  }, [leadDetail?.phone_e164, messageText]);
+
+  // PASSO 4 — Abrir WhatsApp (Modo Assistido) ou Enviar pela API Oficial
+  const handleExecuteWhatsAppAction = async (modeOverride?: "MANUAL" | "OFFICIAL") => {
+    const effectiveMode = modeOverride || (isOfficialConnected && sendMode === "OFFICIAL" ? "OFFICIAL" : "MANUAL");
+    if (!leadDetail) {
+      notifyFeedback("error", "Passo 1: selecione um contato antes de continuar.");
+      return;
+    }
+    if (!phoneIsValid) {
+      notifyFeedback("error", "Passo 3: este contato não possui telefone internacional válido (E.164).");
+      return;
+    }
+    if (isOptOut) {
+      notifyFeedback("error", "Passo 3: contato bloqueado por Opt-out LGPD.");
+      return;
+    }
+    if (!hasConsent) {
+      notifyFeedback("error", "Passo 3: registre o consentimento LGPD do destinatário antes de abrir ou enviar.");
+      return;
+    }
+    if (!messageValid) {
+      notifyFeedback("error", "Passo 2: escreva a mensagem ou escolha um modelo aprovado antes de continuar.");
+      return;
+    }
+
+    if (effectiveMode === "MANUAL") {
+      setBusyAction("open_whatsapp");
+      setPopupBlockedHint(false);
+      try {
+        // 1. Prepara e valida no backend (PREPARED)
+        const prep = await apiFetch(`/api/v1/local-leads/${leadDetail.id}/interact`, {
+          method: "POST",
+          body: JSON.stringify({
+            channel: "WHATSAPP_MANUAL_LINK",
+            interaction_type: "ASSISTED_MANUAL_PREPARE",
+            template_id: selectedTplId ? Number(selectedTplId) : null,
+            custom_message: messageText.trim(),
+            operator_name: meData?.user?.full_name || meData?.user?.email?.split("@")[0] || "Equipe",
+            idempotency_key: activeIdempotencyKey,
+            confirm_send: true,
+          }),
+        });
+        const waUrl = prep?.manual_whatsapp_link;
+        if (!waUrl) {
+          throw new Error("O servidor não retornou um link wa.me válido.");
+        }
+
+        // 2. Marca explicitamente WHATSAPP_OPENED ao clicar Abrir WhatsApp
+        const openRes = await apiFetch(`/api/v1/local-leads/interactions/${prep.interaction_id}/mark-opened`, {
+          method: "POST",
+        });
+
+        // 3. Abre link externo somente após clique explícito do usuário
+        const openedWin = window.open(waUrl, "_blank", "noopener,noreferrer");
+        if (!openedWin) {
+          setPopupBlockedHint(true);
+        }
+
+        setOpenedResult({
+          interaction_id: prep.interaction_id,
+          mode: "MANUAL",
+          status: openRes?.status || "PREPARED_MANUAL",
+          delivery_status: openRes?.delivery_status || "WHATSAPP_OPENED",
+          manual_whatsapp_link: waUrl,
+          rendered_message: prep.rendered_message || messageText.trim(),
+          message: "WhatsApp aberto. Revise a mensagem e conclua o envio no aplicativo.",
+        });
+        notifyFeedback("success", "WhatsApp aberto. Revise a mensagem e conclua o envio no aplicativo.");
+        await loadWhatsAppData();
+      } catch (err: any) {
+        notifyFeedback("error", err?.message || "Erro ao preparar e abrir link do WhatsApp.");
+      } finally {
+        setBusyAction("");
+      }
+      return;
+    }
+
+    // Modo API Oficial Meta — envia diretamente com idempotência e registra aceitação ou falha real
+    setBusyAction("send_official");
+    try {
+      const res = await apiFetch(`/api/v1/local-leads/${leadDetail.id}/interact`, {
+        method: "POST",
+        body: JSON.stringify({
+          channel: "WHATSAPP_OFFICIAL",
+          interaction_type: "OFFICIAL_WABA_SEND",
+          template_id: selectedTplId ? Number(selectedTplId) : null,
+          custom_message: messageText.trim(),
+          operator_name: meData?.user?.full_name || meData?.user?.email?.split("@")[0] || "Equipe",
+          idempotency_key: activeIdempotencyKey,
+          confirm_send: true,
+          send_now: true,
+        }),
+      });
+      setOpenedResult({
+        interaction_id: res.interaction_id,
+        mode: "OFFICIAL",
+        status: res.status,
+        delivery_status: res.delivery_status,
+        external_message_id: res.external_message_id,
+        rendered_message: res.rendered_message,
+        message: res.message,
+      });
+      setActiveIdempotencyKey(makeUuidLikeKey());
+      notifyFeedback("success", res?.message || "Envio aceito pela API oficial da Meta.");
+      await loadLeadDetail(leadDetail.id);
+      await loadWhatsAppData();
+    } catch (err: any) {
+      notifyFeedback("error", err?.message || "Falha ao enviar pela API oficial da Meta.");
+      await loadWhatsAppData();
+    } finally {
+      setBusyAction("");
+    }
+  };
+
+  // PASSO 5 — Registrar envio manual (confirmação explícita separada)
+  const handleConfirmManualSent = async (interactionId: number) => {
+    setBusyAction(`manual_ok_${interactionId}`);
+    try {
+      const res = await apiFetch(`/api/v1/local-leads/interactions/${interactionId}/confirm-manual-sent`, {
+        method: "POST",
+        body: JSON.stringify({ note: "Envio concluído no WhatsApp e confirmado pelo usuário." }),
+      });
+      if (openedResult?.interaction_id === interactionId) {
+        setOpenedResult({
+          ...openedResult,
+          status: "SENT",
+          delivery_status: "MANUAL_CONFIRMED_SENT",
+          message: res?.message || "Envio manual confirmado pelo usuário e registrado no histórico.",
+        });
+      }
+      setActiveIdempotencyKey(makeUuidLikeKey());
+      await Promise.all([loadLeadDetail(selectedLeadId), loadWhatsAppData()]);
+      notifyFeedback("success", res?.message || "Envio manual confirmado pelo usuário e registrado no histórico.");
+    } catch (err: any) {
+      notifyFeedback("error", err?.message || "Erro ao registrar envio manual.");
+    } finally {
+      setBusyAction("");
     }
   };
 
   const handleSaveWhatsAppConfig = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!waPnId.trim()) {
-      showNotice("Informe o ID do número comercial (Phone Number ID).");
+    if (!waPnId.trim() && !waStatus?.has_phone_number_id) {
+      notifyFeedback("error", "Informe o ID do número comercial (Phone Number ID).");
       return;
     }
     setBusyAction("save_wa");
@@ -275,10 +565,14 @@ export function WhatsAppCentralWorkspace({
       });
       setWaToken("");
       setWaAppSecret("");
-      showNotice(res?.message || "Configuração WhatsApp salva e validada.");
       await loadWhatsAppData();
+      if (res?.ok) {
+        notifyFeedback("success", res.message || "API oficial da Meta validada e conectada.");
+      } else {
+        notifyFeedback("error", res?.message || "Credenciais salvas, mas a validação na Meta falhou.");
+      }
     } catch (err: any) {
-      showNotice(err?.message || "Erro ao configurar WhatsApp Cloud API.");
+      notifyFeedback("error", err?.message || "Erro ao configurar API oficial do WhatsApp.");
     } finally {
       setBusyAction("");
     }
@@ -288,10 +582,14 @@ export function WhatsAppCentralWorkspace({
     setBusyAction("test_wa");
     try {
       const res = await apiFetch("/api/v1/local-leads/whatsapp/test", { method: "POST" });
-      showNotice(res?.message || "Teste de conexão executado.");
       await loadWhatsAppData();
+      if (res?.ok) {
+        notifyFeedback("success", res.message || "Conexão com Meta Cloud API aprovada.");
+      } else {
+        notifyFeedback("error", res?.message || "Falha ao validar conexão com a Meta.");
+      }
     } catch (err: any) {
-      showNotice(err?.message || "Erro ao testar conexão WhatsApp.");
+      notifyFeedback("error", err?.message || "Erro ao testar conexão WhatsApp.");
     } finally {
       setBusyAction("");
     }
@@ -301,108 +599,39 @@ export function WhatsAppCentralWorkspace({
     setBusyAction("disc_wa");
     try {
       await apiFetch("/api/v1/local-leads/whatsapp/disconnect", { method: "POST" });
-      showNotice("WhatsApp desconectado. Operação alterada para Modo Assistido.");
+      setSendMode("MANUAL");
       await loadWhatsAppData();
+      notifyFeedback("info", "Credenciais Meta removidas. Operando em Modo Assistido.");
     } catch (err: any) {
-      showNotice(err?.message || "Erro ao desconectar WhatsApp.");
+      notifyFeedback("error", err?.message || "Erro ao desconectar WhatsApp.");
     } finally {
       setBusyAction("");
     }
   };
 
-  const handleQuickGrantConsent = async (e: React.FormEvent) => {
+  const handleAuthorizedTestSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!composeLeadDetail) return;
-    setBusyAction("grant_consent");
+    if (!testToPhone.trim() || !testMsg.trim()) {
+      notifyFeedback("error", "Informe o número de teste autorizado e a mensagem.");
+      return;
+    }
+    if (!testAuthorized) {
+      notifyFeedback("error", "Confirme que o número pertence ao operador ou destinatário autorizado para teste.");
+      return;
+    }
+    setBusyAction("test_send_wa");
     try {
-      await apiFetch(`/api/v1/local-leads/${composeLeadDetail.id}/consent`, {
+      const res = await apiFetch("/api/v1/local-leads/whatsapp/test-send", {
         method: "POST",
         body: JSON.stringify({
-          consent_status: "GRANTED",
-          consent_source: consentSource,
-          consent_evidence: consentEvidence,
-          purpose: consentPurpose,
+          to_phone: testToPhone.trim(),
+          message: testMsg.trim(),
+          authorized_test_recipient: true,
         }),
       });
-      showNotice("Consentimento LGPD registrado com trilha auditável.");
-      await loadComposeLeadDetail(composeLeadDetail.id);
-      await loadWhatsAppData();
+      notifyFeedback("success", res?.message || "Envio de teste aceito pela Meta API.");
     } catch (err: any) {
-      showNotice(err?.message || "Erro ao registrar consentimento.");
-    } finally {
-      setBusyAction("");
-    }
-  };
-
-  const handleConfirmSendStep8 = async () => {
-    if (!composeLeadDetail) {
-      showNotice("Etapa 1: selecione uma empresa ou contato.");
-      return;
-    }
-    if (!composeLeadDetail.phone_e164) {
-      showNotice("Etapa 2: contato sem telefone válido para WhatsApp.");
-      return;
-    }
-    if (composeLeadDetail.whatsapp_status !== "CONSENT_RECORDED" || composeLeadDetail.status === "OPT_OUT") {
-      showNotice("Etapa 3: é necessário consentimento LGPD ativo antes do envio.");
-      return;
-    }
-    if (!composePreviewText.trim()) {
-      showNotice("Etapa 4: selecione um modelo ou escreva uma mensagem.");
-      return;
-    }
-    if (!composeConfirmedCheck) {
-      showNotice("Etapa 7: marque a caixa de revisão do destinatário para liberar CONFIRMAR ENVIO.");
-      return;
-    }
-
-    const useOfficial = isOfficialConnected && composeChannelChoice === "AUTO";
-    const channel = useOfficial ? "WHATSAPP_OFFICIAL" : "WHATSAPP_MANUAL_LINK";
-
-    setBusyAction("send_step8");
-    try {
-      const res = await apiFetch(`/api/v1/local-leads/${composeLeadDetail.id}/interact`, {
-        method: "POST",
-        body: JSON.stringify({
-          channel,
-          interaction_type: useOfficial ? "OFFICIAL_WABA_SEND" : "ASSISTED_MANUAL_PREPARE",
-          template_id: composeTplId && !composeCustomMsg.trim() ? Number(composeTplId) : null,
-          custom_message: composePreviewText,
-          operator_name: meData?.user?.full_name || meData?.user?.email?.split("@")[0] || "Equipe",
-          confirm_send: true,
-        }),
-      });
-      setComposeResult(res);
-      showNotice(
-        res?.message ||
-          (useOfficial
-            ? "Mensagem aceita na fila da API oficial Meta."
-            : "Mensagem preparada no Modo Assistido (abra o WhatsApp e confirme após enviar).")
-      );
-      await loadComposeLeadDetail(composeLeadDetail.id);
-      await loadWhatsAppData();
-    } catch (err: any) {
-      showNotice(err?.message || "Bloqueio de conformidade ao confirmar envio.");
-    } finally {
-      setBusyAction("");
-    }
-  };
-
-  const handleConfirmManualSent = async (interactionId: number) => {
-    setBusyAction(`manual_ok_${interactionId}`);
-    try {
-      const res = await apiFetch(`/api/v1/local-leads/interactions/${interactionId}/confirm-manual-sent`, {
-        method: "POST",
-        body: JSON.stringify({ note: "Confirmado pelo operador na Central de WhatsApp" }),
-      });
-      showNotice(res?.message || "Envio manual confirmado no histórico.");
-      if (composeResult?.interaction_id === interactionId) {
-        setComposeResult({ ...composeResult, status: "SENT", delivery_status: "MANUAL_CONFIRMED_SENT" });
-      }
-      await loadComposeLeadDetail(composeLeadId);
-      await loadWhatsAppData();
-    } catch (err: any) {
-      showNotice(err?.message || "Erro ao confirmar envio manual.");
+      notifyFeedback("error", err?.message || "Erro ao enviar teste pela API oficial Meta.");
     } finally {
       setBusyAction("");
     }
@@ -417,7 +646,7 @@ export function WhatsAppCentralWorkspace({
           method: "PUT",
           body: JSON.stringify({ name: tplName, objective: tplObjective, body_text: tplBody }),
         });
-        showNotice("Modelo atualizado. Aprove a nova versão antes de enviar.");
+        notifyFeedback("info", "Modelo atualizado. Aprove a nova versão antes de usar.");
       } else {
         await apiFetch("/api/v1/local-leads/templates", {
           method: "POST",
@@ -428,13 +657,13 @@ export function WhatsAppCentralWorkspace({
             body_text: tplBody,
           }),
         });
-        showNotice("Modelo criado. Aprove para liberar nas mensagens.");
+        notifyFeedback("info", "Modelo criado. Aprove para liberar na tela de envio.");
       }
       setTplModalOpen(false);
       setEditingTpl(null);
       await loadWhatsAppData();
     } catch (err: any) {
-      showNotice(err?.message || "Erro ao salvar modelo.");
+      notifyFeedback("error", err?.message || "Erro ao salvar modelo.");
     } finally {
       setBusyAction("");
     }
@@ -468,99 +697,63 @@ export function WhatsAppCentralWorkspace({
         }),
       });
       setConfig(saved);
-      setCfgDraft({ ...saved, operator_phone: saved.operator_phone_e164 || "" });
-      showNotice("Regras operacionais, automações e limites LGPD salvos.");
+      notifyFeedback("success", "Regras operacionais de WhatsApp salvas.");
     } catch (err: any) {
-      showNotice(err?.message || "Erro ao salvar regras.");
+      notifyFeedback("error", err?.message || "Erro ao salvar regras.");
     } finally {
       setBusyAction("");
     }
   };
 
-  const statusBadgeClass = (st: string) => {
-    const s = String(st || "").toUpperCase();
-    if (s === "OPT_OUT" || s === "BLOCKED" || s === "FAILED" || s === "ERRO_AUTENTICACAO") {
-      return "bg-[var(--ug-danger-bg)] text-[var(--ug-danger-fg)]";
+  const copyText = async (txt: string, label = "Copiado para a área de transferência!") => {
+    try {
+      await navigator.clipboard.writeText(txt);
+      notifyFeedback("success", label);
+    } catch {
+      notifyFeedback("info", "Selecione e copie o conteúdo exibido manualmente.");
     }
-    if (
-      s === "DELIVERED" ||
-      s === "READ" ||
-      s === "MANUAL_CONFIRMED_SENT" ||
-      s === "CONSENT_RECORDED" ||
-      s === "INTEGRACAO_OPERACIONAL" ||
-      s === "API_OFICIAL_CONECTADA" ||
-      s === "CONNECTED" ||
-      s === "COMPLETED"
-    ) {
-      return "bg-[var(--ug-success-bg)] text-[var(--ug-success-fg)]";
-    }
-    if (s === "ACCEPTED_BY_PROVIDER" || s === "SENT" || s === "RECEIVED_INBOUND") {
-      return "bg-[var(--ug-accent-soft)] text-[var(--ug-accent-fg)]";
-    }
-    if (
-      s === "MANUAL_OPENED" ||
-      s === "PREPARED_MANUAL" ||
-      s === "PENDING_CONFIGURATION" ||
-      s === "QUEUED" ||
-      s === "CONFIGURACAO_INCOMPLETA" ||
-      s === "NUMERO_EMPRESARIAL_PENDENTE" ||
-      s === "TEMPLATE_PENDENTE"
-    ) {
-      return "bg-[var(--ug-warning-bg)] text-[var(--ug-warning-fg)]";
-    }
-    return "bg-[var(--ug-surface-2)] text-[var(--ug-text-secondary)]";
   };
 
-  const canStep2 = Boolean(composeLeadDetail?.phone_e164);
-  const canStep3 = Boolean(
-    composeLeadDetail?.whatsapp_status === "CONSENT_RECORDED" && composeLeadDetail?.status !== "OPT_OUT"
-  );
-  const canStep8 = Boolean(composeLeadDetail && canStep2 && canStep3 && composePreviewText.trim() && composeConfirmedCheck);
+  const filteredHistory = useMemo(() => {
+    const list = hubData?.history || [];
+    if (historyFilter === "ALL") return list;
+    if (historyFilter === "INBOUND") return list.filter((h: any) => h.direction === "INBOUND");
+    if (historyFilter === "WHATSAPP_OPENED") {
+      return list.filter((h: any) => ["WHATSAPP_OPENED", "MANUAL_OPENED"].includes(h.delivery_status));
+    }
+    return list.filter((h: any) => h.delivery_status === historyFilter || h.status === historyFilter);
+  }, [hubData?.history, historyFilter]);
+
+  const selectedConversation = useMemo(() => {
+    const list = hubData?.conversations || [];
+    return list.find((c: any) => c.lead_id === selectedConvLeadId) || list[0] || null;
+  }, [hubData?.conversations, selectedConvLeadId]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 max-w-7xl mx-auto pb-24 ug-fade-in">
       <PageHeaderShell
-        kicker="Comercial • Comunicação Oficial & LGPD"
+        kicker="Comercial • WhatsApp Comercial & LGPD"
         title="Central de WhatsApp"
-        subtitle="Gerencie conversas, prepare mensagens passo a passo com consentimento LGPD, acompanhe entregas reais ou utilize o Modo Assistido sem custos."
+        subtitle="Envie mensagens imediatamente no Modo Assistido (wa.me) ou pela API Oficial da Meta, com registro real de cada etapa."
         badges={
           <div className="flex flex-wrap items-center gap-2">
             <StatusPill
-              status={isOfficialConnected ? "EXECUTED" : waStatus?.connection_state === "ERRO_AUTENTICACAO" ? "FAILED" : "NEEDS_CREDENTIALS"}
+              status={isOfficialConnected ? "EXECUTED" : "NEEDS_CREDENTIALS"}
               label={waStatus?.connection_state_label || (isOfficialConnected ? "API oficial conectada" : "Modo assistido")}
             />
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--ug-surface-2)] text-[var(--ug-text-secondary)]">
-              {waStatus?.auto_send_enabled ? "API Oficial Operacional" : "Modo Assistido (wa.me manual)"}
-            </span>
           </div>
         }
         actions={
           <>
-            <button
-              type="button"
-              onClick={() => onNavigate("local_leads")}
-              className="px-3.5 py-2 min-h-[38px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-text-primary)] inline-flex items-center gap-1.5"
-            >
-              <Search className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Buscar Empresas</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("settings")}
-              className="px-3.5 py-2 min-h-[38px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-text-primary)] inline-flex items-center gap-1.5"
-            >
-              <Settings className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Configuração</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setHelpOpen(true)}
-              className="px-3 py-2 min-h-[38px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-text-secondary)] inline-flex items-center gap-1"
-              aria-label="Ajuda contextual Central de WhatsApp"
-            >
-              <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Ajuda</span>
-            </button>
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate("crm")}
+                className="px-3 py-2 min-h-[38px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-text-primary)] inline-flex items-center gap-1.5"
+              >
+                <span>Leads &amp; CRM</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={loadWhatsAppData}
@@ -568,175 +761,587 @@ export function WhatsAppCentralWorkspace({
               aria-label="Atualizar dados do WhatsApp"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+              <span>Atualizar</span>
             </button>
           </>
         }
       />
 
-      {/* Indicadores somente com métricas comprovadas */}
+      {inlineAlert && (
+        <div
+          role={inlineAlert.type === "error" ? "alert" : "status"}
+          className={`p-3.5 rounded-xl border text-xs flex items-center justify-between gap-3 ${
+            inlineAlert.type === "error"
+              ? "bg-[var(--ug-danger-bg)] border-red-500/40 text-[var(--ug-danger-fg)] font-medium"
+              : inlineAlert.type === "success"
+                ? "bg-[var(--ug-success-bg)] border-emerald-500/40 text-[var(--ug-success-fg)] font-medium"
+                : "bg-[var(--ug-info-bg)] border-[var(--ug-border)] text-[var(--ug-info-fg)] font-medium"
+          }`}
+        >
+          <span>{inlineAlert.text}</span>
+          <button type="button" onClick={() => setInlineAlert(null)} className="underline text-[11px] shrink-0">
+            Fechar
+          </button>
+        </div>
+      )}
+
       <MetricStrip
         items={[
           {
-            key: "accepted",
-            label: "Aceitas pelo Provedor",
-            value: waMetrics.accepted_by_provider ?? 0,
-            subtext: `${waMetrics.manual_confirmed_sent ?? 0} manuais confirmadas`,
+            key: "manual_confirmed",
+            label: "Manuais Confirmados",
+            value: waMetrics.manual_confirmed_sent ?? 0,
+            subtext: `${waMetrics.whatsapp_opened ?? 0} abertos • ${waMetrics.prepared_only ?? 0} preparados`,
             origin: "REAL",
-            source: "Meta Cloud API / Operador",
+            source: "Confirmação Explícita",
+            icon: <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />,
+          },
+          {
+            key: "accepted",
+            label: "Aceitas pela API Meta",
+            value: waMetrics.accepted_by_provider ?? 0,
+            subtext: isOfficialConnected ? "API Oficial ativa" : "Modo Assistido ativo",
+            origin: "REAL",
+            source: "Meta Cloud API",
             icon: <Send className="w-3.5 h-3.5" aria-hidden="true" />,
           },
           {
             key: "delivered",
-            label: "Entregues (Comprovadas)",
-            value: waMetrics.delivered ?? 0,
-            subtext: `${waMetrics.read ?? 0} mensagens lidas`,
-            origin: "REAL",
-            source: "Webhook Meta",
-            icon: <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />,
-          },
-          {
-            key: "pending",
-            label: "Pendentes na Fila",
-            value: waMetrics.pending ?? 0,
-            subtext: `${waMetrics.manual_prepared ?? 0} links aguardando confirmação`,
-            origin: "REAL",
-            source: "Fila Comercial",
-            icon: <Clock className="w-3.5 h-3.5" aria-hidden="true" />,
-          },
-          {
-            key: "failed",
-            label: "Com Falha",
-            value: waMetrics.failed ?? 0,
+            label: "Entregues / Lidas",
+            value: `${waMetrics.delivered ?? 0} / ${waMetrics.read ?? 0}`,
             subtext: `${waMetrics.inbound_replies ?? 0} respostas recebidas`,
             origin: "REAL",
-            source: "Trilha Auditável",
+            source: "Webhook Oficial",
+            icon: <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />,
+          },
+          {
+            key: "failed_queue",
+            label: "Falhas / Na Fila",
+            value: `${waMetrics.failed ?? 0} / ${waMetrics.pending ?? 0}`,
+            subtext: `${suppressionItems.length} bloqueados (Opt-out)`,
+            origin: "REAL",
+            source: "Auditoria",
             icon: <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />,
           },
         ]}
       />
 
-      {/* 7 Abas Obrigatórias */}
       <FilterTabBar
-        ariaLabel="Abas da Central de WhatsApp"
+        ariaLabel="Seções da Central de WhatsApp"
         activeId={activeTab}
         onChange={(id) => setActiveTab(id as WaTabId)}
         tabs={[
-          { id: "overview", label: "Visão geral", icon: <Sparkles className="w-3.5 h-3.5" /> },
-          { id: "conversations", label: "Conversas", count: (hubData?.conversations || []).length, icon: <MessageSquare className="w-3.5 h-3.5" /> },
-          { id: "compose", label: "Nova mensagem", icon: <Send className="w-3.5 h-3.5" /> },
-          { id: "templates", label: "Modelos", count: templates.length, icon: <FileCheck2 className="w-3.5 h-3.5" /> },
-          { id: "queue", label: "Fila", count: queueItems.length, icon: <ListChecks className="w-3.5 h-3.5" /> },
+          { id: "compose", label: "Enviar WhatsApp", icon: <Send className="w-3.5 h-3.5" /> },
           { id: "history", label: "Histórico", count: (hubData?.history || []).length, icon: <History className="w-3.5 h-3.5" /> },
-          { id: "settings", label: "Configurações", icon: <Settings className="w-3.5 h-3.5" /> },
+          { id: "conversations", label: "Conversas", count: (hubData?.conversations || []).length, icon: <MessageSquare className="w-3.5 h-3.5" /> },
+          { id: "templates", label: "Modelos", count: templates.length, icon: <FileCheck2 className="w-3.5 h-3.5" /> },
+          { id: "queue", label: "Fila & Bloqueios", count: queueItems.length, icon: <ListChecks className="w-3.5 h-3.5" /> },
+          { id: "settings", label: "Configurar API Oficial", icon: <Settings className="w-3.5 h-3.5" /> },
         ]}
       />
 
-      {/* ABA 1: VISÃO GERAL */}
-      {activeTab === "overview" && (
+      {/* ABA PRINCIPAL: ENVIAR WHATSAPP (PASSOS 1 A 5) */}
+      {activeTab === "compose" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 text-xs">
+          {/* Coluna Esquerda: Passo 1 e Passo 2 */}
           <div className="lg:col-span-7 space-y-4">
             <SectionCard
-              title="Diagnóstico Atual da Integração"
-              subtitle="Status transparente da API Oficial Meta versus operação imediata em Modo Assistido."
+              title="1. Selecionar Contato"
+              subtitle="Escolha qualquer contato de Prospecção ou do CRM, ou cadastre um número de teste autorizado."
               action={
                 <button
                   type="button"
-                  onClick={() => setActiveTab("compose")}
-                  className="px-3.5 py-2 min-h-[36px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold inline-flex items-center gap-1.5"
+                  onClick={() => setNewContactOpen((v) => !v)}
+                  className="px-3 py-1.5 min-h-[34px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-[var(--ug-accent-fg)] font-semibold inline-flex items-center gap-1.5"
                 >
-                  <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Preparar Nova Mensagem</span>
+                  <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{newContactOpen ? "Cancelar" : "+ Novo Contato / Teste"}</span>
                 </button>
               }
             >
-              <div className="space-y-4">
-                <div className="p-4 rounded-xl bg-[var(--ug-surface-2)] flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="text-sm font-semibold text-[var(--ug-text-primary)]">
-                      {waStatus?.connection_state_label || "Modo Assistido"}
+              <div className="space-y-3">
+                {newContactOpen && (
+                  <form onSubmit={handleCreateManualContact} className="p-3.5 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border)] space-y-2.5">
+                    <div className="font-semibold text-[var(--ug-text-primary)]">Adicionar Contato ou Número de Teste Autorizado</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        aria-label="Nome do contato ou empresa"
+                        value={ncName}
+                        onChange={(e) => setNcName(e.target.value)}
+                        placeholder="Nome da empresa / contato *"
+                        required
+                        className="min-w-0 min-h-[36px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                      />
+                      <input
+                        type="text"
+                        aria-label="Telefone com DDD"
+                        value={ncPhone}
+                        onChange={(e) => setNcPhone(e.target.value)}
+                        placeholder="Telefone ex: (14) 99999-0000 *"
+                        required
+                        className="min-w-0 min-h-[36px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                      />
+                      <input
+                        type="text"
+                        aria-label="País do telefone"
+                        value={ncCountry}
+                        onChange={(e) => setNcCountry(e.target.value)}
+                        placeholder="Brasil"
+                        className="min-w-0 min-h-[36px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                      />
+                      <input
+                        type="text"
+                        aria-label="Cidade do contato"
+                        value={ncCity}
+                        onChange={(e) => setNcCity(e.target.value)}
+                        placeholder="Cidade"
+                        className="min-w-0 min-h-[36px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                      />
                     </div>
-                    <p className="text-[var(--ug-text-secondary)]">{waStatus?.notice}</p>
-                    {waStatus?.last_error && (
-                      <p className="text-[var(--ug-danger-fg)] font-medium">Último diagnóstico: {waStatus.last_error}</p>
-                    )}
-                  </div>
-                  <span className={`px-2.5 py-1 rounded-full font-semibold ${statusBadgeClass(waStatus?.connection_state || "MODO_ASSISTIDO")}`}>
-                    {translateEnumLabel(waStatus?.connection_state || "MODO_ASSISTIDO")}
-                  </span>
-                </div>
-
-                <div className="space-y-2.5">
-                  <div className="font-semibold text-[var(--ug-text-primary)]">Checklist de Funcionamento</div>
-                  {(waStatus?.setup_steps || []).map((st: any) => (
-                    <div key={st.key} className="p-3 rounded-xl bg-[var(--ug-surface-2)] flex items-start justify-between gap-3">
-                      <div className="space-y-0.5">
-                        <div className="font-semibold text-[var(--ug-text-primary)]">
-                          {st.step}. {st.title}
-                        </div>
-                        <div className="text-[var(--ug-text-muted)]">{st.description}</div>
+                    <label className="flex items-center gap-2 cursor-pointer text-[var(--ug-text-secondary)]">
+                      <input
+                        type="checkbox"
+                        checked={ncGrantConsent}
+                        onChange={(e) => setNcGrantConsent(e.target.checked)}
+                      />
+                      <span>Registrar autorização / consentimento LGPD neste cadastro</span>
+                    </label>
+                    {ncGrantConsent && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={ncConsentSource}
+                          onChange={(e) => setNcConsentSource(e.target.value)}
+                          placeholder="Origem (ex: Número próprio de teste / Formulário)"
+                          className="min-h-[34px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                        />
+                        <input
+                          type="text"
+                          value={ncConsentEvidence}
+                          onChange={(e) => setNcConsentEvidence(e.target.value)}
+                          placeholder="Evidência (ex: Solicitação via site #102)"
+                          className="min-h-[34px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                        />
                       </div>
-                      <span
-                        className={`px-2 py-0.5 rounded-full font-medium shrink-0 ${
-                          st.done ? "bg-[var(--ug-success-bg)] text-[var(--ug-success-fg)]" : "bg-[var(--ug-warning-bg)] text-[var(--ug-warning-fg)]"
-                        }`}
+                    )}
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={busyAction === "new_contact"}
+                        className="px-3.5 py-1.5 min-h-[34px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
                       >
-                        {st.done ? "Pronto" : "Pendente"}
+                        {busyAction === "new_contact" ? "Validando..." : "Salvar & Selecionar"}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <input
+                  type="text"
+                  aria-label="Filtrar contato por nome, cidade ou telefone"
+                  value={contactSearch}
+                  onChange={(e) => setContactSearch(e.target.value)}
+                  placeholder="Filtrar contato por nome, telefone ou cidade..."
+                  className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                />
+                <select
+                  aria-label="Selecionar contato para WhatsApp"
+                  value={selectedSelectValue}
+                  disabled={busyAction === "sync_crm"}
+                  onChange={(e) => handleSelectContact(e.target.value)}
+                  className="w-full min-h-[40px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                >
+                  <option value="">Escolha um contato ({filteredContacts.length} disponíveis)...</option>
+                  {filteredContacts.map((c) => (
+                    <option key={c.contact_key} value={c.contact_key}>
+                      {c.business_name} • {c.phone_e164 || c.phone_original || "Sem telefone"} [{c.source_table === "CRM" ? "CRM" : "Prospecção"}]
+                    </option>
+                  ))}
+                </select>
+
+                {leadDetail && (
+                  <div className="p-3.5 rounded-xl bg-[var(--ug-surface-2)] space-y-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[var(--ug-text-secondary)]">
+                      <div>
+                        <span className="text-[var(--ug-text-muted)] block">Empresa / Contato</span>
+                        <strong className="text-[var(--ug-text-primary)]">{leadDetail.business_name}</strong>
+                      </div>
+                      <div>
+                        <span className="text-[var(--ug-text-muted)] block">País</span>
+                        <strong className="text-[var(--ug-text-primary)]">{leadDetail.phone_country || leadDetail.country || "BR"}</strong>
+                      </div>
+                      <div>
+                        <span className="text-[var(--ug-text-muted)] block">Telefone informado</span>
+                        <span className="font-mono text-[var(--ug-text-primary)]">{leadDetail.phone_original || "Não informado"}</span>
+                      </div>
+                      <div>
+                        <span className="text-[var(--ug-text-muted)] block">Telefone normalizado (E.164)</span>
+                        <span className="font-mono font-semibold text-[var(--ug-text-primary)]">{leadDetail.phone_e164 || "Inválido / Ausente"}</span>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <span className={`px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(leadDetail.phone_verification_status)}`}>
+                        {translateEnumLabel(leadDetail.phone_verification_status)}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(leadDetail.whatsapp_status)}`}>
+                        {translateEnumLabel(leadDetail.whatsapp_status)}
                       </span>
                     </div>
+                    {!leadDetail.whatsapp_confirmed && phoneIsValid && (
+                      <p className="text-[11px] text-[var(--ug-text-muted)]">
+                        Telefone válido no padrão internacional; isso não confirma se o número possui WhatsApp ativo.
+                      </p>
+                    )}
+
+                    {!hasConsent && !isOptOut && (
+                      <form onSubmit={handleQuickGrantConsent} className="p-3 rounded-lg ug-card border border-[var(--ug-border)] space-y-2">
+                        <div className="font-semibold text-[var(--ug-warning-fg)]">
+                          Consentimento LGPD obrigatório para liberar mensagens:
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={consentSource}
+                            onChange={(e) => setConsentSource(e.target.value)}
+                            placeholder="Origem da autorização *"
+                            required
+                            className="min-h-[34px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                          />
+                          <input
+                            type="text"
+                            value={consentEvidence}
+                            onChange={(e) => setConsentEvidence(e.target.value)}
+                            placeholder="Evidência (ex: Formulário #123 / Teste operador) *"
+                            required
+                            className="min-h-[34px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          disabled={busyAction === "grant_consent"}
+                          className="px-3 py-1.5 min-h-[34px] rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
+                        >
+                          {busyAction === "grant_consent" ? "Registrando..." : "Registrar Autorização LGPD"}
+                        </button>
+                      </form>
+                    )}
+
+                    {isOptOut && (
+                      <div className="p-2.5 rounded-lg bg-[var(--ug-danger-bg)] text-[var(--ug-danger-fg)] font-medium">
+                        Contato em Opt-out LGPD. Mensagens estão bloqueadas por política de conformidade.
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </SectionCard>
+
+            <SectionCard
+              title="2. Escrever Mensagem"
+              subtitle="Escreva livremente (com acentos, emojis ou texto longo) ou preencha a partir de um modelo aprovado."
+            >
+              <div className="space-y-3">
+                <select
+                  aria-label="Escolher modelo aprovado"
+                  value={selectedTplId}
+                  onChange={(e) => handleApplyTemplate(e.target.value)}
+                  className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                >
+                  <option value="">Texto livre (ou carregar modelo aprovado: {approvedTemplates.length})</option>
+                  {approvedTemplates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} (v{t.version})
+                    </option>
                   ))}
+                </select>
+                <textarea
+                  rows={5}
+                  aria-label="Mensagem WhatsApp"
+                  value={messageText}
+                  onChange={(e) => {
+                    setMessageText(e.target.value);
+                    setOpenedResult(null);
+                    setPopupBlockedHint(false);
+                    setActiveIdempotencyKey(makeUuidLikeKey());
+                  }}
+                  placeholder="Digite aqui a mensagem completa que deseja enviar..."
+                  className="w-full p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                />
+                <div className="flex justify-between text-[11px] text-[var(--ug-text-muted)]">
+                  <span>Sem truncamento: acentos, emojis e mensagens longas são preservados integralmente.</span>
+                  <span className="tabular-nums">{messageText.length} caracteres</span>
                 </div>
               </div>
             </SectionCard>
           </div>
 
+          {/* Coluna Direita: Passo 3, Passo 4 e Passo 5 */}
           <div className="lg:col-span-5 space-y-4">
-            <SectionCard title="Como enviar hoje sem complicação" subtitle="Dois modos 100% conformes com a Meta e a LGPD.">
+            <SectionCard
+              title="3. Visualizar &amp; Validar"
+              subtitle="Confira exatamente como a mensagem será aberta ou enviada."
+            >
               <div className="space-y-3">
-                <div className="p-3.5 rounded-xl bg-[var(--ug-surface-2)] space-y-1">
-                  <div className="font-semibold text-[var(--ug-text-primary)]">1. Modo Assistido (Gratuito e Imediato)</div>
-                  <p className="text-[var(--ug-text-muted)] leading-relaxed">
-                    Mesmo sem credenciais da Meta API, você escolhe a empresa, confirma o consentimento LGPD, gera a mensagem personalizada e abre o WhatsApp com um clique. Nada é marcado como enviado sem sua confirmação.
-                  </p>
+                <div className="p-3 rounded-xl bg-[var(--ug-bg)] border border-[var(--ug-border)] min-h-[110px] whitespace-pre-wrap break-words text-[var(--ug-text-primary)]">
+                  {messageText.trim() || "A mensagem digitada aparecerá aqui na íntegra antes de abrir o WhatsApp."}
                 </div>
-                <div className="p-3.5 rounded-xl bg-[var(--ug-surface-2)] space-y-1">
-                  <div className="font-semibold text-[var(--ug-text-primary)]">2. API Oficial Meta Cloud API</div>
-                  <p className="text-[var(--ug-text-muted)] leading-relaxed">
-                    Com Token Permanente e Phone Number ID configurados na aba Configurações, o envio é processado com idempotência, controle de horário comercial e confirmação real de entregue e lido via webhook.
-                  </p>
+
+                <div className="space-y-1.5 p-3 rounded-xl bg-[var(--ug-surface-2)]">
+                  <div className="flex items-center justify-between">
+                    <span>Telefone internacional válido</span>
+                    <span className={phoneIsValid ? "text-[var(--ug-success-fg)] font-semibold" : "text-[var(--ug-danger-fg)] font-semibold"}>
+                      {phoneIsValid ? `OK (${leadDetail?.phone_e164})` : "Pendente"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>Consentimento LGPD ativo</span>
+                    <span className={hasConsent ? "text-[var(--ug-success-fg)] font-semibold" : "text-[var(--ug-danger-fg)] font-semibold"}>
+                      {isOptOut ? "Bloqueado (Opt-out)" : hasConsent ? "Autorizado" : "Pendente"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>Conteúdo da mensagem</span>
+                    <span className={messageValid ? "text-[var(--ug-success-fg)] font-semibold" : "text-[var(--ug-warning-fg)] font-semibold"}>
+                      {messageValid ? "Pronto" : "Escreva a mensagem"}
+                    </span>
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("settings")}
-                    className="px-3.5 py-2 min-h-[36px] rounded-lg bg-[var(--ug-accent-soft)] text-[var(--ug-accent-fg)] font-semibold"
-                  >
-                    Abrir Assistente de Configuração
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate("local_leads")}
-                    className="px-3.5 py-2 min-h-[36px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
-                  >
-                    Ir para Prospecção Inteligente
-                  </button>
+
+                {previewWaUrl && (
+                  <div className="p-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] text-[11px] font-mono text-[var(--ug-text-muted)] break-all">
+                    {previewWaUrl.length > 160 ? `${previewWaUrl.slice(0, 160)}...` : previewWaUrl}
+                  </div>
+                )}
+              </div>
+            </SectionCard>
+
+            <SectionCard
+              title="4. Abrir WhatsApp / Enviar"
+              subtitle={
+                isOfficialConnected
+                  ? "API Oficial Meta ativa. Você pode enviar direto pela Meta ou abrir manualmente no WhatsApp."
+                  : "Modo Assistido ativo (sem necessidade de credenciais Meta)."
+              }
+            >
+              <div className="space-y-3">
+                {isOfficialConnected && (
+                  <div className="flex flex-wrap gap-3 p-2.5 rounded-lg bg-[var(--ug-surface-2)]">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="wa-send-mode"
+                        checked={sendMode === "OFFICIAL"}
+                        onChange={() => setSendMode("OFFICIAL")}
+                      />
+                      <span>API Oficial Meta Cloud</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="wa-send-mode"
+                        checked={sendMode === "MANUAL"}
+                        onChange={() => setSendMode("MANUAL")}
+                      />
+                      <span>Modo Assistido (wa.me)</span>
+                    </label>
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2">
+                  {(!isOfficialConnected || sendMode === "MANUAL") ? (
+                    <button
+                      type="button"
+                      disabled={!canExecuteSend || busyAction === "open_whatsapp"}
+                      onClick={() => handleExecuteWhatsAppAction("MANUAL")}
+                      className="w-full py-2.5 px-4 min-h-[42px] rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold inline-flex items-center justify-center gap-2"
+                    >
+                      <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                      <span>{busyAction === "open_whatsapp" ? "Abrindo WhatsApp..." : "Abrir WhatsApp"}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!canExecuteSend || busyAction === "send_official"}
+                      onClick={() => handleExecuteWhatsAppAction("OFFICIAL")}
+                      className="w-full py-2.5 px-4 min-h-[42px] rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold inline-flex items-center justify-center gap-2"
+                    >
+                      <Send className="w-4 h-4" aria-hidden="true" />
+                      <span>{busyAction === "send_official" ? "Enviando pela Meta..." : "Enviar pela API Oficial"}</span>
+                    </button>
+                  )}
+
+                  {isOfficialConnected && sendMode === "OFFICIAL" && (
+                    <button
+                      type="button"
+                      disabled={!canExecuteSend || busyAction === "open_whatsapp"}
+                      onClick={() => handleExecuteWhatsAppAction("MANUAL")}
+                      className="w-full py-2 px-3 min-h-[36px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] disabled:opacity-50 text-[var(--ug-text-primary)] font-medium"
+                    >
+                      Abrir WhatsApp (Manual wa.me)
+                    </button>
+                  )}
                 </div>
+
+                {/* PASSO 5 — RESULTADO EXPLÍCITO & CONFIRMAÇÃO SEPARADA */}
+                {openedResult && (
+                  <div className="p-4 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border)] space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <strong className="text-[var(--ug-text-primary)]">5. Resultado</strong>
+                      <span className={`px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(openedResult.delivery_status || openedResult.status)}`}>
+                        {translateEnumLabel(openedResult.delivery_status || openedResult.status)}
+                      </span>
+                    </div>
+                    <p className="text-[var(--ug-text-primary)] font-medium">{openedResult.message}</p>
+                    {openedResult.external_message_id && (
+                      <div className="font-mono text-[11px] text-[var(--ug-text-muted)] break-all">
+                        ID Meta: {openedResult.external_message_id}
+                      </div>
+                    )}
+                    {popupBlockedHint && openedResult.manual_whatsapp_link && (
+                      <div className="p-2 rounded-lg bg-[var(--ug-warning-bg)] text-[var(--ug-warning-fg)]">
+                        Caso a aba não tenha aberto automaticamente, clique no link direto abaixo.
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {openedResult.manual_whatsapp_link && (
+                        <a
+                          href={openedResult.manual_whatsapp_link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-1.5 min-h-[34px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium inline-flex items-center gap-1.5"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Link direto wa.me</span>
+                        </a>
+                      )}
+                      {openedResult.mode === "MANUAL" &&
+                        openedResult.delivery_status !== "MANUAL_CONFIRMED_SENT" &&
+                        openedResult.interaction_id && (
+                          <button
+                            type="button"
+                            disabled={busyAction === `manual_ok_${openedResult.interaction_id}`}
+                            onClick={() => handleConfirmManualSent(openedResult.interaction_id)}
+                            className="px-3.5 py-1.5 min-h-[34px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+                          >
+                            {busyAction === `manual_ok_${openedResult.interaction_id}` ? "Registrando..." : "Registrar envio manual"}
+                          </button>
+                        )}
+                      {openedResult.rendered_message && (
+                        <button
+                          type="button"
+                          onClick={() => copyText(openedResult.rendered_message)}
+                          className="px-3 py-1.5 min-h-[34px] rounded-lg ug-card text-[var(--ug-text-secondary)] inline-flex items-center gap-1"
+                        >
+                          <ClipboardCopy className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Copiar texto</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </SectionCard>
           </div>
         </div>
       )}
 
-      {/* ABA 2: CONVERSAS */}
+      {/* ABA HISTÓRICO */}
+      {activeTab === "history" && (
+        <SectionCard
+          title="Histórico Auditável de Mensagens"
+          subtitle="Diferencia claramente mensagem preparada, WhatsApp aberto, envio manual confirmado pelo usuário, envio aceito pela API, entrega, leitura e falha."
+          action={
+            <select
+              aria-label="Filtrar histórico WhatsApp"
+              value={historyFilter}
+              onChange={(e) => setHistoryFilter(e.target.value)}
+              className="min-h-[34px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+            >
+              <option value="ALL">Todos os registros</option>
+              <option value="PREPARED">Mensagem preparada</option>
+              <option value="WHATSAPP_OPENED">WhatsApp aberto</option>
+              <option value="MANUAL_CONFIRMED_SENT">Envio manual confirmado</option>
+              <option value="ACCEPTED_BY_PROVIDER">Envio aceito pela API</option>
+              <option value="DELIVERED">Mensagem entregue</option>
+              <option value="READ">Mensagem lida</option>
+              <option value="INBOUND">Respostas recebidas</option>
+              <option value="FAILED">Falha</option>
+            </select>
+          }
+        >
+          {filteredHistory.length === 0 ? (
+            <EmptyState
+              icon={<History className="w-5 h-5" />}
+              title="Nenhum histórico neste filtro"
+              description="As mensagens preparadas, abertas ou enviadas aparecerão aqui."
+            />
+          ) : (
+            <div className="overflow-x-auto text-xs">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[var(--ug-border)] text-[var(--ug-text-muted)]">
+                    <th className="py-2.5 pr-3 font-medium">Data</th>
+                    <th className="py-2.5 px-3 font-medium">Contato</th>
+                    <th className="py-2.5 px-3 font-medium">Canal</th>
+                    <th className="py-2.5 px-3 font-medium">Status</th>
+                    <th className="py-2.5 px-3 font-medium">Mensagem</th>
+                    <th className="py-2.5 pl-3 text-right font-medium">Ação</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--ug-border-subtle)]">
+                  {filteredHistory.map((h: any) => (
+                    <tr key={h.id} className="hover:bg-[var(--ug-surface-2)]/60">
+                      <td className="py-2.5 pr-3 whitespace-nowrap text-[var(--ug-text-muted)]">{formatDateBR(h.created_at, true)}</td>
+                      <td className="py-2.5 px-3">
+                        <div className="font-semibold text-[var(--ug-text-primary)]">{h.business_name}</div>
+                        <div className="font-mono text-[var(--ug-text-muted)]">{h.phone_e164}</div>
+                      </td>
+                      <td className="py-2.5 px-3 text-[var(--ug-text-secondary)]">
+                        {h.direction === "INBOUND" ? "Recebida" : h.channel === "WHATSAPP_MANUAL_LINK" ? "Modo Assistido" : "API Oficial Meta"}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <span className={`px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(h.delivery_status)}`}>
+                          {translateEnumLabel(h.delivery_status)}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 max-w-md whitespace-pre-wrap break-words text-[var(--ug-text-secondary)]">
+                        {h.error_detail || h.message_preview || "—"}
+                      </td>
+                      <td className="py-2.5 pl-3 text-right">
+                        {h.channel === "WHATSAPP_MANUAL_LINK" &&
+                          !h.confirmed_by_operator &&
+                          ["PREPARED", "WHATSAPP_OPENED", "MANUAL_OPENED"].includes(h.delivery_status) && (
+                            <button
+                              type="button"
+                              disabled={busyAction === `manual_ok_${h.id}`}
+                              onClick={() => handleConfirmManualSent(h.id)}
+                              className="px-2.5 py-1 min-h-[30px] rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-medium"
+                            >
+                              {busyAction === `manual_ok_${h.id}` ? "Salvando..." : "Registrar envio manual"}
+                            </button>
+                          )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </SectionCard>
+      )}
+
+      {/* ABA CONVERSAS */}
       {activeTab === "conversations" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 text-xs">
           <div className="lg:col-span-5">
-            <SectionCard title="Conversas com Empresas" subtitle="Selecione uma empresa para ver interações reais.">
+            <SectionCard title="Conversas" subtitle="Selecione um contato para ver a linha do tempo.">
               {(hubData?.conversations || []).length === 0 ? (
                 <EmptyState
                   icon={<MessageSquare className="w-5 h-5" />}
-                  title="Nenhuma conversa iniciada ainda"
-                  description="Use a aba 'Nova mensagem' para preparar seu primeiro contato com consentimento registrado."
-                  actionLabel="Iniciar Nova Mensagem"
+                  title="Nenhuma conversa iniciada"
+                  description="Use 'Enviar WhatsApp' para iniciar seu primeiro contato."
+                  actionLabel="Ir para Enviar WhatsApp"
                   onAction={() => setActiveTab("compose")}
                 />
               ) : (
@@ -766,26 +1371,21 @@ export function WhatsAppCentralWorkspace({
               )}
             </SectionCard>
           </div>
-
           <div className="lg:col-span-7">
             <SectionCard
-              title={selectedConversation ? selectedConversation.business_name : "Linha do Tempo da Conversa"}
-              subtitle={
-                selectedConversation
-                  ? `${selectedConversation.phone_e164 || "Sem telefone"} • ${translateEnumLabel(selectedConversation.phone_verification_status)}`
-                  : "Selecione uma conversa ao lado."
-              }
+              title={selectedConversation ? selectedConversation.business_name : "Linha do Tempo"}
+              subtitle={selectedConversation ? `${selectedConversation.phone_e164 || "Sem telefone"}` : "Selecione uma conversa."}
               action={
                 selectedConversation && (
                   <button
                     type="button"
                     onClick={() => {
-                      setComposeLeadId(selectedConversation.lead_id);
+                      setSelectedLeadId(selectedConversation.lead_id);
                       setActiveTab("compose");
                     }}
                     className="px-3 py-1.5 min-h-[34px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
                   >
-                    Nova Mensagem
+                    Nova mensagem
                   </button>
                 )
               }
@@ -795,36 +1395,31 @@ export function WhatsAppCentralWorkspace({
               ) : (
                 <div className="space-y-3 max-h-[500px] overflow-y-auto">
                   {(selectedConversation.messages || []).map((m: any) => (
-                    <div
-                      key={m.id}
-                      className={`p-3.5 rounded-xl border space-y-1.5 ${
-                        m.direction === "INBOUND"
-                          ? "bg-[var(--ug-bg)] border-[var(--ug-border)]"
-                          : "bg-[var(--ug-surface-2)] border-[var(--ug-border-subtle)]"
-                      }`}
-                    >
+                    <div key={m.id} className="p-3.5 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] space-y-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-semibold text-[var(--ug-text-primary)]">
-                          {m.direction === "INBOUND" ? "Resposta do Cliente" : `Enviada (${m.channel === "WHATSAPP_MANUAL_LINK" ? "Modo Assistido" : "API Oficial"})`}
+                          {m.direction === "INBOUND" ? "Resposta recebida" : m.channel === "WHATSAPP_MANUAL_LINK" ? "Modo Assistido" : "API Oficial Meta"}
                         </span>
                         <span className={`px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(m.delivery_status)}`}>
                           {translateEnumLabel(m.delivery_status)}
                         </span>
                       </div>
-                      <p className="text-[var(--ug-text-secondary)] whitespace-pre-wrap">{m.message_preview}</p>
+                      <p className="text-[var(--ug-text-secondary)] whitespace-pre-wrap break-words">{m.message_preview}</p>
                       {m.error_detail && <p className="text-[var(--ug-danger-fg)]">{m.error_detail}</p>}
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[var(--ug-text-muted)]">
                         <span>{formatDateBR(m.created_at, true)}</span>
-                        {m.channel === "WHATSAPP_MANUAL_LINK" && !m.confirmed_by_operator && m.delivery_status === "MANUAL_OPENED" && (
-                          <button
-                            type="button"
-                            disabled={busyAction === `manual_ok_${m.id}`}
-                            onClick={() => handleConfirmManualSent(m.id)}
-                            className="px-2.5 py-1 min-h-[32px] rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
-                          >
-                            Confirmar que enviei manualmente
-                          </button>
-                        )}
+                        {m.channel === "WHATSAPP_MANUAL_LINK" &&
+                          !m.confirmed_by_operator &&
+                          ["PREPARED", "WHATSAPP_OPENED", "MANUAL_OPENED"].includes(m.delivery_status) && (
+                            <button
+                              type="button"
+                              disabled={busyAction === `manual_ok_${m.id}`}
+                              onClick={() => handleConfirmManualSent(m.id)}
+                              className="px-2.5 py-1 min-h-[32px] rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
+                            >
+                              Registrar envio manual
+                            </button>
+                          )}
                       </div>
                     </div>
                   ))}
@@ -835,292 +1430,11 @@ export function WhatsAppCentralWorkspace({
         </div>
       )}
 
-      {/* ABA 3: NOVA MENSAGEM (8 ETAPAS OBRIGATÓRIAS) */}
-      {activeTab === "compose" && (
-        <div className="space-y-4 text-xs">
-          <SectionCard
-            title="Enviar Mensagem Guiada em 8 Etapas"
-            subtitle="Fluxo protegido por verificação de telefone, consentimento LGPD e confirmação explícita antes de qualquer envio."
-          >
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              {/* Coluna esquerda: Etapas 1 a 4 */}
-              <div className="lg:col-span-7 space-y-4">
-                {/* ETAPA 1 */}
-                <div className="p-4 rounded-xl bg-[var(--ug-surface-2)] space-y-2.5">
-                  <div className="font-semibold text-sm text-[var(--ug-text-primary)]">ETAPA 1 — Selecionar contato</div>
-                  <input
-                    type="text"
-                    aria-label="Pesquisar empresa ou telefone para mensagem"
-                    value={composeLeadSearch}
-                    onChange={(e) => setComposeLeadSearch(e.target.value)}
-                    placeholder="Filtrar empresa por nome, cidade ou telefone..."
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                  />
-                  <select
-                    aria-label="Selecionar contato"
-                    value={composeLeadId ? String(composeLeadId) : ""}
-                    onChange={(e) => {
-                      setComposeLeadId(e.target.value ? Number(e.target.value) : null);
-                      setComposeResult(null);
-                      setComposeConfirmedCheck(false);
-                    }}
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                  >
-                    <option value="">Escolha uma empresa descoberta...</option>
-                    {filteredComposeLeads.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.business_name} • {l.city} {l.phone_e164 ? `(${l.phone_e164})` : "(Sem telefone)"}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* ETAPA 2 */}
-                <div className="p-4 rounded-xl bg-[var(--ug-surface-2)] space-y-2">
-                  <div className="font-semibold text-sm text-[var(--ug-text-primary)]">ETAPA 2 — Verificar telefone</div>
-                  {!composeLeadDetail ? (
-                    <p className="text-[var(--ug-text-muted)]">Selecione uma empresa na Etapa 1 para inspecionar o telefone.</p>
-                  ) : (
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono font-semibold text-sm text-[var(--ug-text-primary)] flex items-center gap-1.5">
-                          <Phone className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
-                          <span>{composeLeadDetail.phone_e164 || composeLeadDetail.phone_original || "Nenhum telefone informado"}</span>
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full font-medium ${
-                            composeLeadDetail.whatsapp_confirmed
-                              ? "bg-[var(--ug-success-bg)] text-[var(--ug-success-fg)]"
-                              : canStep2
-                                ? "bg-[var(--ug-warning-bg)] text-[var(--ug-warning-fg)]"
-                                : "bg-[var(--ug-danger-bg)] text-[var(--ug-danger-fg)]"
-                          }`}
-                        >
-                          {translateEnumLabel(composeLeadDetail.phone_verification_status)}
-                        </span>
-                      </div>
-                      <p className="text-[var(--ug-text-muted)]">
-                        {canStep2
-                          ? composeLeadDetail.whatsapp_confirmed
-                            ? "Número confirmado com entrega/resposta real anterior pelo WhatsApp."
-                            : "Telefone sintaticamente válido no padrão internacional; a existência de conta WhatsApp será confirmada apenas na interação oficial."
-                          : "Este contato não possui telefone válido. Adicione ou enriqueça o telefone do site oficial em Prospecção Inteligente."}
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                {/* ETAPA 3 */}
-                <div className="p-4 rounded-xl bg-[var(--ug-surface-2)] space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-sm text-[var(--ug-text-primary)]">ETAPA 3 — Verificar consentimento (LGPD)</span>
-                    {composeLeadDetail && (
-                      <span className={`px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(composeLeadDetail.whatsapp_status)}`}>
-                        {translateEnumLabel(composeLeadDetail.whatsapp_status)}
-                      </span>
-                    )}
-                  </div>
-                  {!composeLeadDetail ? (
-                    <p className="text-[var(--ug-text-muted)]">Aguardando seleção do contato.</p>
-                  ) : composeLeadDetail.status === "OPT_OUT" || composeLeadDetail.whatsapp_status === "OPT_OUT" ? (
-                    <div className="p-3 rounded-lg bg-[var(--ug-danger-bg)] text-[var(--ug-danger-fg)] font-medium">
-                      Contato em lista de bloqueio (Opt-out). Comunicação proibida conforme LGPD.
-                    </div>
-                  ) : canStep3 ? (
-                    <div className="p-3 rounded-lg bg-[var(--ug-success-bg)] text-[var(--ug-success-fg)] font-medium flex items-center gap-2">
-                      <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      <span>Consentimento verificável ativo registrado. Envio autorizado dentro dos limites.</span>
-                    </div>
-                  ) : (
-                    <form onSubmit={handleQuickGrantConsent} className="space-y-2 p-3 rounded-lg ug-card">
-                      <div className="text-[var(--ug-warning-fg)] font-medium">
-                        Contato ainda sem consentimento registrado. Se o responsável já autorizou o contato, registre a evidência abaixo:
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <input
-                          type="text"
-                          value={consentSource}
-                          onChange={(e) => setConsentSource(e.target.value)}
-                          placeholder="Origem da autorização"
-                          required
-                          className="min-h-[36px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                        />
-                        <input
-                          type="text"
-                          value={consentEvidence}
-                          onChange={(e) => setConsentEvidence(e.target.value)}
-                          placeholder="Evidência (ex: Formulário #123)"
-                          required
-                          className="min-h-[36px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                        />
-                      </div>
-                      <button
-                        type="submit"
-                        disabled={busyAction === "grant_consent"}
-                        className="px-3 py-1.5 min-h-[34px] rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
-                      >
-                        {busyAction === "grant_consent" ? "Registrando..." : "Registrar Autorização LGPD"}
-                      </button>
-                    </form>
-                  )}
-                </div>
-
-                {/* ETAPA 4 */}
-                <div className="p-4 rounded-xl bg-[var(--ug-surface-2)] space-y-2.5">
-                  <div className="font-semibold text-sm text-[var(--ug-text-primary)]">ETAPA 4 — Selecionar ou escrever mensagem</div>
-                  <select
-                    aria-label="Escolher modelo aprovado"
-                    value={composeTplId}
-                    onChange={(e) => {
-                      setComposeTplId(e.target.value);
-                      if (e.target.value) setComposeCustomMsg("");
-                    }}
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                  >
-                    <option value="">Usar texto livre ou escolher um modelo aprovado ({approvedTemplates.length})</option>
-                    {approvedTemplates.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} (v{t.version})
-                      </option>
-                    ))}
-                  </select>
-                  <textarea
-                    rows={4}
-                    aria-label="Mensagem personalizada WhatsApp"
-                    value={composeCustomMsg}
-                    onChange={(e) => setComposeCustomMsg(e.target.value)}
-                    placeholder="Escreva ou ajuste o texto final (se deixar vazio com modelo selecionado, usamos o modelo preenchido)..."
-                    className="w-full p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                  />
-                </div>
-              </div>
-
-              {/* Coluna direita: Etapas 5 a 8 */}
-              <div className="lg:col-span-5 space-y-4">
-                {/* ETAPA 5 */}
-                <div className="p-4 rounded-xl bg-[var(--ug-surface-2)] space-y-2">
-                  <div className="font-semibold text-sm text-[var(--ug-text-primary)]">ETAPA 5 — Visualizar mensagem final</div>
-                  <div className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)] whitespace-pre-wrap min-h-[92px]">
-                    {composePreviewText || "A prévia exata da mensagem aparecerá aqui."}
-                  </div>
-                </div>
-
-                {/* ETAPA 6 */}
-                <div className="p-4 rounded-xl bg-[var(--ug-surface-2)] space-y-2">
-                  <div className="font-semibold text-sm text-[var(--ug-text-primary)]">ETAPA 6 — Revisar destinatário e canal</div>
-                  {composeLeadDetail ? (
-                    <div className="space-y-1 text-[var(--ug-text-secondary)]">
-                      <div>
-                        <strong>Empresa:</strong> {composeLeadDetail.business_name}
-                      </div>
-                      <div>
-                        <strong>Telefone:</strong> {composeLeadDetail.phone_e164 || "Não informado"}
-                      </div>
-                      <div className="pt-1 flex flex-wrap gap-2">
-                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                          <input
-                            type="radio"
-                            name="wa-chan"
-                            checked={composeChannelChoice === "AUTO"}
-                            onChange={() => setComposeChannelChoice("AUTO")}
-                          />
-                          <span>{isOfficialConnected ? "API Oficial Meta Cloud" : "Modo Assistido Automático (wa.me)"}</span>
-                        </label>
-                        {isOfficialConnected && (
-                          <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                            <input
-                              type="radio"
-                              name="wa-chan"
-                              checked={composeChannelChoice === "MANUAL"}
-                              onChange={() => setComposeChannelChoice("MANUAL")}
-                            />
-                            <span>Usar Link Manual (wa.me)</span>
-                          </label>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-[var(--ug-text-muted)]">Selecione um contato para revisar.</p>
-                  )}
-                </div>
-
-                {/* ETAPA 7 */}
-                <div className="p-4 rounded-xl ug-card border border-[var(--ug-border)] space-y-3">
-                  <div className="font-semibold text-sm text-[var(--ug-text-primary)]">ETAPA 7 — Confirmar</div>
-                  <label className="flex items-start gap-2 cursor-pointer text-[var(--ug-text-secondary)]">
-                    <input
-                      type="checkbox"
-                      checked={composeConfirmedCheck}
-                      onChange={(e) => setComposeConfirmedCheck(e.target.checked)}
-                      className="mt-0.5 rounded border-[var(--ug-border)]"
-                    />
-                    <span>Revisei o destinatário, o consentimento LGPD e o conteúdo final da mensagem.</span>
-                  </label>
-                  <button
-                    type="button"
-                    disabled={!canStep8 || busyAction === "send_step8"}
-                    onClick={handleConfirmSendStep8}
-                    className="w-full py-2.5 px-4 min-h-[40px] rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold"
-                  >
-                    {busyAction === "send_step8" ? "Processando..." : "CONFIRMAR ENVIO"}
-                  </button>
-                </div>
-
-                {/* ETAPA 8 */}
-                {composeResult && (
-                  <div className="p-4 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border)] space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-sm text-[var(--ug-text-primary)]">ETAPA 8 — Resultado real</span>
-                      <span className={`px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(composeResult.delivery_status || composeResult.status)}`}>
-                        {translateEnumLabel(composeResult.delivery_status || composeResult.status)}
-                      </span>
-                    </div>
-                    <p className="text-[var(--ug-text-secondary)]">{composeResult.message || "Operação registrada."}</p>
-                    <div className="flex flex-wrap gap-2">
-                      {composeResult.manual_whatsapp_link && (
-                        <a
-                          href={composeResult.manual_whatsapp_link}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-3 py-1.5 min-h-[34px] rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold inline-flex items-center gap-1.5"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Abrir no WhatsApp (Manual)</span>
-                        </a>
-                      )}
-                      {composeResult.status === "PREPARED_MANUAL" && composeResult.interaction_id && (
-                        <button
-                          type="button"
-                          onClick={() => handleConfirmManualSent(composeResult.interaction_id)}
-                          className="px-3 py-1.5 min-h-[34px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
-                        >
-                          Confirmar que enviei pelo WhatsApp
-                        </button>
-                      )}
-                      {composeResult.rendered_message && (
-                        <button
-                          type="button"
-                          onClick={() => copyText(composeResult.rendered_message)}
-                          className="px-3 py-1.5 min-h-[34px] rounded-lg ug-card text-[var(--ug-text-primary)] inline-flex items-center gap-1"
-                        >
-                          <ClipboardCopy className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Copiar</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          </SectionCard>
-        </div>
-      )}
-
-      {/* ABA 4: MODELOS */}
+      {/* ABA MODELOS */}
       {activeTab === "templates" && (
         <SectionCard
           title="Modelos de Mensagem"
-          subtitle="Aprove os modelos antes do envio. Variáveis permitidas: {{nome_empresa}}, {{categoria}}, {{cidade}}, {{nome_operador}}."
+          subtitle="Variáveis permitidas: {{nome_empresa}}, {{categoria}}, {{cidade}}, {{nome_operador}}."
           action={
             <button
               type="button"
@@ -1152,7 +1466,7 @@ export function WhatsAppCentralWorkspace({
                           : "bg-[var(--ug-warning-bg)] text-[var(--ug-warning-fg)]"
                       }`}
                     >
-                      {tpl.approved_by_operator ? "Aprovado para envio" : "Aguardando aprovação"}
+                      {tpl.approved_by_operator ? "Aprovado" : "Pendente de aprovação"}
                     </span>
                   </div>
                   <p className="text-[var(--ug-text-muted)]">{tpl.objective}</p>
@@ -1168,19 +1482,27 @@ export function WhatsAppCentralWorkspace({
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
+                    disabled={busyAction === `prev_tpl_${tpl.id}`}
                     onClick={async () => {
-                      const res = await apiFetch(`/api/v1/local-leads/templates/${tpl.id}/preview`, {
-                        method: "POST",
-                        body: JSON.stringify({
-                          lead_id: leads[0]?.id || null,
-                          nome_operador: meData?.user?.full_name || "Equipe",
-                        }),
-                      });
-                      setPreviewTextByTpl((p) => ({ ...p, [tpl.id]: res.rendered_text || "" }));
+                      setBusyAction(`prev_tpl_${tpl.id}`);
+                      try {
+                        const res = await apiFetch(`/api/v1/local-leads/templates/${tpl.id}/preview`, {
+                          method: "POST",
+                          body: JSON.stringify({
+                            lead_id: selectedLeadId || null,
+                            nome_operador: meData?.user?.full_name || "Equipe",
+                          }),
+                        });
+                        setPreviewTextByTpl((p) => ({ ...p, [tpl.id]: res.rendered_text || "" }));
+                      } catch (err: any) {
+                        notifyFeedback("error", err?.message || "Erro ao pré-visualizar modelo.");
+                      } finally {
+                        setBusyAction("");
+                      }
                     }}
                     className="px-3 py-1.5 min-h-[34px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
                   >
-                    Pré-visualizar
+                    {busyAction === `prev_tpl_${tpl.id}` ? "Gerando..." : "Pré-visualizar"}
                   </button>
                   <button
                     type="button"
@@ -1199,14 +1521,22 @@ export function WhatsAppCentralWorkspace({
                   {!tpl.approved_by_operator && (
                     <button
                       type="button"
+                      disabled={busyAction === `app_tpl_${tpl.id}`}
                       onClick={async () => {
-                        await apiFetch(`/api/v1/local-leads/templates/${tpl.id}/approve`, { method: "POST" });
-                        showNotice("Modelo aprovado.");
-                        await loadWhatsAppData();
+                        setBusyAction(`app_tpl_${tpl.id}`);
+                        try {
+                          await apiFetch(`/api/v1/local-leads/templates/${tpl.id}/approve`, { method: "POST" });
+                          notifyFeedback("success", "Modelo aprovado e liberado para uso.");
+                          await loadWhatsAppData();
+                        } catch (err: any) {
+                          notifyFeedback("error", err?.message || "Erro ao aprovar modelo.");
+                        } finally {
+                          setBusyAction("");
+                        }
                       }}
                       className="px-3 py-1.5 min-h-[34px] rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
                     >
-                      Aprovar Modelo
+                      {busyAction === `app_tpl_${tpl.id}` ? "Aprovando..." : "Aprovar Modelo"}
                     </button>
                   )}
                 </div>
@@ -1216,12 +1546,12 @@ export function WhatsAppCentralWorkspace({
         </SectionCard>
       )}
 
-      {/* ABA 5: FILA & SUPRESSÃO */}
+      {/* ABA FILA & OPT-OUT */}
       {activeTab === "queue" && (
         <div className="space-y-5 text-xs">
           <SectionCard
-            title="Fila de Envios WhatsApp"
-            subtitle="Envios respeitam horário comercial, limite diário/horário e cancelam automaticamente em caso de opt-out."
+            title="Fila Programada (API Oficial)"
+            subtitle="Respeita horário comercial e limites configurados."
             action={
               <button
                 type="button"
@@ -1230,14 +1560,15 @@ export function WhatsAppCentralWorkspace({
                   setBusyAction("process_queue");
                   try {
                     const res = await apiFetch("/api/v1/local-leads/queue/process", { method: "POST" });
-                    showNotice(
+                    notifyFeedback(
+                      "info",
                       res?.skipped_reason
-                        ? `Fila pausada: ${translateEnumLabel(res.skipped_reason)}`
+                        ? `Fila aguardando: ${translateEnumLabel(res.skipped_reason)}`
                         : `Fila processada: ${res?.processed ?? 0} verificados, ${res?.sent ?? 0} aceitos, ${res?.failed ?? 0} falhas.`
                     );
                     await loadWhatsAppData();
                   } catch (err: any) {
-                    showNotice(err?.message || "Erro ao processar fila.");
+                    notifyFeedback("error", err?.message || "Erro ao processar fila.");
                   } finally {
                     setBusyAction("");
                   }
@@ -1253,7 +1584,7 @@ export function WhatsAppCentralWorkspace({
               <EmptyState
                 icon={<ListChecks className="w-5 h-5" />}
                 title="Fila de envio vazia"
-                description="Mensagens enfileiradas via API Oficial aparecerão aqui."
+                description="Envios agendados para janela comercial aparecerão aqui."
               />
             ) : (
               <div className="space-y-2">
@@ -1271,13 +1602,17 @@ export function WhatsAppCentralWorkspace({
                       {q.status === "QUEUED" && (
                         <button
                           type="button"
+                          disabled={busyAction === `cancel_q_${q.id}`}
                           onClick={async () => {
+                            setBusyAction(`cancel_q_${q.id}`);
                             try {
                               await apiFetch(`/api/v1/local-leads/queue/${q.id}/cancel`, { method: "POST" });
-                              showNotice("Envio cancelado na fila.");
+                              notifyFeedback("info", "Envio cancelado na fila.");
                               await loadWhatsAppData();
                             } catch (err: any) {
-                              showNotice(err?.message || "Erro ao cancelar item.");
+                              notifyFeedback("error", err?.message || "Erro ao cancelar item.");
+                            } finally {
+                              setBusyAction("");
                             }
                           }}
                           className="px-2.5 py-1.5 min-h-[34px] rounded-lg bg-[var(--ug-danger-bg)] text-[var(--ug-danger-fg)] font-medium"
@@ -1292,7 +1627,7 @@ export function WhatsAppCentralWorkspace({
             )}
           </SectionCard>
 
-          <SectionCard title="Lista de Bloqueio (Opt-out LGPD)" subtitle="Contatos que solicitaram parada de comunicações jamais recebem novos envios.">
+          <SectionCard title="Lista de Bloqueio (Opt-out LGPD)" subtitle="Números nesta lista são bloqueados para envio.">
             {suppressionItems.length === 0 ? (
               <p className="text-[var(--ug-text-muted)]">Nenhum número bloqueado no momento.</p>
             ) : (
@@ -1310,93 +1645,12 @@ export function WhatsAppCentralWorkspace({
         </div>
       )}
 
-      {/* ABA 6: HISTÓRICO */}
-      {activeTab === "history" && (
-        <SectionCard
-          title="Histórico Auditável de Mensagens"
-          subtitle="Rastreabilidade real diferenciando rascunho manual, confirmação manual, aceitação na Meta, entrega, leitura e falhas."
-          action={
-            <select
-              aria-label="Filtrar histórico WhatsApp"
-              value={historyFilter}
-              onChange={(e) => setHistoryFilter(e.target.value)}
-              className="min-h-[34px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
-            >
-              <option value="ALL">Todos os registros</option>
-              <option value="MANUAL_OPENED">Link manual preparado</option>
-              <option value="MANUAL_CONFIRMED_SENT">Manual confirmado</option>
-              <option value="ACCEPTED_BY_PROVIDER">Aceita pelo provedor</option>
-              <option value="DELIVERED">Entregue</option>
-              <option value="READ">Lida</option>
-              <option value="INBOUND">Respostas recebidas</option>
-              <option value="FAILED">Com falha</option>
-            </select>
-          }
-        >
-          {filteredHistory.length === 0 ? (
-            <EmptyState
-              icon={<History className="w-5 h-5" />}
-              title="Nenhum histórico neste filtro"
-              description="As interações preparadas, enviadas ou recebidas via WhatsApp serão listadas aqui."
-            />
-          ) : (
-            <div className="overflow-x-auto text-xs">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-[var(--ug-border)] text-[var(--ug-text-muted)]">
-                    <th className="py-2.5 pr-3 font-medium">Data</th>
-                    <th className="py-2.5 px-3 font-medium">Empresa</th>
-                    <th className="py-2.5 px-3 font-medium">Canal</th>
-                    <th className="py-2.5 px-3 font-medium">Status Real</th>
-                    <th className="py-2.5 px-3 font-medium">Mensagem / Detalhe</th>
-                    <th className="py-2.5 pl-3 text-right font-medium">Ação</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--ug-border-subtle)]">
-                  {filteredHistory.map((h: any) => (
-                    <tr key={h.id} className="hover:bg-[var(--ug-surface-2)]/60">
-                      <td className="py-2.5 pr-3 whitespace-nowrap text-[var(--ug-text-muted)]">{formatDateBR(h.created_at, true)}</td>
-                      <td className="py-2.5 px-3">
-                        <div className="font-semibold text-[var(--ug-text-primary)]">{h.business_name}</div>
-                        <div className="font-mono text-[var(--ug-text-muted)]">{h.phone_e164}</div>
-                      </td>
-                      <td className="py-2.5 px-3 text-[var(--ug-text-secondary)]">
-                        {h.direction === "INBOUND" ? "Recebida" : h.channel === "WHATSAPP_MANUAL_LINK" ? "Modo Assistido" : "API Oficial Meta"}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <span className={`px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(h.delivery_status)}`}>
-                          {translateEnumLabel(h.delivery_status)}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-3 max-w-xs truncate text-[var(--ug-text-secondary)]">
-                        {h.error_detail || h.message_preview || "—"}
-                      </td>
-                      <td className="py-2.5 pl-3 text-right">
-                        {h.channel === "WHATSAPP_MANUAL_LINK" && !h.confirmed_by_operator && h.delivery_status === "MANUAL_OPENED" && (
-                          <button
-                            type="button"
-                            onClick={() => handleConfirmManualSent(h.id)}
-                            className="px-2.5 py-1 min-h-[30px] rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-medium"
-                          >
-                            Confirmar Envio
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </SectionCard>
-      )}
-
-      {/* ABA 7: CONFIGURAÇÕES GUIADAS */}
+      {/* ABA CONFIGURAÇÃO DA API OFICIAL */}
       {activeTab === "settings" && (
-        <div className="space-y-6 text-xs">
+        <div className="space-y-5 text-xs">
           <SectionCard
-            title="Assistente de Conexão Oficial (Meta WhatsApp Cloud API)"
-            subtitle="Credenciais são armazenadas com criptografia no servidor e nunca são exibidas após salvas. Sem credenciais, o Modo Assistido funciona normalmente."
+            title="Configuração da API Oficial (Meta WhatsApp Cloud API)"
+            subtitle="Sem credenciais da Meta, o Modo Assistido funciona normalmente. Tokens ficam criptografados no servidor."
             action={
               <div className="flex flex-wrap gap-2">
                 <button
@@ -1421,109 +1675,163 @@ export function WhatsAppCentralWorkspace({
               </div>
             }
           >
-            <form onSubmit={handleSaveWhatsAppConfig} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                <div className="space-y-1">
-                  <label htmlFor="wa-pn-id" className="block font-medium text-[var(--ug-text-secondary)]">
-                    ID do Número Comercial (Phone Number ID) *
-                  </label>
-                  <input
-                    id="wa-pn-id"
-                    type="text"
-                    value={waPnId}
-                    onChange={(e) => setWaPnId(e.target.value)}
-                    placeholder={waStatus?.phone_number_id_masked || "Ex: 109876543210987"}
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                  />
+            <div className="space-y-4">
+              {waStatus?.last_error && (
+                <div className="p-3 rounded-lg bg-[var(--ug-danger-bg)] text-[var(--ug-danger-fg)] font-medium">
+                  Último erro: {waStatus.last_error}
                 </div>
-                <div className="space-y-1">
-                  <label htmlFor="wa-waba-id" className="block font-medium text-[var(--ug-text-secondary)]">
-                    ID da Conta WhatsApp Business (WABA ID)
-                  </label>
-                  <input
-                    id="wa-waba-id"
-                    type="text"
-                    value={waWabaId}
-                    onChange={(e) => setWaWabaId(e.target.value)}
-                    placeholder={waStatus?.waba_id_masked || "Opcional para sincronizar templates Meta"}
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                  />
+              )}
+
+              {(waStatus?.missing_fields || []).length > 0 && !isOfficialConnected && (
+                <div className="p-3 rounded-xl bg-[var(--ug-surface-2)] space-y-1">
+                  <div className="font-semibold text-[var(--ug-text-primary)]">Credenciais necessárias para API Oficial:</div>
+                  <ul className="list-disc pl-5 text-[var(--ug-text-muted)] space-y-0.5">
+                    {(waStatus.missing_fields || []).map((f: string) => (
+                      <li key={f}>{f}</li>
+                    ))}
+                  </ul>
                 </div>
-                <div className="space-y-1">
-                  <label htmlFor="wa-token" className="block font-medium text-[var(--ug-text-secondary)]">
-                    Token Permanente da Meta API
-                  </label>
-                  <input
-                    id="wa-token"
-                    type="password"
-                    value={waToken}
-                    onChange={(e) => setWaToken(e.target.value)}
-                    placeholder={waStatus?.masked_token || "Cole o token do Usuário do Sistema Meta"}
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="wa-secret" className="block font-medium text-[var(--ug-text-secondary)]">
-                    Chave Secreta do App Meta (Webhook HMAC)
-                  </label>
-                  <input
-                    id="wa-secret"
-                    type="password"
-                    value={waAppSecret}
-                    onChange={(e) => setWaAppSecret(e.target.value)}
-                    placeholder={waStatus?.app_secret_configured ? "Configurado (oculto por segurança)" : "Para validar webhooks de entrega/lida"}
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="wa-vtok" className="block font-medium text-[var(--ug-text-secondary)]">
-                    Token de Verificação Webhook (Verify Token)
-                  </label>
-                  <input
-                    id="wa-vtok"
-                    type="text"
-                    value={waVerifyToken}
-                    onChange={(e) => setWaVerifyToken(e.target.value)}
-                    placeholder={waStatus?.verify_token_configured ? "Configurado" : "Palavra-chave escolhida por você"}
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <span className="block font-medium text-[var(--ug-text-secondary)]">URL Oficial do Webhook</span>
-                  <div className="flex gap-1.5">
+              )}
+
+              <form onSubmit={handleSaveWhatsAppConfig} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <label htmlFor="wa-pn-id" className="block font-medium text-[var(--ug-text-secondary)]">
+                      ID do Número Comercial (Phone Number ID) *
+                    </label>
                     <input
+                      id="wa-pn-id"
                       type="text"
-                      readOnly
-                      value={waStatus?.webhook_url || "/api/v1/webhooks/whatsapp"}
-                      className="flex-1 min-h-[38px] px-3 rounded-lg bg-[var(--ug-surface-2)] border border-[var(--ug-border)] text-[var(--ug-text-muted)] font-mono"
+                      value={waPnId}
+                      onChange={(e) => setWaPnId(e.target.value)}
+                      placeholder={waStatus?.phone_number_id_masked || "Ex: 109876543210987"}
+                      className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
                     />
-                    <button
-                      type="button"
-                      onClick={() => copyText(waStatus?.webhook_url || "", "URL do Webhook copiada!")}
-                      className="px-3 min-h-[38px] rounded-lg ug-card text-[var(--ug-text-primary)]"
-                      aria-label="Copiar URL do Webhook"
-                    >
-                      <ClipboardCopy className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="wa-waba-id" className="block font-medium text-[var(--ug-text-secondary)]">
+                      ID da Conta WhatsApp Business (WABA ID)
+                    </label>
+                    <input
+                      id="wa-waba-id"
+                      type="text"
+                      value={waWabaId}
+                      onChange={(e) => setWaWabaId(e.target.value)}
+                      placeholder={waStatus?.waba_id_masked || "Opcional para sincronizar templates Meta"}
+                      className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="wa-token" className="block font-medium text-[var(--ug-text-secondary)]">
+                      Token Permanente da Meta API
+                    </label>
+                    <input
+                      id="wa-token"
+                      type="password"
+                      value={waToken}
+                      onChange={(e) => setWaToken(e.target.value)}
+                      placeholder={waStatus?.masked_token || "Cole o Access Token da Meta"}
+                      className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="wa-secret" className="block font-medium text-[var(--ug-text-secondary)]">
+                      App Secret Meta (Assinatura Webhook)
+                    </label>
+                    <input
+                      id="wa-secret"
+                      type="password"
+                      value={waAppSecret}
+                      onChange={(e) => setWaAppSecret(e.target.value)}
+                      placeholder={waStatus?.app_secret_configured ? "Configurado (oculto)" : "Obrigatório para webhook"}
+                      className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="wa-vtok" className="block font-medium text-[var(--ug-text-secondary)]">
+                      Verify Token do Webhook
+                    </label>
+                    <input
+                      id="wa-vtok"
+                      type="text"
+                      value={waVerifyToken}
+                      onChange={(e) => setWaVerifyToken(e.target.value)}
+                      placeholder={waStatus?.verify_token_configured ? "Configurado" : "Palavra secreta do webhook"}
+                      className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="block font-medium text-[var(--ug-text-secondary)]">URL Oficial do Webhook</span>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        readOnly
+                        value={waStatus?.webhook_url || "/api/v1/webhooks/whatsapp"}
+                        className="flex-1 min-h-[38px] px-3 rounded-lg bg-[var(--ug-surface-2)] border border-[var(--ug-border)] text-[var(--ug-text-muted)] font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => copyText(waStatus?.webhook_url || "", "URL do Webhook copiada!")}
+                        className="px-3 min-h-[38px] rounded-lg ug-card text-[var(--ug-text-primary)]"
+                        aria-label="Copiar URL do Webhook"
+                      >
+                        <ClipboardCopy className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={busyAction === "save_wa"}
-                  className="px-4 py-2 min-h-[38px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
-                >
-                  {busyAction === "save_wa" ? "Validando na Meta..." : "Salvar e Validar WhatsApp Oficial"}
-                </button>
-              </div>
-            </form>
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={busyAction === "save_wa"}
+                    className="px-4 py-2 min-h-[38px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+                  >
+                    {busyAction === "save_wa" ? "Validando na Meta..." : "Salvar e Validar WhatsApp Oficial"}
+                  </button>
+                </div>
+              </form>
+
+              {isOfficialConnected && (
+                <form onSubmit={handleAuthorizedTestSend} className="p-4 rounded-xl bg-[var(--ug-surface-2)] space-y-3 border border-[var(--ug-border-subtle)]">
+                  <div className="font-semibold text-[var(--ug-text-primary)]">Teste Real de Envio pela API Oficial (Destinatário Autorizado)</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="text"
+                      value={testToPhone}
+                      onChange={(e) => setTestToPhone(e.target.value)}
+                      placeholder="Telefone autorizado para teste (+55...)"
+                      className="min-h-[36px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                    />
+                    <input
+                      type="text"
+                      value={testMsg}
+                      onChange={(e) => setTestMsg(e.target.value)}
+                      placeholder="Mensagem de teste"
+                      className="min-h-[36px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 cursor-pointer text-[var(--ug-text-secondary)]">
+                      <input type="checkbox" checked={testAuthorized} onChange={(e) => setTestAuthorized(e.target.checked)} />
+                      <span>Confirmo que este destinatário é um número de teste autorizado.</span>
+                    </label>
+                    <button
+                      type="submit"
+                      disabled={busyAction === "test_send_wa"}
+                      className="px-3.5 py-1.5 min-h-[34px] rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
+                    >
+                      {busyAction === "test_send_wa" ? "Enviando..." : "Testar Envio Oficial"}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           </SectionCard>
 
           {cfgDraft && (
             <SectionCard
-              title="Automações Comerciais Controladas, Horários & LGPD"
-              subtitle="Envio automático permanece desabilitado por padrão até ativação consciente e limites configurados."
+              title="Limites e Regras de Envio"
+              subtitle="Envio automático permanece desabilitado por padrão até ativação consciente."
             >
               <form onSubmit={handleSaveConfig} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1553,7 +1861,7 @@ export function WhatsAppCentralWorkspace({
                   </div>
                   <div className="space-y-1">
                     <label htmlFor="wa-cfg-daily" className="block font-medium text-[var(--ug-text-secondary)]">
-                      Limite diário de mensagens
+                      Limite diário
                     </label>
                     <input
                       id="wa-cfg-daily"
@@ -1580,7 +1888,7 @@ export function WhatsAppCentralWorkspace({
                     />
                   </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <label className="p-3 rounded-xl bg-[var(--ug-surface-2)] flex items-start gap-2 cursor-pointer">
                     <input
                       type="checkbox"
@@ -1596,25 +1904,13 @@ export function WhatsAppCentralWorkspace({
                   <label className="p-3 rounded-xl bg-[var(--ug-surface-2)] flex items-start gap-2 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={Boolean(cfgDraft.auto_followup_enabled)}
-                      onChange={(e) => setCfgDraft({ ...cfgDraft, auto_followup_enabled: e.target.checked })}
-                      className="mt-0.5"
-                    />
-                    <span>
-                      <strong className="block text-[var(--ug-text-primary)]">Sugestões de retorno assistido</strong>
-                      <span className="text-[var(--ug-text-muted)]">Apenas prepara acompanhamento com limites e consentimento.</span>
-                    </span>
-                  </label>
-                  <label className="p-3 rounded-xl bg-[var(--ug-surface-2)] flex items-start gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
                       checked={Boolean(cfgDraft.global_messaging_paused)}
                       onChange={(e) => setCfgDraft({ ...cfgDraft, global_messaging_paused: e.target.checked })}
                       className="mt-0.5"
                     />
                     <span>
-                      <strong className="block text-[var(--ug-text-primary)]">Pausar todos os envios</strong>
-                      <span className="text-[var(--ug-text-muted)]">Interrompe imediatamente qualquer envio pela API.</span>
+                      <strong className="block text-[var(--ug-text-primary)]">Pausar todos os envios pela API</strong>
+                      <span className="text-[var(--ug-text-muted)]">Interrompe envios automáticos sem afetar o Modo Assistido.</span>
                     </span>
                   </label>
                 </div>
@@ -1624,7 +1920,7 @@ export function WhatsAppCentralWorkspace({
                     disabled={busyAction === "save_cfg"}
                     className="px-4 py-2 min-h-[38px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
                   >
-                    {busyAction === "save_cfg" ? "Salvando..." : "Salvar Automações & Regras"}
+                    {busyAction === "save_cfg" ? "Salvando..." : "Salvar Regras"}
                   </button>
                 </div>
               </form>
@@ -1689,24 +1985,6 @@ export function WhatsAppCentralWorkspace({
             </button>
           </div>
         </form>
-      </ModalShell>
-
-      {/* Modal Ajuda Contextual */}
-      <ModalShell open={helpOpen} onClose={() => setHelpOpen(false)} title="Como funciona a Central de WhatsApp" subtitle="Guia rápido sem termos técnicos.">
-        <div className="space-y-3 text-xs text-[var(--ug-text-secondary)] leading-relaxed">
-          <p>
-            <strong className="text-[var(--ug-text-primary)]">1. Encontre empresas:</strong> Em <em>Prospecção Inteligente</em>, pesquise por ramo e cidade (ex.: Oficinas mecânicas em Bauru - SP).
-          </p>
-          <p>
-            <strong className="text-[var(--ug-text-primary)]">2. Valide telefone e consentimento:</strong> Ter um telefone válido não comprova WhatsApp ativo nem autorização de contato. Registre sempre a evidência de consentimento LGPD antes de enviar mensagens.
-          </p>
-          <p>
-            <strong className="text-[var(--ug-text-primary)]">3. Modo Assistido ou API Oficial:</strong> Sem credenciais da Meta, você gera o texto pronto e abre sua conversa individual no WhatsApp manualmente. Com API Oficial Meta configurada, o sistema valida entrega e leitura por webhook.
-          </p>
-          <p>
-            <strong className="text-[var(--ug-text-primary)]">4. Respeito a Opt-out:</strong> Se um contato responder SAIR/PARAR ou você clicar em Opt-out, ele entra automaticamente na lista de bloqueio permanente.
-          </p>
-        </div>
       </ModalShell>
     </div>
   );

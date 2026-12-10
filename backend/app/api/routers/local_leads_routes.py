@@ -7,7 +7,7 @@ import re
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -34,6 +34,7 @@ from app.services.local_leads.engine import (
     ALLOWED_TEMPLATE_VARIABLES,
     VALID_PIPELINE_STATUSES,
     confirm_manual_whatsapp_sent,
+    create_or_update_manual_whatsapp_contact,
     delete_local_lead_lgpd,
     enrich_local_lead_from_website,
     ensure_default_message_templates,
@@ -41,7 +42,10 @@ from app.services.local_leads.engine import (
     get_local_leads_metrics,
     get_or_create_local_config,
     get_whatsapp_hub_overview,
+    list_whatsapp_contacts,
+    mark_manual_whatsapp_opened,
     prepare_or_enqueue_interaction,
+    prepare_whatsapp_contact_from_crm,
     process_communication_queue,
     promote_local_lead_to_crm,
     promote_local_leads_batch_to_crm,
@@ -118,11 +122,36 @@ class GooglePlacesConfigureInput(BaseModel):
 
 
 class WhatsAppConfigureInput(BaseModel):
-    phone_number_id: str = Field(..., min_length=4, max_length=120)
+    phone_number_id: str = Field(default="", max_length=120)
     waba_id: str = Field(default="", max_length=120)
     access_token: str = Field(default="", max_length=600)
     app_secret: str = Field(default="", max_length=300)
     verify_token: str = Field(default="", max_length=200)
+
+
+class ManualWhatsAppContactInput(BaseModel):
+    business_name: str = Field(..., min_length=2, max_length=220)
+    phone: str = Field(..., min_length=6, max_length=80)
+    country: str = Field(default="Brasil", max_length=80)
+    city: str = Field(default="", max_length=120)
+    state: str = Field(default="", max_length=40)
+    grant_consent: bool = Field(default=False)
+    consent_source: str = Field(default="", max_length=160)
+    consent_evidence: str = Field(default="", max_length=1000)
+    consent_purpose: str = Field(default="Atendimento comercial autorizado via WhatsApp", max_length=255)
+
+
+class WhatsAppValidateLinkInput(BaseModel):
+    phone: str = Field(default="", max_length=80)
+    country: str = Field(default="Brasil", max_length=80)
+    text: str = Field(default="", max_length=4096)
+
+
+class WhatsAppTestSendInput(BaseModel):
+    to_phone: str = Field(..., min_length=6, max_length=80)
+    country: str = Field(default="Brasil", max_length=80)
+    message: str = Field(default="Teste oficial de integração UNION GROWTH OS.", min_length=2, max_length=1000)
+    authorized_test_recipient: bool = Field(default=False)
 
 
 class LocalLeadPatchInput(BaseModel):
@@ -192,10 +221,11 @@ class InteractionInput(BaseModel):
     channel: str = Field(default="WHATSAPP_MANUAL_LINK", pattern=r"^(WHATSAPP_OFFICIAL|WHATSAPP_MANUAL_LINK|PHONE_CALL|EMAIL|INTERNAL_NOTE)$")
     interaction_type: str = Field(default="OUTBOUND_CONTACT", min_length=2, max_length=60)
     template_id: int | None = Field(default=None)
-    custom_message: str = Field(default="", max_length=2000)
+    custom_message: str = Field(default="", max_length=4096)
     operator_name: str = Field(default="", max_length=120)
     idempotency_key: str = Field(default="", max_length=120)
     confirm_send: bool = Field(default=True)
+    send_now: bool = Field(default=False)
 
 
 class ManualConfirmInput(BaseModel):
@@ -628,6 +658,143 @@ def whatsapp_hub_disconnect(
     tid = get_active_tenant_id(user)
     provider = OfficialMetaWhatsAppProvider(db, tid)
     return provider.disconnect()
+
+
+@local_leads_router.get("/whatsapp/contacts")
+def whatsapp_unified_contacts(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    return {"items": list_whatsapp_contacts(db, tid)}
+
+
+@local_leads_router.post("/whatsapp/contacts/manual")
+def whatsapp_add_manual_contact(
+    payload: ManualWhatsAppContactInput,
+    user: User = Depends(require_roles("owner", "admin", "manager")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    try:
+        lead = create_or_update_manual_whatsapp_contact(
+            db,
+            tenant_id=tid,
+            business_name=payload.business_name,
+            phone=payload.phone,
+            country=payload.country,
+            city=payload.city,
+            state=payload.state,
+            grant_consent=payload.grant_consent,
+            consent_source=payload.consent_source,
+            consent_evidence=payload.consent_evidence,
+            consent_purpose=payload.consent_purpose,
+            actor=user.email,
+        )
+        return {"ok": True, "lead": lead}
+    except PermissionError as pe:
+        raise HTTPException(status_code=403, detail=str(pe))
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+
+
+@local_leads_router.post("/whatsapp/crm/{crm_lead_id}/prepare")
+def whatsapp_prepare_from_crm_lead(
+    crm_lead_id: int,
+    user: User = Depends(require_roles("owner", "admin", "manager")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    try:
+        lead = prepare_whatsapp_contact_from_crm(db, tenant_id=tid, crm_lead_id=crm_lead_id, actor=user.email)
+        return {"ok": True, "lead": lead}
+    except LookupError as le:
+        raise HTTPException(status_code=404, detail=str(le))
+
+
+@local_leads_router.post("/whatsapp/validate-link")
+def whatsapp_validate_manual_link(
+    payload: WhatsAppValidateLinkInput,
+    user: User = Depends(get_current_user),
+):
+    return OfficialMetaWhatsAppProvider.build_validated_link_payload(
+        payload.phone,
+        payload.text,
+        default_region=payload.country or "BR",
+        require_message=True,
+    )
+
+
+@local_leads_router.post("/whatsapp/test-send", dependencies=[Depends(enforce_rate_limit)])
+def whatsapp_authorized_test_send(
+    payload: WhatsAppTestSendInput,
+    user: User = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    if not payload.authorized_test_recipient:
+        raise HTTPException(
+            status_code=400,
+            detail="Confirme expressamente que o destinatário de teste está autorizado para receber a mensagem.",
+        )
+    provider = OfficialMetaWhatsAppProvider(db, tid)
+    if not provider.is_connected_and_operational():
+        raise HTTPException(
+            status_code=400,
+            detail="API oficial da Meta não conectada/validada neste workspace. Use o Modo Assistido ou valide suas credenciais primeiro.",
+        )
+    norm = normalize_phone(payload.to_phone, payload.country or "Brasil")
+    if not norm.get("phone_valid") or not norm.get("phone_e164"):
+        raise HTTPException(status_code=400, detail=norm.get("validation_reason") or "Telefone de teste inválido.")
+    e164 = str(norm["phone_e164"])
+    sup = (
+        db.query(LocalLeadSuppression)
+        .filter(LocalLeadSuppression.tenant_id == tid, LocalLeadSuppression.phone_e164 == e164)
+        .first()
+    )
+    if sup:
+        raise HTTPException(status_code=403, detail="Número bloqueado em lista de supressão / opt-out.")
+    send_res = provider.send_message(to_e164=e164, text=payload.message)
+    if not send_res.get("ok"):
+        raise HTTPException(status_code=502, detail=send_res.get("error") or "Meta API recusou o envio de teste.")
+    record_audit_log(
+        db,
+        tenant_id=tid,
+        user_id=user.id,
+        actor=user.email,
+        action="WHATSAPP_OFFICIAL_TEST_SENT",
+        resource_type="integration",
+        resource_id="whatsapp_business",
+        details={"to_e164": e164, "message_reference": send_res.get("message_reference")},
+    )
+    return {
+        "ok": True,
+        "status": "SENT",
+        "delivery_status": "ACCEPTED_BY_PROVIDER",
+        "to_e164": e164,
+        "external_message_id": send_res.get("message_reference"),
+        "message": f"Teste oficial aceito pela Meta (ID: {send_res.get('message_reference')}).",
+    }
+
+
+@local_leads_router.post("/interactions/{interaction_id}/mark-opened")
+def whatsapp_mark_manual_opened(
+    interaction_id: int,
+    user: User = Depends(require_roles("owner", "admin", "manager")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    try:
+        return mark_manual_whatsapp_opened(
+            db,
+            tenant_id=tid,
+            interaction_id=interaction_id,
+            actor=user.email,
+        )
+    except LookupError as le:
+        raise HTTPException(status_code=404, detail=str(le))
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
 
 
 @local_leads_router.post("/interactions/{interaction_id}/confirm-manual-sent")
@@ -1228,7 +1395,7 @@ def interact_with_local_lead(
 ):
     tid = get_active_tenant_id(user)
     try:
-        return prepare_or_enqueue_interaction(
+        res = prepare_or_enqueue_interaction(
             db,
             tenant_id=tid,
             lead_id=lead_id,
@@ -1240,7 +1407,11 @@ def interact_with_local_lead(
             operator_name=payload.operator_name or user.full_name or user.email.split("@")[0],
             idempotency_key=payload.idempotency_key,
             confirm_send=payload.confirm_send,
+            send_now=payload.send_now,
         )
+        if res.get("ok") is False and res.get("status") == "FAILED":
+            return JSONResponse(status_code=502, content={"detail": res.get("error") or res.get("message"), **res})
+        return res
     except LookupError as le:
         raise HTTPException(status_code=404, detail=str(le))
     except PermissionError as pe:

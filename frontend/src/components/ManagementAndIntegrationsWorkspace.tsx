@@ -605,6 +605,7 @@ export function IntegrationsAndSettingsWorkspace({
   auditData,
   apiFetch,
   onReload,
+  onNavigate,
   showNotice,
 }: any) {
   const [curPwd, setCurPwd] = useState("");
@@ -618,7 +619,7 @@ export function IntegrationsAndSettingsWorkspace({
     const k = String(intg?.provider_key || intg?.provider_name || "").toLowerCase();
     if (k.includes("ads") || k.includes("meta_ads") || k.includes("google_ads")) return "Anúncios & Performance";
     if (k.includes("ga4") || k.includes("analytics") || k.includes("search_console") || k.includes("pagespeed") || k.includes("semrush")) return "Analytics & SEO";
-    if (k.includes("instagram") || k.includes("facebook") || k.includes("linkedin") || k.includes("tiktok") || k.includes("youtube") || k.includes("pinterest") || k.includes("wordpress") || k.includes("canva") || k.includes("whatsapp")) return "Redes Sociais & Conteúdo";
+    if (k.includes("instagram") || k.includes("facebook") || k.includes("linkedin") || k.includes("tiktok") || k.includes("youtube") || k.includes("pinterest") || k.includes("wordpress") || k.includes("canva")) return "Redes Sociais & Conteúdo";
     return "CRM, Cobrança & Webhooks";
   };
 
@@ -797,6 +798,8 @@ export function IntegrationsAndSettingsWorkspace({
                         });
                         await onReload();
                         showNotice(`${intg.provider_name}: ${r.message}`);
+                      } catch (err: any) {
+                        showNotice(err?.message || `Erro ao conectar ${intg.provider_name}.`);
                       } finally {
                         setIntgBusyKey("");
                       }
@@ -814,6 +817,8 @@ export function IntegrationsAndSettingsWorkspace({
                         const r = await apiFetch(`/api/v1/integrations/${intg.provider_key}/test`, { method: "POST" });
                         await onReload();
                         showNotice(`${intg.provider_name}: ${r.message}`);
+                      } catch (err: any) {
+                        showNotice(err?.message || `Erro ao testar ${intg.provider_name}.`);
                       } finally {
                         setIntgBusyKey("");
                       }
@@ -822,6 +827,15 @@ export function IntegrationsAndSettingsWorkspace({
                   >
                     Testar Conexão
                   </button>
+                  {intg.provider_key === "whatsapp_business" && onNavigate && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate("whatsapp")}
+                      className="px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-[var(--ug-success-fg)] hover:bg-emerald-500/20 font-semibold"
+                    >
+                      Abrir Central WhatsApp →
+                    </button>
+                  )}
                   {hasOAuth && (
                     <button
                       type="button"
