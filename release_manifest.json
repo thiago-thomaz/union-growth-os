@@ -8,14 +8,14 @@
   },
   "release_channel": "STABLE",
   "git_tag": "v2.9.1",
-  "phase": "OPERATIONAL RECOVERY — WHATSAPP FUNCTIONAL RECOVERY",
+  "phase": "WHATSAPP FUNCTIONAL RECOVERY",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
     {
       "version": "2.9.1",
       "git_tag": "v2.9.1",
       "release_date": "2026-12-10",
-      "phase": "OPERATIONAL RECOVERY — WHATSAPP FUNCTIONAL RECOVERY",
+      "phase": "WHATSAPP FUNCTIONAL RECOVERY",
       "title": "Recuperação Funcional Completa do WhatsApp: Fluxo Prático Imediato (Modo Assistido wa.me + API Oficial Meta), Contatos Unificados CRM/Prospecção e Histórico Sem Truncamento",
       "environment_default": "production",
       "deploy_status": "PUBLISHED",
@@ -33,7 +33,7 @@
         "Validação autoritativa no backend para telefone E.164, consentimento LGPD ativo, opt-out/supressão e idempotência por idempotency_key tanto no Modo Assistido quanto no envio imediato pela Meta API",
         "Nova suíte de regressão com os 18 cenários obrigatórios (backend/tests/test_whatsapp_recovery_v291.py) integrada ao CI/CD"
       ],
-      "tests_summary": "pytest backend/tests/ -v (111+ testes incluindo test_whatsapp_recovery_v291.py) + tsc --noEmit + npm run build + validação E2E Chrome Desktop e Mobile"
+      "tests_summary": "pytest backend/tests/ -v (98 testes incluindo test_whatsapp_recovery_v291.py) + tsc --noEmit + npm run build + validação E2E Chrome Desktop e Mobile"
     },
     {
       "version": "2.9.0",

@@ -459,3 +459,20 @@ def test_04_strict_tenant_isolation_whatsapp_contacts_and_interactions(client: T
     assert client.post(f"/api/v1/local-leads/whatsapp/crm/{crm_id_a}/prepare", headers=_h(tok_b)).status_code == 404
     assert client.post(f"/api/v1/local-leads/interactions/{ix_a}/mark-opened", headers=_h(tok_b)).status_code == 404
     assert client.post(f"/api/v1/local-leads/interactions/{ix_a}/confirm-manual-sent", headers=_h(tok_b), json={}).status_code == 404
+
+
+def test_05_release_manifest_respects_postgres_column_limits():
+    """Previne StringDataRightTruncation no PostgreSQL validando todos os limites VARCHAR de ReleaseRecord."""
+    import json
+    from app.models.entities import ReleaseRecord
+
+    manifest = json.loads((BACKEND_DIR.parent / "release_manifest.json").read_text(encoding="utf-8"))
+    for rel in manifest.get("releases", []):
+        assert len(str(rel.get("version") or "")) <= ReleaseRecord.version.type.length
+        assert len(str(rel.get("git_tag") or "")) <= ReleaseRecord.git_tag.type.length
+        assert len(str(rel.get("release_date") or "")) <= ReleaseRecord.release_date.type.length
+        assert len(str(rel.get("phase") or "")) <= ReleaseRecord.phase_label.type.length
+        assert len(str(rel.get("deploy_status") or "")) <= ReleaseRecord.deploy_status.type.length
+        assert len(str(rel.get("title") or "")) <= ReleaseRecord.title.type.length
+        assert len(str(rel.get("tests_summary") or "")) <= ReleaseRecord.tests_summary.type.length
+

@@ -30,27 +30,28 @@ def sync_release_records_service(db: Session) -> dict[str, Any]:
         commit_val = source_commit if ver == manifest.get("current_version") and source_commit not in ("", "local", "unknown") else str(rel.get("commit_sha") or "")
         if existing:
             if commit_val and (ver == manifest.get("current_version") or not existing.commit_sha):
-                existing.commit_sha = commit_val
-            existing.title = str(rel.get("title") or existing.title)
+                existing.commit_sha = commit_val[:80]
+            existing.phase_label = str(rel.get("phase") or existing.phase_label or "")[:50]
+            existing.title = str(rel.get("title") or existing.title)[:255]
             existing.features_json = json.dumps(rel.get("features", []), ensure_ascii=False)
             existing.fixes_json = json.dumps(rel.get("fixes", []), ensure_ascii=False)
             existing.security_json = json.dumps(rel.get("security_improvements", []), ensure_ascii=False)
-            existing.tests_summary = str(rel.get("tests_summary") or existing.tests_summary)
-            existing.environment = env_name if ver == manifest.get("current_version") else str(rel.get("environment_default", "production"))
+            existing.tests_summary = str(rel.get("tests_summary") or existing.tests_summary)[:255]
+            existing.environment = (env_name if ver == manifest.get("current_version") else str(rel.get("environment_default", "production")))[:40]
         else:
             rec = ReleaseRecord(
-                version=ver,
-                git_tag=str(rel.get("git_tag") or f"v{ver}"),
-                release_date=str(rel.get("release_date") or ""),
-                phase_label=str(rel.get("phase") or ""),
-                commit_sha=commit_val,
-                environment=env_name if ver == manifest.get("current_version") else str(rel.get("environment_default", "production")),
-                deploy_status=str(rel.get("deploy_status") or "PUBLISHED"),
-                title=str(rel.get("title") or f"Release v{ver}"),
+                version=ver[:40],
+                git_tag=str(rel.get("git_tag") or f"v{ver}")[:50],
+                release_date=str(rel.get("release_date") or "")[:40],
+                phase_label=str(rel.get("phase") or "")[:50],
+                commit_sha=commit_val[:80],
+                environment=(env_name if ver == manifest.get("current_version") else str(rel.get("environment_default", "production")))[:40],
+                deploy_status=str(rel.get("deploy_status") or "PUBLISHED")[:40],
+                title=str(rel.get("title") or f"Release v{ver}")[:255],
                 features_json=json.dumps(rel.get("features", []), ensure_ascii=False),
                 fixes_json=json.dumps(rel.get("fixes", []), ensure_ascii=False),
                 security_json=json.dumps(rel.get("security_improvements", []), ensure_ascii=False),
-                tests_summary=str(rel.get("tests_summary") or ""),
+                tests_summary=str(rel.get("tests_summary") or "")[:255],
                 readiness_status="PRODUCTION_READY",
             )
             db.add(rec)
