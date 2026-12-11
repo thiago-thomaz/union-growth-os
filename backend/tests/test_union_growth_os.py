@@ -357,7 +357,8 @@ def test_10_orchestrator_inter_agent_diagnosis_and_integrations_and_backup(clien
 
     r_int = client.get("/api/v1/integrations", headers=_auth_headers(token))
     assert r_int.status_code == 200
-    assert len(r_int.json()) == 18
+    assert len(r_int.json()) == 19
+    assert any(c.get("provider_key") == "whatsapp_evolution" for c in r_int.json())
 
     r_bkp = client.post("/api/v1/system/backup", headers=_auth_headers(token))
     assert r_bkp.status_code == 201
@@ -3074,8 +3075,8 @@ def test_54_phase28_maturity_31_pillars_pendency_resolution_ai_free_connectors_a
 
     mx = client.get("/api/v1/integrations/matrix", headers=h)
     assert mx.status_code == 200
-    assert mx.json()["total_catalog_connectors"] == 18
-    assert mx.json()["total_unique_connectors"] >= 22
+    assert mx.json()["total_catalog_connectors"] == 19
+    assert mx.json()["total_unique_connectors"] >= 23
 
     wh = sign_and_verify_webhook_payload("secret-key-test", {"event": "lead.created", "id": 1}, "https://automacao.projetosunion.cloud")
     assert wh["ok"] is True and wh["signature_verified"] is True and wh["algorithm"] == "HMAC-SHA256"

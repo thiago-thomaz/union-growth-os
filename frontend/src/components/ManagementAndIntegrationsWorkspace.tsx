@@ -827,7 +827,7 @@ export function IntegrationsAndSettingsWorkspace({
                   >
                     Testar Conexão
                   </button>
-                  {intg.provider_key === "whatsapp_business" && onNavigate && (
+                  {(intg.provider_key === "whatsapp_business" || intg.provider_key === "whatsapp_evolution") && onNavigate && (
                     <button
                       type="button"
                       onClick={() => onNavigate("whatsapp")}

@@ -1,5 +1,19 @@
 # Changelog — UNION GROWTH OS
 
+## [2.10.0 — EVOLUTION API V2 QR CODE & WHATSAPP] — 2026-12-10
+
+### WhatsApp Gratuito via QR Code (Evolution API v2.3.7 Isolada + Pareamento 1 Clique)
+- **Infraestrutura Evolution API v2 Isolada no Coolify (`union-growth-os-evolution`)**:
+  - Serviço dedicado `evoapicloud/evolution-api:v2.3.7` + PostgreSQL 16 + Redis 8 no projeto `union-growth-os` com banco/volumes próprios e zero interferência em Arena Play ou demais apps da VPS.
+  - Credenciais `EVOLUTION_API_URL` e `EVOLUTION_API_KEY` configuradas via variáveis runtime criptografadas no Coolify; instância isolada por `tenant_id` (`ugos-t{tenant_id}`).
+- **Provedor Backend & Webhook (`whatsapp_provider.py`, `engine.py`, `local_leads_routes.py`, `integrations_and_social_engine.py`)**:
+  - Novo `EvolutionWhatsAppProvider(WhatsAppProvider)` com criação/conexão automática de instância (`/instance/create`, `/instance/connect`), retorno de QR Code PNG Base64 e Pairing Code, monitoramento `/instance/connectionState`, desconexão/logout e envio real (`/message/sendText`).
+  - Canal `WHATSAPP_EVOLUTION` e endpoints `/api/v1/local-leads/whatsapp/evolution/{status,connect,disconnect,test-send}` protegidos por RBAC, ciência explícita de risco, proteção SSRF para servidores customizados e trava autoritativa LGPD + Opt-out/Supressão + limites por hora/dia + idempotência.
+  - Webhook `/api/v1/webhooks/evolution/{tenant_id}` com validação por token secreto em `hmac.compare_digest`, atualização de status (`DELIVERED`/`READ`), captura de respostas recebidas e opt-out automático por palavra-chave (`SAIR`/`PARAR`/`STOP`).
+- **Central de WhatsApp Simplificada (`WhatsAppCentralWorkspace.tsx`)**:
+  - Nova aba **Conectar QR Code (Grátis)** com botão único **Gerar QR Code para Conectar**, atualização automática a cada 3,5s, instruções passo a passo para WhatsApp Business no celular e seleção automática na aba **Enviar WhatsApp** preservando integralmente o Modo Assistido (`wa.me`) e a API Oficial da Meta.
+- **Testes (`backend/tests/test_evolution_whatsapp_v2100.py`)**: Cobertura completa de pareamento QR Code, envio, erros HTTP, webhooks assinados por token, ciência de risco, LGPD/opt-out e isolamento multi-tenant.
+
 ## [2.9.1 — WHATSAPP FUNCTIONAL RECOVERY] — 2026-12-10
 
 ### Correção Emergencial do Fluxo WhatsApp (Modo Assistido, API Oficial Meta, Contatos Unificados & Histórico)

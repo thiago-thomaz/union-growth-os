@@ -223,6 +223,11 @@ const ENUM_LABELS_PT: Record<string, string> = {
   NUMERO_EMPRESARIAL_PENDENTE: "Número empresarial pendente",
   TEMPLATE_PENDENTE: "Template pendente",
   MODO_ASSISTIDO: "Modo assistido",
+  CONECTADO: "WhatsApp conectado",
+  AGUARDANDO_QR: "Aguardando leitura do QR Code",
+  ERRO_CONEXAO: "Erro de conexão",
+  AUTHENTICATING: "Aguardando QR Code",
+  WHATSAPP_EVOLUTION: "WhatsApp Conectado (Evolution)",
 };
 
 const AGENT_FRIENDLY_NAMES: Record<string, string> = {

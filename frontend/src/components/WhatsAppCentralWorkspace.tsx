@@ -14,10 +14,12 @@ import {
   Phone,
   Play,
   Plus,
+  QrCode,
   RefreshCw,
   Send,
   Settings,
   ShieldCheck,
+  Smartphone,
   Unplug,
   UserPlus,
 } from "lucide-react";
@@ -33,13 +35,14 @@ import {
 import { formatDateBR } from "@/lib/formatters";
 import { translateEnumLabel } from "@/lib/plainLanguage";
 
-type WaTabId = "compose" | "history" | "conversations" | "templates" | "queue" | "settings";
+type WaTabId = "compose" | "qrcode" | "history" | "conversations" | "templates" | "queue" | "settings";
 
 function statusBadgeClass(st: string): string {
   const s = (st || "").toUpperCase();
   if (
     [
       "CONNECTED",
+      "CONECTADO",
       "INTEGRACAO_OPERACIONAL",
       "API_OFICIAL_CONECTADA",
       "READ",
@@ -68,6 +71,7 @@ function statusBadgeClass(st: string): string {
       "CONFIGURACAO_INCOMPLETA",
       "NUMERO_EMPRESARIAL_PENDENTE",
       "TEMPLATE_PENDENTE",
+      "AGUARDANDO_QR",
     ].includes(s)
   ) {
     return "bg-[var(--ug-warning-bg)] text-[var(--ug-warning-fg)]";
@@ -115,10 +119,21 @@ export function WhatsAppCentralWorkspace({
   const [leadDetail, setLeadDetail] = useState<any>(null);
   const [selectedTplId, setSelectedTplId] = useState<string>("");
   const [messageText, setMessageText] = useState("");
-  const [sendMode, setSendMode] = useState<"MANUAL" | "OFFICIAL">("MANUAL");
+  const [sendMode, setSendMode] = useState<"MANUAL" | "EVOLUTION" | "OFFICIAL">("MANUAL");
   const [activeIdempotencyKey, setActiveIdempotencyKey] = useState<string>(() => makeUuidLikeKey());
   const [openedResult, setOpenedResult] = useState<any>(null);
   const [popupBlockedHint, setPopupBlockedHint] = useState(false);
+
+  // Evolution API v2 (QR Code)
+  const [evoRiskAck, setEvoRiskAck] = useState(false);
+  const [evoQrBase64, setEvoQrBase64] = useState("");
+  const [evoPairingCode, setEvoPairingCode] = useState("");
+  const [evoInstanceName, setEvoInstanceName] = useState("");
+  const [evoCustomUrl, setEvoCustomUrl] = useState("");
+  const [evoCustomKey, setEvoCustomKey] = useState("");
+  const [evoTestPhone, setEvoTestPhone] = useState("");
+  const [evoTestMsg, setEvoTestMsg] = useState("Olá! Mensagem de teste via UNION GROWTH OS + Evolution API.");
+  const [evoTestAuth, setEvoTestAuth] = useState(false);
 
   // Cadastro rápido de contato / teste autorizado
   const [newContactOpen, setNewContactOpen] = useState(false);
@@ -198,8 +213,14 @@ export function WhatsAppCentralWorkspace({
       if (hRes?.conversations?.length > 0 && !selectedConvLeadId) {
         setSelectedConvLeadId(hRes.conversations[0].lead_id);
       }
-      if (hRes?.whatsapp_status?.status === "CONNECTED") {
-        setSendMode((prev) => prev || "OFFICIAL");
+      if (hRes?.evolution_status?.connected) {
+        setSendMode("EVOLUTION");
+        setEvoQrBase64("");
+      } else if (hRes?.whatsapp_status?.status === "CONNECTED") {
+        setSendMode((prev) => (prev === "MANUAL" ? "OFFICIAL" : prev));
+      }
+      if (hRes?.evolution_status?.risk_acknowledged) {
+        setEvoRiskAck(true);
       }
     } catch (err: any) {
       setInlineAlert({ type: "error", text: err?.message || "Erro ao carregar a Central de WhatsApp." });
@@ -245,8 +266,29 @@ export function WhatsAppCentralWorkspace({
   }, [preselectedLeadId, onClearPreselectedLead]);
 
   const waStatus = hubData?.whatsapp_status || {};
+  const evoStatus = hubData?.evolution_status || {};
   const waMetrics = hubData?.metrics || {};
   const isOfficialConnected = waStatus?.status === "CONNECTED";
+  const isEvoConnected = Boolean(evoStatus?.connected);
+
+  useEffect(() => {
+    if (!evoQrBase64 || isEvoConnected) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await apiFetch("/api/v1/local-leads/whatsapp/evolution/status");
+        if (res?.connected) {
+          setEvoQrBase64("");
+          setEvoPairingCode("");
+          setSendMode("EVOLUTION");
+          await loadWhatsAppData();
+          notifyFeedback("success", "WhatsApp conectado via QR Code! Já está pronto para enviar mensagens.");
+        }
+      } catch {
+        // Ignora erro transitório de polling enquanto usuário escaneia o QR Code
+      }
+    }, 3500);
+    return () => window.clearInterval(timer);
+  }, [evoQrBase64, isEvoConnected, apiFetch, loadWhatsAppData, notifyFeedback]);
 
   const approvedTemplates = useMemo(
     () => templates.filter((t) => t.approved_by_operator && t.is_active),
@@ -406,9 +448,15 @@ export function WhatsAppCentralWorkspace({
     return `https://wa.me/${digits}?text=${encodeURIComponent(messageText.trim())}`;
   }, [leadDetail?.phone_e164, messageText]);
 
-  // PASSO 4 — Abrir WhatsApp (Modo Assistido) ou Enviar pela API Oficial
-  const handleExecuteWhatsAppAction = async (modeOverride?: "MANUAL" | "OFFICIAL") => {
-    const effectiveMode = modeOverride || (isOfficialConnected && sendMode === "OFFICIAL" ? "OFFICIAL" : "MANUAL");
+  // PASSO 4 — Abrir WhatsApp (Modo Assistido), Enviar via Evolution API ou Enviar pela API Oficial Meta
+  const handleExecuteWhatsAppAction = async (modeOverride?: "MANUAL" | "EVOLUTION" | "OFFICIAL") => {
+    const effectiveMode =
+      modeOverride ||
+      (isEvoConnected && sendMode === "EVOLUTION"
+        ? "EVOLUTION"
+        : isOfficialConnected && sendMode === "OFFICIAL"
+          ? "OFFICIAL"
+          : "MANUAL");
     if (!leadDetail) {
       notifyFeedback("error", "Passo 1: selecione um contato antes de continuar.");
       return;
@@ -476,6 +524,45 @@ export function WhatsAppCentralWorkspace({
         await loadWhatsAppData();
       } catch (err: any) {
         notifyFeedback("error", err?.message || "Erro ao preparar e abrir link do WhatsApp.");
+      } finally {
+        setBusyAction("");
+      }
+      return;
+    }
+
+    // Modo Evolution API v2 (QR Code conectado)
+    if (effectiveMode === "EVOLUTION") {
+      setBusyAction("send_evolution");
+      try {
+        const res = await apiFetch(`/api/v1/local-leads/${leadDetail.id}/interact`, {
+          method: "POST",
+          body: JSON.stringify({
+            channel: "WHATSAPP_EVOLUTION",
+            interaction_type: "EVOLUTION_SEND",
+            template_id: selectedTplId ? Number(selectedTplId) : null,
+            custom_message: messageText.trim(),
+            operator_name: meData?.user?.full_name || meData?.user?.email?.split("@")[0] || "Equipe",
+            idempotency_key: activeIdempotencyKey,
+            confirm_send: true,
+            send_now: true,
+          }),
+        });
+        setOpenedResult({
+          interaction_id: res.interaction_id,
+          mode: "EVOLUTION",
+          status: res.status,
+          delivery_status: res.delivery_status,
+          external_message_id: res.external_message_id,
+          rendered_message: res.rendered_message,
+          message: res.message,
+        });
+        setActiveIdempotencyKey(makeUuidLikeKey());
+        notifyFeedback("success", res?.message || "Mensagem enviada pelo WhatsApp conectado.");
+        await loadLeadDetail(leadDetail.id);
+        await loadWhatsAppData();
+      } catch (err: any) {
+        notifyFeedback("error", err?.message || "Falha ao enviar pelo WhatsApp conectado (Evolution API).");
+        await loadWhatsAppData();
       } finally {
         setBusyAction("");
       }
@@ -599,11 +686,113 @@ export function WhatsAppCentralWorkspace({
     setBusyAction("disc_wa");
     try {
       await apiFetch("/api/v1/local-leads/whatsapp/disconnect", { method: "POST" });
-      setSendMode("MANUAL");
+      setSendMode(isEvoConnected ? "EVOLUTION" : "MANUAL");
       await loadWhatsAppData();
-      notifyFeedback("info", "Credenciais Meta removidas. Operando em Modo Assistido.");
+      notifyFeedback("info", "Credenciais Meta removidas.");
     } catch (err: any) {
       notifyFeedback("error", err?.message || "Erro ao desconectar WhatsApp.");
+    } finally {
+      setBusyAction("");
+    }
+  };
+
+  const handleConnectEvolutionQR = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!evoRiskAck && !evoStatus?.risk_acknowledged) {
+      notifyFeedback("error", "Marque a confirmação de ciência de risco antes de gerar o QR Code.");
+      return;
+    }
+    setBusyAction("evo_connect");
+    try {
+      const res = await apiFetch("/api/v1/local-leads/whatsapp/evolution/connect", {
+        method: "POST",
+        body: JSON.stringify({
+          instance_name: evoInstanceName.trim(),
+          api_url: evoCustomUrl.trim(),
+          api_key: evoCustomKey.trim(),
+          risk_acknowledged: true,
+        }),
+      });
+      await loadWhatsAppData();
+      if (res?.connected) {
+        setEvoQrBase64("");
+        setEvoPairingCode("");
+        setSendMode("EVOLUTION");
+        notifyFeedback("success", res.message || "WhatsApp conectado via Evolution API v2!");
+      } else if (res?.ok && (res?.qrcode_base64 || res?.pairing_code)) {
+        setEvoQrBase64(res.qrcode_base64 || "");
+        setEvoPairingCode(res.pairing_code || "");
+        notifyFeedback("info", res.message || "QR Code gerado. Escaneie no seu WhatsApp Business.");
+      } else {
+        notifyFeedback("error", res?.message || "Não foi possível gerar o QR Code na Evolution API.");
+      }
+    } catch (err: any) {
+      notifyFeedback("error", err?.message || "Erro ao iniciar conexão Evolution API.");
+    } finally {
+      setBusyAction("");
+    }
+  };
+
+  const handleCheckEvolutionState = async () => {
+    setBusyAction("evo_status");
+    try {
+      const res = await apiFetch("/api/v1/local-leads/whatsapp/evolution/status");
+      await loadWhatsAppData();
+      if (res?.connected) {
+        setEvoQrBase64("");
+        setEvoPairingCode("");
+        setSendMode("EVOLUTION");
+        notifyFeedback("success", "WhatsApp conectado via Evolution API v2!");
+      } else {
+        notifyFeedback("info", res?.status?.connection_state_label || "Ainda aguardando leitura do QR Code.");
+      }
+    } catch (err: any) {
+      notifyFeedback("error", err?.message || "Erro ao consultar status da sessão Evolution.");
+    } finally {
+      setBusyAction("");
+    }
+  };
+
+  const handleDisconnectEvolution = async () => {
+    setBusyAction("evo_disc");
+    try {
+      await apiFetch("/api/v1/local-leads/whatsapp/evolution/disconnect", { method: "POST" });
+      setEvoQrBase64("");
+      setEvoPairingCode("");
+      setSendMode(isOfficialConnected ? "OFFICIAL" : "MANUAL");
+      await loadWhatsAppData();
+      notifyFeedback("info", "Sessão WhatsApp (Evolution QR Code) desconectada.");
+    } catch (err: any) {
+      notifyFeedback("error", err?.message || "Erro ao desconectar sessão Evolution.");
+    } finally {
+      setBusyAction("");
+    }
+  };
+
+  const handleEvolutionTestSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!evoTestPhone.trim() || !evoTestMsg.trim()) {
+      notifyFeedback("error", "Informe o número autorizado e a mensagem de teste.");
+      return;
+    }
+    if (!evoTestAuth) {
+      notifyFeedback("error", "Marque a confirmação de destinatário de teste autorizado.");
+      return;
+    }
+    setBusyAction("evo_test_send");
+    try {
+      const res = await apiFetch("/api/v1/local-leads/whatsapp/evolution/test-send", {
+        method: "POST",
+        body: JSON.stringify({
+          to_phone: evoTestPhone.trim(),
+          message: evoTestMsg.trim(),
+          authorized_test_recipient: true,
+        }),
+      });
+      await loadWhatsAppData();
+      notifyFeedback("success", res?.message || "Mensagem de teste enviada pelo WhatsApp conectado!");
+    } catch (err: any) {
+      notifyFeedback("error", err?.message || "Erro ao enviar mensagem de teste pela Evolution API.");
     } finally {
       setBusyAction("");
     }
@@ -738,8 +927,14 @@ export function WhatsAppCentralWorkspace({
         badges={
           <div className="flex flex-wrap items-center gap-2">
             <StatusPill
-              status={isOfficialConnected ? "EXECUTED" : "NEEDS_CREDENTIALS"}
-              label={waStatus?.connection_state_label || (isOfficialConnected ? "API oficial conectada" : "Modo assistido")}
+              status={isEvoConnected || isOfficialConnected ? "EXECUTED" : "NEEDS_CREDENTIALS"}
+              label={
+                isEvoConnected
+                  ? `WhatsApp Conectado ${evoStatus?.connected_number || "(Evolution)"}`
+                  : isOfficialConnected
+                    ? waStatus?.connection_state_label || "API oficial conectada"
+                    : waStatus?.connection_state_label || "Modo assistido"
+              }
             />
           </div>
         }
@@ -832,6 +1027,7 @@ export function WhatsAppCentralWorkspace({
         onChange={(id) => setActiveTab(id as WaTabId)}
         tabs={[
           { id: "compose", label: "Enviar WhatsApp", icon: <Send className="w-3.5 h-3.5" /> },
+          { id: "qrcode", label: isEvoConnected ? "WhatsApp Conectado" : "Conectar QR Code (Grátis)", icon: <QrCode className="w-3.5 h-3.5" /> },
           { id: "history", label: "Histórico", count: (hubData?.history || []).length, icon: <History className="w-3.5 h-3.5" /> },
           { id: "conversations", label: "Conversas", count: (hubData?.conversations || []).length, icon: <MessageSquare className="w-3.5 h-3.5" /> },
           { id: "templates", label: "Modelos", count: templates.length, icon: <FileCheck2 className="w-3.5 h-3.5" /> },
@@ -1119,23 +1315,38 @@ export function WhatsAppCentralWorkspace({
             <SectionCard
               title="4. Abrir WhatsApp / Enviar"
               subtitle={
-                isOfficialConnected
-                  ? "API Oficial Meta ativa. Você pode enviar direto pela Meta ou abrir manualmente no WhatsApp."
-                  : "Modo Assistido ativo (sem necessidade de credenciais Meta)."
+                isEvoConnected
+                  ? "Seu WhatsApp está conectado via QR Code (Evolution API). Clique para enviar direto pelo sistema."
+                  : isOfficialConnected
+                    ? "API Oficial Meta ativa. Você pode enviar direto pela Meta ou abrir manualmente no WhatsApp."
+                    : "Modo Assistido ativo (wa.me gratuito) — ou conecte seu WhatsApp por QR Code gratuitamente."
               }
             >
               <div className="space-y-3">
-                {isOfficialConnected && (
+                {(isEvoConnected || isOfficialConnected) && (
                   <div className="flex flex-wrap gap-3 p-2.5 rounded-lg bg-[var(--ug-surface-2)]">
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="wa-send-mode"
-                        checked={sendMode === "OFFICIAL"}
-                        onChange={() => setSendMode("OFFICIAL")}
-                      />
-                      <span>API Oficial Meta Cloud</span>
-                    </label>
+                    {isEvoConnected && (
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="wa-send-mode"
+                          checked={sendMode === "EVOLUTION"}
+                          onChange={() => setSendMode("EVOLUTION")}
+                        />
+                        <span>WhatsApp Conectado (Evolution QR)</span>
+                      </label>
+                    )}
+                    {isOfficialConnected && (
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="wa-send-mode"
+                          checked={sendMode === "OFFICIAL"}
+                          onChange={() => setSendMode("OFFICIAL")}
+                        />
+                        <span>API Oficial Meta Cloud</span>
+                      </label>
+                    )}
                     <label className="inline-flex items-center gap-1.5 cursor-pointer">
                       <input
                         type="radio"
@@ -1149,17 +1360,17 @@ export function WhatsAppCentralWorkspace({
                 )}
 
                 <div className="flex flex-col gap-2">
-                  {(!isOfficialConnected || sendMode === "MANUAL") ? (
+                  {sendMode === "EVOLUTION" && isEvoConnected ? (
                     <button
                       type="button"
-                      disabled={!canExecuteSend || busyAction === "open_whatsapp"}
-                      onClick={() => handleExecuteWhatsAppAction("MANUAL")}
+                      disabled={!canExecuteSend || busyAction === "send_evolution"}
+                      onClick={() => handleExecuteWhatsAppAction("EVOLUTION")}
                       className="w-full py-2.5 px-4 min-h-[42px] rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold inline-flex items-center justify-center gap-2"
                     >
-                      <ExternalLink className="w-4 h-4" aria-hidden="true" />
-                      <span>{busyAction === "open_whatsapp" ? "Abrindo WhatsApp..." : "Abrir WhatsApp"}</span>
+                      <Send className="w-4 h-4" aria-hidden="true" />
+                      <span>{busyAction === "send_evolution" ? "Enviando pelo WhatsApp..." : "Enviar Agora pelo WhatsApp Conectado"}</span>
                     </button>
-                  ) : (
+                  ) : sendMode === "OFFICIAL" && isOfficialConnected ? (
                     <button
                       type="button"
                       disabled={!canExecuteSend || busyAction === "send_official"}
@@ -1169,9 +1380,19 @@ export function WhatsAppCentralWorkspace({
                       <Send className="w-4 h-4" aria-hidden="true" />
                       <span>{busyAction === "send_official" ? "Enviando pela Meta..." : "Enviar pela API Oficial"}</span>
                     </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!canExecuteSend || busyAction === "open_whatsapp"}
+                      onClick={() => handleExecuteWhatsAppAction("MANUAL")}
+                      className="w-full py-2.5 px-4 min-h-[42px] rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold inline-flex items-center justify-center gap-2"
+                    >
+                      <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                      <span>{busyAction === "open_whatsapp" ? "Abrindo WhatsApp..." : "Abrir WhatsApp"}</span>
+                    </button>
                   )}
 
-                  {isOfficialConnected && sendMode === "OFFICIAL" && (
+                  {(isEvoConnected || isOfficialConnected) && sendMode !== "MANUAL" && (
                     <button
                       type="button"
                       disabled={!canExecuteSend || busyAction === "open_whatsapp"}
@@ -1179,6 +1400,17 @@ export function WhatsAppCentralWorkspace({
                       className="w-full py-2 px-3 min-h-[36px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] disabled:opacity-50 text-[var(--ug-text-primary)] font-medium"
                     >
                       Abrir WhatsApp (Manual wa.me)
+                    </button>
+                  )}
+
+                  {!isEvoConnected && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("qrcode")}
+                      className="w-full py-2 px-3 min-h-[36px] rounded-lg border border-indigo-500/40 bg-indigo-500/10 hover:bg-indigo-500/20 text-[var(--ug-accent-fg)] font-semibold inline-flex items-center justify-center gap-1.5"
+                    >
+                      <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Conectar WhatsApp Business por QR Code (Grátis)</span>
                     </button>
                   )}
                 </div>
@@ -1246,6 +1478,213 @@ export function WhatsAppCentralWorkspace({
         </div>
       )}
 
+      {/* ABA CONECTAR WHATSAPP POR QR CODE (EVOLUTION API V2 — GRATUITO) */}
+      {activeTab === "qrcode" && (
+        <div className="space-y-5 text-xs">
+          <SectionCard
+            title="Conectar WhatsApp Business por QR Code (Evolution API v2)"
+            subtitle="Solução gratuita hospedada no servidor da plataforma. Escaneie o QR Code no seu celular para enviar direto pelo sistema."
+            action={
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={busyAction === "evo_status"}
+                  onClick={handleCheckEvolutionState}
+                  className="px-3 py-1.5 min-h-[34px] rounded-lg ug-card hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${busyAction === "evo_status" ? "animate-spin" : ""}`} aria-hidden="true" />
+                  <span>{busyAction === "evo_status" ? "Verificando..." : "Atualizar Status"}</span>
+                </button>
+                {evoStatus?.configured && (evoStatus?.connected || evoStatus?.connection_state === "AGUARDANDO_QR") && (
+                  <button
+                    type="button"
+                    disabled={busyAction === "evo_disc"}
+                    onClick={handleDisconnectEvolution}
+                    className="px-3 py-1.5 min-h-[34px] rounded-lg bg-[var(--ug-danger-bg)] text-[var(--ug-danger-fg)] font-medium inline-flex items-center gap-1"
+                  >
+                    <Unplug className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{busyAction === "evo_disc" ? "Desconectando..." : "Desconectar Aparelho"}</span>
+                  </button>
+                )}
+              </div>
+            }
+          >
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div className="lg:col-span-7 space-y-4">
+                <div className="p-3.5 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-[var(--ug-text-primary)] inline-flex items-center gap-1.5">
+                      <Smartphone className="w-4 h-4 text-emerald-500" aria-hidden="true" />
+                      <span>Estado da Conexão</span>
+                    </span>
+                    <StatusPill
+                      status={isEvoConnected ? "EXECUTED" : evoStatus?.connection_state === "ERRO_CONEXAO" ? "FAILED" : "PENDING"}
+                      label={evoStatus?.connection_state_label || "Pronto para gerar QR Code"}
+                    />
+                  </div>
+                  {isEvoConnected && (
+                    <div className="text-[var(--ug-success-fg)] font-medium">
+                      Número pareado: {evoStatus?.connected_number || evoStatus?.instance_name}
+                      {evoStatus?.profile_name ? ` (${evoStatus.profile_name})` : ""}
+                    </div>
+                  )}
+                  {evoStatus?.last_error && (
+                    <div className="p-2.5 rounded-lg bg-[var(--ug-danger-bg)] text-[var(--ug-danger-fg)]">
+                      {evoStatus.last_error}
+                    </div>
+                  )}
+                </div>
+
+                {!isEvoConnected && (
+                  <form onSubmit={handleConnectEvolutionQR} className="space-y-3">
+                    <div className="p-3 rounded-xl bg-[var(--ug-warning-bg)] text-[var(--ug-warning-fg)] space-y-1.5">
+                      <div className="font-semibold">Aviso importante antes de conectar:</div>
+                      <p>
+                        A conexão por QR Code (Evolution API / WhatsApp Web) é gratuita, mas não é API oficial da Meta.
+                        Disparos em massa sem autorização podem resultar em restrição do número. Recomendamos usar um chip secundário dedicado e respeitar limites moderados.
+                      </p>
+                      <label className="flex items-start gap-2 pt-1 cursor-pointer font-medium">
+                        <input
+                          type="checkbox"
+                          checked={evoRiskAck}
+                          onChange={(e) => setEvoRiskAck(e.target.checked)}
+                          className="mt-0.5"
+                        />
+                        <span>Entendo os riscos e quero conectar meu WhatsApp por QR Code agora.</span>
+                      </label>
+                    </div>
+
+                    <details className="p-3 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)]">
+                      <summary className="cursor-pointer font-medium text-[var(--ug-text-secondary)]">
+                        Configuração avançada (opcional — já pré-configurado no servidor UNION GROWTH OS)
+                      </summary>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
+                        <input
+                          type="text"
+                          value={evoInstanceName}
+                          onChange={(e) => setEvoInstanceName(e.target.value)}
+                          placeholder={`Instância (padrão: ${evoStatus?.instance_name || "automática"})`}
+                          className="min-h-[36px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                        />
+                        <input
+                          type="text"
+                          value={evoCustomUrl}
+                          onChange={(e) => setEvoCustomUrl(e.target.value)}
+                          placeholder="URL servidor Evolution próprio (opcional)"
+                          className="min-h-[36px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                        />
+                        <input
+                          type="password"
+                          value={evoCustomKey}
+                          onChange={(e) => setEvoCustomKey(e.target.value)}
+                          placeholder="API Key externa (opcional)"
+                          className="min-h-[36px] px-2.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                        />
+                      </div>
+                    </details>
+
+                    <button
+                      type="submit"
+                      disabled={busyAction === "evo_connect"}
+                      className="w-full py-3 px-4 min-h-[44px] rounded-xl bg-emerald-700 hover:bg-emerald-600 disabled:opacity-60 text-white font-semibold inline-flex items-center justify-center gap-2 text-sm"
+                    >
+                      <QrCode className="w-4 h-4" aria-hidden="true" />
+                      <span>{busyAction === "evo_connect" ? "Gerando QR Code..." : evoQrBase64 ? "Gerar Novo QR Code" : "Gerar QR Code para Conectar"}</span>
+                    </button>
+                  </form>
+                )}
+
+                {isEvoConnected && (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("compose")}
+                        className="px-4 py-2.5 min-h-[40px] rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold inline-flex items-center gap-2"
+                      >
+                        <Send className="w-4 h-4" aria-hidden="true" />
+                        <span>Ir para Enviar WhatsApp Agora</span>
+                      </button>
+                    </div>
+
+                    <form onSubmit={handleEvolutionTestSend} className="p-4 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] space-y-3">
+                      <div className="font-semibold text-[var(--ug-text-primary)]">Enviar Mensagem de Teste Rápido (Seu Próprio Celular)</div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input
+                          type="text"
+                          value={evoTestPhone}
+                          onChange={(e) => setEvoTestPhone(e.target.value)}
+                          placeholder="Seu WhatsApp com DDD ex: (14) 99999-0000"
+                          className="min-h-[36px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                        />
+                        <input
+                          type="text"
+                          value={evoTestMsg}
+                          onChange={(e) => setEvoTestMsg(e.target.value)}
+                          placeholder="Mensagem de teste"
+                          className="min-h-[36px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="flex items-center gap-2 cursor-pointer text-[var(--ug-text-secondary)]">
+                          <input type="checkbox" checked={evoTestAuth} onChange={(e) => setEvoTestAuth(e.target.checked)} />
+                          <span>Confirmo que este é um número autorizado para teste.</span>
+                        </label>
+                        <button
+                          type="submit"
+                          disabled={busyAction === "evo_test_send"}
+                          className="px-3.5 py-1.5 min-h-[34px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+                        >
+                          {busyAction === "evo_test_send" ? "Enviando..." : "Enviar Teste Agora"}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+              </div>
+
+              <div className="lg:col-span-5">
+                <div className="p-4 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border)] flex flex-col items-center justify-center min-h-[300px] text-center space-y-3">
+                  {isEvoConnected ? (
+                    <>
+                      <CheckCircle2 className="w-12 h-12 text-emerald-500" aria-hidden="true" />
+                      <div className="text-sm font-semibold text-[var(--ug-text-primary)]">WhatsApp Pareado e Ativo</div>
+                      <p className="text-[var(--ug-text-secondary)]">
+                        Agora você pode enviar mensagens diretamente na aba <strong>Enviar WhatsApp</strong> sem pagar taxas da Meta.
+                      </p>
+                    </>
+                  ) : evoQrBase64 ? (
+                    <>
+                      <div className="p-3 bg-white rounded-xl">
+                        <img src={evoQrBase64} alt="QR Code WhatsApp Evolution API" className="w-56 h-56 object-contain" />
+                      </div>
+                      {evoPairingCode && (
+                        <div className="font-mono text-sm font-bold tracking-widest px-3 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]">
+                          Código: {evoPairingCode}
+                        </div>
+                      )}
+                      <ol className="text-left text-[var(--ug-text-secondary)] space-y-1 max-w-xs">
+                        <li><strong>1.</strong> Abra o <strong>WhatsApp Business</strong> no celular.</li>
+                        <li><strong>2.</strong> Toque em <strong>Aparelhos conectados → Conectar aparelho</strong>.</li>
+                        <li><strong>3.</strong> Aponte a câmera para este QR Code e aguarde alguns segundos.</li>
+                      </ol>
+                    </>
+                  ) : (
+                    <>
+                      <QrCode className="w-12 h-12 text-[var(--ug-text-muted)]" aria-hidden="true" />
+                      <div className="font-semibold text-[var(--ug-text-primary)]">QR Code aparecerá aqui</div>
+                      <p className="text-[var(--ug-text-muted)] max-w-xs">
+                        Marque a ciência de risco ao lado e clique em <strong>Gerar QR Code para Conectar</strong> para parear seu WhatsApp Business.
+                      </p>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          </SectionCard>
+        </div>
+      )}
+
       {/* ABA HISTÓRICO */}
       {activeTab === "history" && (
         <SectionCard
@@ -1298,7 +1737,13 @@ export function WhatsAppCentralWorkspace({
                         <div className="font-mono text-[var(--ug-text-muted)]">{h.phone_e164}</div>
                       </td>
                       <td className="py-2.5 px-3 text-[var(--ug-text-secondary)]">
-                        {h.direction === "INBOUND" ? "Recebida" : h.channel === "WHATSAPP_MANUAL_LINK" ? "Modo Assistido" : "API Oficial Meta"}
+                        {h.direction === "INBOUND"
+                          ? "Recebida"
+                          : h.channel === "WHATSAPP_MANUAL_LINK"
+                            ? "Modo Assistido"
+                            : h.channel === "WHATSAPP_EVOLUTION"
+                              ? "WhatsApp Conectado (Evolution)"
+                              : "API Oficial Meta"}
                       </td>
                       <td className="py-2.5 px-3">
                         <span className={`px-2 py-0.5 rounded-full font-medium ${statusBadgeClass(h.delivery_status)}`}>

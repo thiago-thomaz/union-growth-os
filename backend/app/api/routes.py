@@ -4238,6 +4238,7 @@ def growth_os_activation_retention(
 from app.api.routers.phase26_routes import phase26_router as _phase26_router
 from app.api.routers.phase27_routes import phase27_router as _phase27_router
 from app.api.routers.local_leads_routes import (
+    evolution_webhook_router as _evolution_webhook_router,
     local_leads_router as _local_leads_router,
     whatsapp_webhook_router as _whatsapp_webhook_router,
 )
@@ -4246,6 +4247,7 @@ router.include_router(_phase26_router)
 router.include_router(_phase27_router)
 router.include_router(_local_leads_router)
 router.include_router(_whatsapp_webhook_router)
+router.include_router(_evolution_webhook_router)
 
 
 

@@ -42,7 +42,11 @@ from app.services.local_leads.phone_and_scoring import (
     normalize_domain,
     normalize_phone,
 )
-from app.services.local_leads.whatsapp_provider import OfficialMetaWhatsAppProvider, WhatsAppProvider
+from app.services.local_leads.whatsapp_provider import (
+    EvolutionWhatsAppProvider,
+    OfficialMetaWhatsAppProvider,
+    WhatsAppProvider,
+)
 from app.services.plans_and_audit import record_audit_log
 
 ALLOWED_TEMPLATE_VARIABLES = ("nome_empresa", "categoria", "cidade", "nome_operador")
@@ -1193,7 +1197,7 @@ def prepare_or_enqueue_interaction(
                 existing_ix.message_preview or "",
                 default_region=getattr(lead, "country", "BR") or "BR",
             )
-            if existing_ix.channel in ("WHATSAPP_MANUAL_LINK", "WHATSAPP_OFFICIAL")
+            if existing_ix.channel in ("WHATSAPP_MANUAL_LINK", "WHATSAPP_OFFICIAL", "WHATSAPP_EVOLUTION")
             else ""
         )
         return {
@@ -1207,7 +1211,7 @@ def prepare_or_enqueue_interaction(
             "manual_whatsapp_link": wa_link,
         }
 
-    is_messaging = channel in ("WHATSAPP_OFFICIAL", "WHATSAPP_MANUAL_LINK", "EMAIL")
+    is_messaging = channel in ("WHATSAPP_OFFICIAL", "WHATSAPP_EVOLUTION", "WHATSAPP_MANUAL_LINK", "EMAIL")
     suppressed = (
         db.query(LocalLeadSuppression)
         .filter(LocalLeadSuppression.tenant_id == tenant_id, LocalLeadSuppression.phone_e164 == lead.phone_e164)
@@ -1294,7 +1298,7 @@ def prepare_or_enqueue_interaction(
             rendered_msg = _clean_whatsapp_message(tpl_rendered)
 
     if not rendered_msg:
-        if channel in ("WHATSAPP_MANUAL_LINK", "WHATSAPP_OFFICIAL"):
+        if channel in ("WHATSAPP_MANUAL_LINK", "WHATSAPP_OFFICIAL", "WHATSAPP_EVOLUTION"):
             raise ValueError("Escreva uma mensagem ou selecione um modelo aprovado antes de gerar ou enviar no WhatsApp.")
         rendered_msg = f"Olá {lead.business_name}, contato autorizado de {operator_name or actor.split('@')[0]} ({lead.city}). Caso não deseje receber mensagens, responda SAIR."
 
@@ -1355,7 +1359,8 @@ def prepare_or_enqueue_interaction(
             "message": "Mensagem preparada no Modo Assistido. Clique em Abrir WhatsApp para iniciar no aplicativo.",
         }
 
-    # Fluxo WHATSAPP_OFFICIAL
+    # Fluxo WHATSAPP_OFFICIAL / WHATSAPP_EVOLUTION
+    is_evolution = channel == "WHATSAPP_EVOLUTION"
     if cfg.global_messaging_paused:
         ix = LocalLeadInteraction(
             tenant_id=tenant_id,
@@ -1374,13 +1379,19 @@ def prepare_or_enqueue_interaction(
         db.commit()
         raise PermissionError("Fila global de comunicação está pausada nas configurações.")
 
-    wa_provider = provider or OfficialMetaWhatsAppProvider(db, tenant_id)
-    if not wa_provider.is_configured():
+    wa_provider = provider or (EvolutionWhatsAppProvider(db, tenant_id) if is_evolution else OfficialMetaWhatsAppProvider(db, tenant_id))
+    provider_ready = wa_provider.is_connected_and_operational() if is_evolution else wa_provider.is_configured()
+    if not provider_ready:
         link_info = WhatsAppProvider.build_validated_link_payload(
             lead.phone_e164,
             rendered_msg,
             default_region=getattr(lead, "country", "BR") or "BR",
             require_message=True,
+        )
+        err_msg = (
+            "WhatsApp Evolution não conectado via QR Code. Escaneie o QR Code na aba Conectar WhatsApp ou use o Modo Assistido."
+            if is_evolution
+            else "Credenciais oficiais WhatsApp Cloud API não configuradas. Use link individual manual."
         )
         ix = LocalLeadInteraction(
             tenant_id=tenant_id,
@@ -1392,7 +1403,7 @@ def prepare_or_enqueue_interaction(
             status="PENDING_CONFIGURATION",
             delivery_status="PENDING_CONFIGURATION",
             idempotency_key=idem,
-            error_detail="Credenciais oficiais WhatsApp Cloud API não configuradas. Use link individual manual.",
+            error_detail=err_msg,
             created_by=actor,
         )
         db.add(ix)
@@ -1404,7 +1415,11 @@ def prepare_or_enqueue_interaction(
             "interaction_id": ix.id,
             "rendered_message": rendered_msg,
             "manual_whatsapp_link": link_info.get("whatsapp_link", ""),
-            "message": "WhatsApp oficial PENDING_CONFIGURATION: envio automático desativado; utilize o Modo Assistido ou configure a API Oficial.",
+            "message": (
+                "Evolution API aguardando leitura do QR Code. Escaneie na aba Conectar WhatsApp (QR Code) ou use o Modo Assistido."
+                if is_evolution
+                else "WhatsApp oficial PENDING_CONFIGURATION: envio automático desativado; utilize o Modo Assistido ou configure a API Oficial."
+            ),
         }
 
     now_naive = (now_utc.astimezone(timezone.utc).replace(tzinfo=None) if now_utc else _utc_naive_now())
@@ -1421,7 +1436,7 @@ def prepare_or_enqueue_interaction(
         db.query(LocalLeadInteraction)
         .filter(
             LocalLeadInteraction.tenant_id == tenant_id,
-            LocalLeadInteraction.channel == "WHATSAPP_OFFICIAL",
+            LocalLeadInteraction.channel.in_(["WHATSAPP_OFFICIAL", "WHATSAPP_EVOLUTION"]),
             LocalLeadInteraction.status == "SENT",
             LocalLeadInteraction.provider_accepted_at >= now_naive - timedelta(days=1),
         )
@@ -1443,7 +1458,7 @@ def prepare_or_enqueue_interaction(
         db.query(LocalLeadInteraction)
         .filter(
             LocalLeadInteraction.tenant_id == tenant_id,
-            LocalLeadInteraction.channel == "WHATSAPP_OFFICIAL",
+            LocalLeadInteraction.channel.in_(["WHATSAPP_OFFICIAL", "WHATSAPP_EVOLUTION"]),
             LocalLeadInteraction.status == "SENT",
             LocalLeadInteraction.provider_accepted_at >= now_naive - timedelta(hours=1),
         )
@@ -1452,8 +1467,8 @@ def prepare_or_enqueue_interaction(
     if max(hour_count, direct_sent_hr) >= max(1, int(cfg.hourly_message_limit or 10)):
         raise PermissionError("Limite por hora operacional de mensagens atingido.")
 
-    # Envio direto imediato quando acionado explicitamente pelo operador (OFFICIAL_WABA_SEND ou send_now=True)
-    if send_now or interaction_type == "OFFICIAL_WABA_SEND":
+    # Envio direto imediato quando acionado explicitamente pelo operador (OFFICIAL_WABA_SEND, EVOLUTION_SEND ou send_now=True)
+    if send_now or interaction_type in ("OFFICIAL_WABA_SEND", "EVOLUTION_SEND"):
         send_res = wa_provider.send_message(
             to_e164=lead.phone_e164 or "",
             text=rendered_msg,
@@ -1488,10 +1503,10 @@ def prepare_or_enqueue_interaction(
                 tenant_id=tenant_id,
                 user_id=None,
                 actor=actor,
-                action="WHATSAPP_OFFICIAL_SENT",
+                action="WHATSAPP_EVOLUTION_SENT" if is_evolution else "WHATSAPP_OFFICIAL_SENT",
                 resource_type="lead_interaction",
                 resource_id=str(ix.id),
-                details={"lead_id": lead.id, "external_message_id": msg_ref},
+                details={"lead_id": lead.id, "external_message_id": msg_ref, "channel": channel},
             )
             return {
                 "ok": True,
@@ -1500,7 +1515,11 @@ def prepare_or_enqueue_interaction(
                 "delivery_status": "ACCEPTED_BY_PROVIDER",
                 "external_message_id": msg_ref,
                 "rendered_message": rendered_msg,
-                "message": f"Envio aceito pela API oficial da Meta (ID: {msg_ref}). Acompanhe entrega e leitura no Histórico.",
+                "message": (
+                    f"Mensagem enviada via WhatsApp conectado (Evolution ID: {msg_ref})."
+                    if is_evolution
+                    else f"Envio aceito pela API oficial da Meta (ID: {msg_ref}). Acompanhe entrega e leitura no Histórico."
+                ),
             }
         err_msg = str(send_res.get("error") or "Falha no envio pela API oficial Meta.")
         ix_fail = LocalLeadInteraction(
@@ -1748,14 +1767,19 @@ def process_communication_queue(
             blocked += 1
             continue
 
-        if not wa_provider.is_configured():
+        item_provider = provider or (
+            EvolutionWhatsAppProvider(db, tenant_id)
+            if item.channel == "WHATSAPP_EVOLUTION"
+            else OfficialMetaWhatsAppProvider(db, tenant_id)
+        )
+        if not (item_provider.is_connected_and_operational() if item.channel == "WHATSAPP_EVOLUTION" else item_provider.is_configured()):
             item.status = "PENDING_CONFIGURATION"
-            item.last_error = "WhatsApp Cloud API não configurado."
+            item.last_error = "Evolution API desconectada." if item.channel == "WHATSAPP_EVOLUTION" else "WhatsApp Cloud API não configurado."
             deferred += 1
             continue
 
         item.attempts += 1
-        res = wa_provider.send_message(to_e164=lead.phone_e164 or "", text=item.rendered_message, idempotency_key=item.idempotency_key)
+        res = item_provider.send_message(to_e164=lead.phone_e164 or "", text=item.rendered_message, idempotency_key=item.idempotency_key)
         if res.get("ok"):
             item.status = "SENT"
             item.last_error = ""
@@ -1839,12 +1863,13 @@ def get_whatsapp_hub_overview(db: Session, tenant_id: int) -> dict[str, Any]:
         .count()
     )
     wa_status = wa.get_status(internal_approved_templates_count=internal_approved_cnt)
+    evo_status = EvolutionWhatsAppProvider(db, tenant_id).get_status()
 
     interactions = (
         db.query(LocalLeadInteraction)
         .filter(
             LocalLeadInteraction.tenant_id == tenant_id,
-            LocalLeadInteraction.channel.in_(["WHATSAPP_OFFICIAL", "WHATSAPP_MANUAL_LINK"]),
+            LocalLeadInteraction.channel.in_(["WHATSAPP_OFFICIAL", "WHATSAPP_EVOLUTION", "WHATSAPP_MANUAL_LINK"]),
         )
         .order_by(LocalLeadInteraction.id.desc())
         .limit(200)
@@ -1932,6 +1957,7 @@ def get_whatsapp_hub_overview(db: Session, tenant_id: int) -> dict[str, Any]:
 
     return {
         "whatsapp_status": wa_status,
+        "evolution_status": evo_status,
         "metrics": {
             "accepted_by_provider": accepted_cnt,
             "delivered": delivered_cnt,

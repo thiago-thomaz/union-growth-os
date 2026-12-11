@@ -5,6 +5,7 @@ import hmac
 import json
 import logging
 import re
+import secrets
 import urllib.parse
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
@@ -23,7 +24,7 @@ _OPT_OUT_KEYWORDS = {"sair", "parar", "pare", "stop", "cancelar", "descadastrar"
 
 
 class WhatsAppProvider(ABC):
-    """Interface abstrata para provedor oficial de WhatsApp (zero APIs não oficiais)."""
+    """Interface abstrata para provedores de WhatsApp (API Oficial Meta Cloud, Evolution API v2 e link manual wa.me)."""
 
     @abstractmethod
     def get_status(self) -> dict[str, Any]:
@@ -895,6 +896,757 @@ def process_whatsapp_webhook_payload(
     db.commit()
     return {
         "ok": True,
+        "tenant_id": tenant_id,
+        "statuses_updated": statuses_updated,
+        "inbound_recorded": inbound_recorded,
+        "auto_opt_outs": auto_opt_outs,
+    }
+
+
+def _safe_evolution_instance_name(raw_name: str | None, tenant_id: int) -> str:
+    prefix = re.sub(r"[^a-zA-Z0-9_-]+", "", (settings.EVOLUTION_DEFAULT_INSTANCE_PREFIX or "ugos").strip()) or "ugos"
+    cleaned = re.sub(r"[^a-zA-Z0-9_-]+", "-", (raw_name or "").strip()).strip("-_")
+    if not cleaned:
+        return f"{prefix}-t{tenant_id}"
+    return cleaned[:64]
+
+
+def _normalize_qr_data_url(b64: str | None) -> str:
+    val = str(b64 or "").strip()
+    if not val:
+        return ""
+    if val.startswith("data:image/"):
+        return val
+    return f"data:image/png;base64,{val}"
+
+
+def _extract_evo_state(payload: Any) -> str:
+    if not isinstance(payload, dict):
+        return ""
+    inst = payload.get("instance") if isinstance(payload.get("instance"), dict) else {}
+    return str(
+        inst.get("state")
+        or inst.get("connectionStatus")
+        or payload.get("state")
+        or payload.get("connectionStatus")
+        or ""
+    ).lower().strip()
+
+
+class EvolutionWhatsAppProvider(WhatsAppProvider):
+    """
+    Provedor WhatsApp via Evolution API v2 (QR Code / Baileys) com isolamento por tenant,
+    bloqueio autoritativo de opt-out/LGPD e alternância transparente com Modo Assistido e API Oficial Meta.
+    """
+
+    def __init__(self, db: Session | None = None, tenant_id: int | None = None):
+        self.db = db
+        self.tenant_id = tenant_id or 1
+        self._row: IntegrationConnection | None = None
+        self._creds = self._load_credentials()
+
+    def _load_credentials(self) -> dict[str, Any]:
+        if self.db and self.tenant_id:
+            row = (
+                self.db.query(IntegrationConnection)
+                .filter(
+                    IntegrationConnection.tenant_id == self.tenant_id,
+                    IntegrationConnection.provider_key == "whatsapp_evolution",
+                )
+                .first()
+            )
+            self._row = row
+            if row and row.encrypted_credentials and row.status != "DISCONNECTED":
+                try:
+                    raw = decrypt_secret(row.encrypted_credentials)
+                    data = json.loads(raw) if raw else {}
+                    if isinstance(data, dict):
+                        api_url = str(data.get("api_url") or settings.EVOLUTION_API_URL or "").strip().rstrip("/")
+                        api_key = str(data.get("api_key") or settings.EVOLUTION_API_KEY or "").strip()
+                        inst = _safe_evolution_instance_name(
+                            data.get("instance_name") or row.account_identifier,
+                            self.tenant_id,
+                        )
+                        return {
+                            "api_url": api_url,
+                            "api_key": api_key,
+                            "instance_name": inst,
+                            "custom_server": bool(data.get("api_url")),
+                            "webhook_secret": str(data.get("webhook_secret") or "").strip(),
+                            "connected_number": str(data.get("connected_number") or "").strip(),
+                            "profile_name": str(data.get("profile_name") or "").strip(),
+                            "connection_state": str(data.get("connection_state") or "").lower().strip(),
+                            "risk_acknowledged": bool(data.get("risk_acknowledged")),
+                            "source": "TENANT_INTEGRATION_VAULT",
+                        }
+                except Exception:
+                    pass
+
+        env_url = (settings.EVOLUTION_API_URL or "").strip().rstrip("/")
+        env_key = (settings.EVOLUTION_API_KEY or "").strip()
+        if env_url and env_key:
+            return {
+                "api_url": env_url,
+                "api_key": env_key,
+                "instance_name": _safe_evolution_instance_name("", self.tenant_id),
+                "custom_server": False,
+                "webhook_secret": "",
+                "connected_number": "",
+                "profile_name": "",
+                "connection_state": "",
+                "risk_acknowledged": False,
+                "source": "SERVER_ENVIRONMENT",
+            }
+        return {}
+
+    def _upsert_connection(
+        self,
+        *,
+        creds_dict: dict[str, Any],
+        status_val: str,
+        last_error: str = "",
+        actor: str = "system",
+    ) -> IntegrationConnection | None:
+        if not self.db:
+            return None
+        row = (
+            self.db.query(IntegrationConnection)
+            .filter(
+                IntegrationConnection.tenant_id == self.tenant_id,
+                IntegrationConnection.provider_key == "whatsapp_evolution",
+            )
+            .first()
+        )
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        enc = encrypt_secret(json.dumps(creds_dict))
+        inst = str(creds_dict.get("instance_name") or _safe_evolution_instance_name("", self.tenant_id))
+        if not row:
+            row = IntegrationConnection(
+                tenant_id=self.tenant_id,
+                provider_key="whatsapp_evolution",
+                provider_name="WhatsApp QR Code (Evolution API v2)",
+                auth_type="QR_CODE_SESSION",
+                status=status_val,
+                account_identifier=inst,
+                scopes_summary="whatsapp:qrcode,whatsapp:send,whatsapp:webhook",
+                encrypted_credentials=enc,
+                last_tested_at=now,
+                last_error=last_error[:400],
+            )
+            self.db.add(row)
+        else:
+            row.status = status_val
+            row.account_identifier = inst
+            row.encrypted_credentials = enc
+            row.last_tested_at = now
+            row.last_error = last_error[:400]
+        self.db.add(
+            IntegrationAuditEvent(
+                tenant_id=self.tenant_id,
+                connector_key="whatsapp_evolution",
+                event_type=f"EVOLUTION_{status_val}",
+                classification="GRATUITA_OPERACIONAL",
+                status_code=502 if "ERR" in status_val.upper() else 200,
+                latency_ms=1,
+                scopes_summary="whatsapp:qrcode,whatsapp:send,whatsapp:webhook",
+                message=last_error[:300] or f"Instância {inst}: {status_val}",
+                evidence_json=json.dumps({"actor": actor, "instance": inst, "status": status_val}),
+            )
+        )
+        self.db.commit()
+        self.db.refresh(row)
+        self._row = row
+        self._creds = self._load_credentials()
+        return row
+
+    def is_configured(self) -> bool:
+        return bool(self._creds.get("api_url") and self._creds.get("api_key"))
+
+    def is_connected_and_operational(self) -> bool:
+        if not self.is_configured():
+            return False
+        if not self._row:
+            return False
+        st = (self._row.status or "").upper()
+        c_state = str(self._creds.get("connection_state") or "").lower()
+        return st in ("CONNECTED", "AUTHENTICATED") or c_state == "open"
+
+    def get_status(self) -> dict[str, Any]:
+        api_url = str(self._creds.get("api_url") or "")
+        api_key = str(self._creds.get("api_key") or "")
+        inst = str(self._creds.get("instance_name") or _safe_evolution_instance_name("", self.tenant_id))
+        raw_status = (self._row.status or "").upper() if self._row else "UNCONFIGURED"
+        c_state = str(self._creds.get("connection_state") or "").lower()
+        connected = bool(self.is_configured() and (raw_status in ("CONNECTED", "AUTHENTICATED") or c_state == "open"))
+        if not self.is_configured():
+            state = "NAO_CONFIGURADO"
+            state_label = "Servidor Evolution não configurado"
+        elif connected:
+            state = "CONECTADO"
+            state_label = "WhatsApp conectado (Evolution API v2)"
+        elif raw_status in ("PENDING_CREDENTIALS", "AUTHENTICATING", "CONNECTING") or c_state == "connecting":
+            state = "AGUARDANDO_QR"
+            state_label = "Aguardando leitura do QR Code"
+        elif raw_status == "ERROR":
+            state = "ERRO_CONEXAO"
+            state_label = "Erro na sessão Evolution API"
+        else:
+            state = "DESCONECTADO"
+            state_label = "Pronto para gerar QR Code"
+
+        webhook_secret = str(self._creds.get("webhook_secret") or "")
+        webhook_url = (
+            f"{settings.PUBLIC_URL.rstrip('/')}/api/v1/webhooks/evolution/{self.tenant_id}"
+            + (f"?token={webhook_secret}" if webhook_secret else "")
+        )
+        return {
+            "provider": "EVOLUTION_API_V2",
+            "configured": self.is_configured(),
+            "connected": connected,
+            "auto_send_enabled": connected,
+            "connection_state": state,
+            "connection_state_label": state_label,
+            "raw_state": c_state or ("open" if connected else "close"),
+            "instance_name": inst,
+            "server_managed": bool(settings.EVOLUTION_API_URL and not self._creds.get("custom_server")),
+            "has_custom_server": bool(self._creds.get("custom_server")),
+            "api_url_masked": mask_secret(api_url) if api_url else "",
+            "has_api_key": bool(api_key),
+            "connected_number": str(self._creds.get("connected_number") or ""),
+            "profile_name": str(self._creds.get("profile_name") or ""),
+            "risk_acknowledged": bool(self._creds.get("risk_acknowledged")),
+            "last_error": (self._row.last_error or "") if self._row else "",
+            "last_tested_at": self._row.last_tested_at.isoformat() if (self._row and self._row.last_tested_at) else None,
+            "webhook_url": webhook_url,
+        }
+
+    def _headers(self, api_key: str) -> dict[str, str]:
+        return {"apikey": api_key, "Content-Type": "application/json"}
+
+    def _sync_webhook(self, client: httpx.Client, api_url: str, api_key: str, inst: str, secret_tok: str) -> None:
+        wh_url = f"{settings.PUBLIC_URL.rstrip('/')}/api/v1/webhooks/evolution/{self.tenant_id}?token={secret_tok}"
+        try:
+            client.post(
+                f"{api_url}/webhook/set/{urllib.parse.quote(inst)}",
+                headers=self._headers(api_key),
+                json={
+                    "enabled": True,
+                    "url": wh_url,
+                    "webhook_by_events": False,
+                    "webhook_base64": False,
+                    "events": ["QRCODE_UPDATED", "CONNECTION_UPDATE", "MESSAGES_UPSERT", "MESSAGES_UPDATE", "SEND_MESSAGE"],
+                },
+            )
+        except Exception as exc:
+            logger.debug("Webhook sync aviso (%s): %s", inst, exc)
+
+    def _fetch_instance_profile(self, client: httpx.Client, api_url: str, api_key: str, inst: str) -> tuple[str, str]:
+        try:
+            r = client.get(f"{api_url}/instance/fetchInstances", headers=self._headers(api_key))
+            if r.status_code != 200:
+                return "", ""
+            items = r.json()
+            if not isinstance(items, list):
+                return "", ""
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                inner = item.get("instance") if isinstance(item.get("instance"), dict) else item
+                name = str(item.get("name") or inner.get("instanceName") or inner.get("name") or "")
+                if name != inst:
+                    continue
+                owner = str(item.get("ownerJid") or item.get("owner") or inner.get("owner") or item.get("number") or "")
+                digits = "".join(ch for ch in owner.split("@")[0] if ch.isdigit())
+                num_fmt = f"+{digits}" if digits else ""
+                prof = str(item.get("profileName") or inner.get("profileName") or "")
+                return num_fmt, prof
+        except Exception:
+            pass
+        return "", ""
+
+    def connect_or_generate_qr(
+        self,
+        *,
+        instance_name: str = "",
+        api_url: str = "",
+        api_key: str = "",
+        risk_acknowledged: bool = False,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        if not risk_acknowledged and not self._creds.get("risk_acknowledged"):
+            raise ValueError(
+                "Confirme a ciência de risco antes de ativar a integração via QR Code (use um chip dedicado/secundário)."
+            )
+
+        clean_custom_url = (api_url or "").strip().rstrip("/")
+        if clean_custom_url:
+            from app.core.security import validate_public_http_url
+
+            ok_ssrf, ssrf_reason = validate_public_http_url(clean_custom_url)
+            if not ok_ssrf:
+                raise ValueError(f"URL Evolution inválida: {ssrf_reason}")
+
+        target_url = (clean_custom_url or str(self._creds.get("api_url") or "") or (settings.EVOLUTION_API_URL or "")).strip().rstrip("/")
+        target_key = (api_key or str(self._creds.get("api_key") or "") or (settings.EVOLUTION_API_KEY or "")).strip()
+        if not target_url or not target_key:
+            raise ValueError(
+                "Servidor Evolution API não configurado no servidor e nenhuma URL/API Key externa foi informada."
+            )
+
+        inst = _safe_evolution_instance_name(instance_name or self._creds.get("instance_name"), self.tenant_id)
+        wh_secret = str(self._creds.get("webhook_secret") or "") or secrets.token_urlsafe(24)
+
+        try:
+            with httpx.Client(timeout=18.0) as client:
+                qr_b64 = ""
+                pairing_code = ""
+                code_str = ""
+                state = "connecting"
+
+                # 1. Verifica se a instância já existe
+                r_st = client.get(
+                    f"{target_url}/instance/connectionState/{urllib.parse.quote(inst)}",
+                    headers=self._headers(target_key),
+                )
+                if r_st.status_code == 401:
+                    creds = {
+                        "api_url": clean_custom_url,
+                        "api_key": target_key if api_key else "",
+                        "instance_name": inst,
+                        "webhook_secret": wh_secret,
+                        "connection_state": "error",
+                        "risk_acknowledged": True,
+                    }
+                    self._upsert_connection(
+                        creds_dict=creds,
+                        status_val="ERROR",
+                        last_error="API Key da Evolution API recusada (HTTP 401).",
+                        actor=actor,
+                    )
+                    return {"ok": False, "connected": False, "state": "error", "message": "Chave da Evolution API recusada (401).", "status": self.get_status()}
+
+                if r_st.status_code == 404:
+                    # Cria nova instância com QR Code
+                    r_create = client.post(
+                        f"{target_url}/instance/create",
+                        headers=self._headers(target_key),
+                        json={
+                            "instanceName": inst,
+                            "integration": "WHATSAPP-BAILEYS",
+                            "qrcode": True,
+                        },
+                    )
+                    if r_create.status_code not in (200, 201):
+                        err_txt = r_create.text[:220]
+                        self._upsert_connection(
+                            creds_dict={
+                                "api_url": clean_custom_url,
+                                "api_key": target_key if (api_key or self._creds.get("custom_server")) else "",
+                                "instance_name": inst,
+                                "webhook_secret": wh_secret,
+                                "connection_state": "error",
+                                "risk_acknowledged": True,
+                            },
+                            status_val="ERROR",
+                            last_error=f"Falha ao criar instância Evolution (HTTP {r_create.status_code}): {err_txt}",
+                            actor=actor,
+                        )
+                        return {
+                            "ok": False,
+                            "connected": False,
+                            "state": "error",
+                            "message": f"Evolution API retornou HTTP {r_create.status_code} ao criar instância.",
+                            "status": self.get_status(),
+                        }
+                    cj = r_create.json()
+                    qr_obj = cj.get("qrcode") if isinstance(cj.get("qrcode"), dict) else {}
+                    qr_b64 = _normalize_qr_data_url(qr_obj.get("base64") or cj.get("base64"))
+                    pairing_code = str(qr_obj.get("pairingCode") or cj.get("pairingCode") or "")
+                    code_str = str(qr_obj.get("code") or cj.get("code") or "")
+                    state = _extract_evo_state(cj) or "connecting"
+                elif r_st.status_code == 200:
+                    state = _extract_evo_state(r_st.json()) or "close"
+
+                if state != "open" and not qr_b64:
+                    r_conn = client.get(
+                        f"{target_url}/instance/connect/{urllib.parse.quote(inst)}",
+                        headers=self._headers(target_key),
+                    )
+                    if r_conn.status_code == 200:
+                        con_j = r_conn.json()
+                        state = _extract_evo_state(con_j) or state
+                        qr_b64 = _normalize_qr_data_url(con_j.get("base64") or (con_j.get("qrcode") or {}).get("base64"))
+                        pairing_code = str(con_j.get("pairingCode") or "")
+                        code_str = str(con_j.get("code") or "")
+
+                num_fmt, prof = ("", "")
+                if state == "open":
+                    num_fmt, prof = self._fetch_instance_profile(client, target_url, target_key, inst)
+
+                self._sync_webhook(client, target_url, target_key, inst, wh_secret)
+
+                creds_save = {
+                    "api_url": clean_custom_url,
+                    "api_key": target_key if (api_key or clean_custom_url) else "",
+                    "instance_name": inst,
+                    "webhook_secret": wh_secret,
+                    "connected_number": num_fmt,
+                    "profile_name": prof,
+                    "connection_state": state,
+                    "risk_acknowledged": True,
+                }
+                db_st = "CONNECTED" if state == "open" else "AUTHENTICATING"
+                self._upsert_connection(creds_dict=creds_save, status_val=db_st, last_error="", actor=actor)
+                msg = (
+                    f"WhatsApp conectado ({num_fmt or inst}) via Evolution API!"
+                    if state == "open"
+                    else "QR Code gerado! Abra o WhatsApp Business no celular -> Aparelhos conectados -> Conectar aparelho e aponte para o código."
+                )
+                return {
+                    "ok": True,
+                    "connected": state == "open",
+                    "state": state,
+                    "instance_name": inst,
+                    "qrcode_base64": qr_b64,
+                    "pairing_code": pairing_code,
+                    "qr_code_text": code_str,
+                    "connected_number": num_fmt,
+                    "profile_name": prof,
+                    "message": msg,
+                    "status": self.get_status(),
+                }
+        except Exception as exc:
+            self._upsert_connection(
+                creds_dict={
+                    "api_url": clean_custom_url,
+                    "api_key": target_key if (api_key or clean_custom_url) else "",
+                    "instance_name": inst,
+                    "webhook_secret": wh_secret,
+                    "connection_state": "error",
+                    "risk_acknowledged": True,
+                },
+                status_val="ERROR",
+                last_error=f"Erro de comunicação com Evolution API: {exc}",
+                actor=actor,
+            )
+            return {
+                "ok": False,
+                "connected": False,
+                "state": "error",
+                "message": f"Não foi possível conectar ao servidor Evolution API: {exc}",
+                "status": self.get_status(),
+            }
+
+    def refresh_connection_state(self) -> dict[str, Any]:
+        if not self.is_configured():
+            return {"ok": False, "connected": False, "state": "unconfigured", "status": self.get_status()}
+        api_url = str(self._creds["api_url"])
+        api_key = str(self._creds["api_key"])
+        inst = str(self._creds["instance_name"])
+        try:
+            with httpx.Client(timeout=10.0) as client:
+                r = client.get(
+                    f"{api_url}/instance/connectionState/{urllib.parse.quote(inst)}",
+                    headers=self._headers(api_key),
+                )
+                if r.status_code == 404:
+                    if self._row:
+                        saved = dict(self._creds)
+                        saved["connection_state"] = "close"
+                        saved.pop("source", None)
+                        saved.pop("custom_server", None)
+                        if not self._creds.get("custom_server"):
+                            saved["api_url"] = ""
+                            saved["api_key"] = ""
+                        self._upsert_connection(creds_dict=saved, status_val="PENDING_CREDENTIALS", last_error="")
+                    return {"ok": True, "connected": False, "state": "close", "status": self.get_status()}
+                if r.status_code != 200:
+                    return {"ok": False, "connected": False, "state": "error", "message": f"HTTP {r.status_code}", "status": self.get_status()}
+                state = _extract_evo_state(r.json()) or "close"
+                num_fmt = str(self._creds.get("connected_number") or "")
+                prof = str(self._creds.get("profile_name") or "")
+                if state == "open":
+                    num_fmt, prof = self._fetch_instance_profile(client, api_url, api_key, inst)
+                if self._row:
+                    saved = {
+                        "api_url": str(self._creds.get("api_url") or "") if self._creds.get("custom_server") else "",
+                        "api_key": str(self._creds.get("api_key") or "") if self._creds.get("custom_server") else "",
+                        "instance_name": inst,
+                        "webhook_secret": str(self._creds.get("webhook_secret") or ""),
+                        "connected_number": num_fmt,
+                        "profile_name": prof,
+                        "connection_state": state,
+                        "risk_acknowledged": bool(self._creds.get("risk_acknowledged")),
+                    }
+                    db_st = "CONNECTED" if state == "open" else "AUTHENTICATING"
+                    self._upsert_connection(creds_dict=saved, status_val=db_st, last_error="")
+                return {"ok": True, "connected": state == "open", "state": state, "status": self.get_status()}
+        except Exception as exc:
+            return {"ok": False, "connected": False, "state": "error", "message": str(exc), "status": self.get_status()}
+
+    def disconnect_and_logout(self, actor: str = "system") -> dict[str, Any]:
+        api_url = str(self._creds.get("api_url") or "")
+        api_key = str(self._creds.get("api_key") or "")
+        inst = str(self._creds.get("instance_name") or _safe_evolution_instance_name("", self.tenant_id))
+        if api_url and api_key:
+            try:
+                with httpx.Client(timeout=10.0) as client:
+                    client.delete(f"{api_url}/instance/logout/{urllib.parse.quote(inst)}", headers=self._headers(api_key))
+                    client.delete(f"{api_url}/instance/delete/{urllib.parse.quote(inst)}", headers=self._headers(api_key))
+            except Exception:
+                pass
+        if self.db:
+            row = (
+                self.db.query(IntegrationConnection)
+                .filter(
+                    IntegrationConnection.tenant_id == self.tenant_id,
+                    IntegrationConnection.provider_key == "whatsapp_evolution",
+                )
+                .first()
+            )
+            if row:
+                row.status = "DISCONNECTED"
+                row.encrypted_credentials = ""
+                row.last_error = ""
+                self.db.add(
+                    IntegrationAuditEvent(
+                        tenant_id=self.tenant_id,
+                        connector_key="whatsapp_evolution",
+                        event_type="EVOLUTION_DISCONNECTED",
+                        classification="GRATUITA_OPERACIONAL",
+                        status_code=200,
+                        latency_ms=1,
+                        scopes_summary="whatsapp:qrcode,whatsapp:send",
+                        message=f"Sessão WhatsApp ({inst}) desconectada pelo operador.",
+                        evidence_json=json.dumps({"actor": actor, "instance": inst}),
+                    )
+                )
+                self.db.commit()
+        self._row = None
+        self._creds = self._load_credentials()
+        return {"ok": True, "message": "Sessão WhatsApp (Evolution API) desconectada.", "status": self.get_status()}
+
+    def send_message(
+        self,
+        *,
+        to_e164: str,
+        text: str,
+        idempotency_key: str = "",
+        meta_template_name: str = "",
+        meta_language_code: str = "pt_BR",
+        meta_body_params: list[str] | None = None,
+    ) -> dict[str, Any]:
+        if not self.is_configured():
+            return {
+                "ok": False,
+                "status": "PENDING_CONFIGURATION",
+                "error": "Evolution API não configurada.",
+                "transient": False,
+            }
+        if not self.is_connected_and_operational():
+            return {
+                "ok": False,
+                "status": "DISCONNECTED",
+                "error": "WhatsApp não está conectado via QR Code. Conecte na aba Conectar WhatsApp (QR Code).",
+                "transient": False,
+            }
+        digits = "".join(ch for ch in (to_e164 or "") if ch.isdigit())
+        clean_text = self._clean_outbound_text(text)
+        if len(digits) < 8 or not clean_text:
+            return {"ok": False, "status": "FAILED", "error": "Telefone ou mensagem inválidos para envio.", "transient": False}
+
+        api_url = str(self._creds["api_url"])
+        api_key = str(self._creds["api_key"])
+        inst = str(self._creds["instance_name"])
+        try:
+            with httpx.Client(timeout=20.0) as client:
+                r = client.post(
+                    f"{api_url}/message/sendText/{urllib.parse.quote(inst)}",
+                    headers=self._headers(api_key),
+                    json={"number": digits, "text": clean_text},
+                )
+            if r.status_code in (200, 201):
+                rj = r.json()
+                key_obj = rj.get("key") if isinstance(rj.get("key"), dict) else {}
+                msg_ref = str(key_obj.get("id") or rj.get("id") or "").strip()
+                if not msg_ref:
+                    return {
+                        "ok": False,
+                        "status": "FAILED",
+                        "error": "Evolution API retornou HTTP 200/201 sem identificador real de mensagem.",
+                        "transient": False,
+                    }
+                return {
+                    "ok": True,
+                    "status": "ACCEPTED_BY_PROVIDER",
+                    "message_reference": msg_ref,
+                    "provider": "EVOLUTION_API_V2",
+                }
+            transient = r.status_code in (429, 500, 502, 503, 504)
+            return {
+                "ok": False,
+                "status": "FAILED",
+                "error": f"Evolution API HTTP {r.status_code}: {r.text[:220]}",
+                "transient": transient,
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "status": "FAILED",
+                "error": f"Erro de rede ao enviar via Evolution API: {exc}",
+                "transient": True,
+            }
+
+
+def process_evolution_webhook_payload(
+    db: Session,
+    *,
+    tenant_id: int,
+    token_provided: str,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    """Processa eventos Evolution API v2 (CONNECTION_UPDATE, MESSAGES_UPSERT, MESSAGES_UPDATE) com token por tenant e opt-out automático SAIR."""
+    row = (
+        db.query(IntegrationConnection)
+        .filter(
+            IntegrationConnection.tenant_id == tenant_id,
+            IntegrationConnection.provider_key == "whatsapp_evolution",
+        )
+        .first()
+    )
+    if not row or not row.encrypted_credentials or row.status == "DISCONNECTED":
+        raise PermissionError("Webhook Evolution rejeitado: integração não ativa neste tenant.")
+    try:
+        creds = json.loads(decrypt_secret(row.encrypted_credentials) or "{}")
+    except Exception:
+        creds = {}
+    expected_tok = str(creds.get("webhook_secret") or "").strip()
+    if not expected_tok or not token_provided or not hmac.compare_digest(expected_tok, token_provided.strip()):
+        raise PermissionError("Token do webhook Evolution inválido.")
+
+    event = str(payload.get("event") or "").upper().replace(".", "_").strip()
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    from app.models.entities import LocalLead, LocalLeadInteraction
+    from app.services.local_leads.engine import record_lead_opt_out
+    from app.services.local_leads.phone_and_scoring import normalize_phone
+
+    statuses_updated = 0
+    inbound_recorded = 0
+    auto_opt_outs = 0
+
+    if event == "CONNECTION_UPDATE":
+        st = str((data or {}).get("state") or "").lower().strip()
+        if st:
+            creds["connection_state"] = st
+            row.encrypted_credentials = encrypt_secret(json.dumps(creds))
+            row.status = "CONNECTED" if st == "open" else ("DISCONNECTED" if st == "close" else "AUTHENTICATING")
+            row.last_tested_at = now
+            statuses_updated += 1
+
+    elif event == "MESSAGES_UPDATE":
+        updates = data if isinstance(data, list) else [data]
+        for upd in updates:
+            if not isinstance(upd, dict):
+                continue
+            key_obj = upd.get("key") if isinstance(upd.get("key"), dict) else {}
+            msg_id = str(key_obj.get("id") or upd.get("keyId") or upd.get("id") or "").strip()
+            st_raw = str(upd.get("status") or (upd.get("update") or {}).get("status") or "").upper().strip()
+            if not msg_id:
+                continue
+            ix = (
+                db.query(LocalLeadInteraction)
+                .filter(
+                    LocalLeadInteraction.tenant_id == tenant_id,
+                    (LocalLeadInteraction.external_message_id == msg_id) | (LocalLeadInteraction.message_reference == msg_id),
+                )
+                .order_by(LocalLeadInteraction.id.desc())
+                .first()
+            )
+            if not ix:
+                continue
+            if st_raw in ("DELIVERY_ACK", "3", "DELIVERED") and ix.delivery_status != "READ":
+                ix.delivery_status = "DELIVERED"
+                ix.delivered_at = ix.delivered_at or now
+                statuses_updated += 1
+            elif st_raw in ("READ", "4", "PLAYED", "5"):
+                ix.delivery_status = "READ"
+                ix.delivered_at = ix.delivered_at or now
+                ix.read_at = ix.read_at or now
+                statuses_updated += 1
+
+    elif event == "MESSAGES_UPSERT":
+        msgs = data if isinstance(data, list) else [data]
+        for msg in msgs:
+            if not isinstance(msg, dict):
+                continue
+            key_obj = msg.get("key") if isinstance(msg.get("key"), dict) else {}
+            if key_obj.get("fromMe"):
+                continue
+            msg_id = str(key_obj.get("id") or "").strip()
+            jid = str(key_obj.get("remoteJid") or "").strip()
+            if not msg_id or not jid or "@g.us" in jid:
+                continue
+            m_obj = msg.get("message") if isinstance(msg.get("message"), dict) else {}
+            text_body = str(
+                m_obj.get("conversation")
+                or (m_obj.get("extendedTextMessage") or {}).get("text")
+                or ""
+            ).strip()
+            digits = "".join(ch for ch in jid.split("@")[0] if ch.isdigit())
+            if not digits:
+                continue
+            dup = (
+                db.query(LocalLeadInteraction)
+                .filter(LocalLeadInteraction.tenant_id == tenant_id, LocalLeadInteraction.idempotency_key == f"evo-in:{msg_id}")
+                .first()
+            )
+            if dup:
+                continue
+            norm = normalize_phone(f"+{digits}", "BR")
+            e164 = norm.get("phone_e164")
+            lead = (
+                db.query(LocalLead).filter(LocalLead.tenant_id == tenant_id, LocalLead.phone_e164 == e164).first()
+                if e164
+                else None
+            )
+            if not lead:
+                continue
+            lead.phone_verification_status = "WHATSAPP_CONFIRMED"
+            db.add(
+                LocalLeadInteraction(
+                    tenant_id=tenant_id,
+                    lead_id=lead.id,
+                    channel="WHATSAPP_EVOLUTION",
+                    interaction_type="INBOUND_REPLY",
+                    direction="INBOUND",
+                    external_message_id=msg_id,
+                    message_reference=msg_id,
+                    message_preview=WhatsAppProvider._clean_outbound_text(text_body),
+                    status="SENT",
+                    delivery_status="RECEIVED_INBOUND",
+                    idempotency_key=f"evo-in:{msg_id}",
+                    created_by="evolution_webhook",
+                )
+            )
+            inbound_recorded += 1
+            clean_kw = re.sub(r"[^a-z]+", "", text_body.lower())
+            if clean_kw in _OPT_OUT_KEYWORDS:
+                record_lead_opt_out(
+                    db,
+                    tenant_id=tenant_id,
+                    lead_id=lead.id,
+                    reason=f"Opt-out automático por resposta WhatsApp: '{text_body[:40]}'",
+                    source="EVOLUTION_WEBHOOK_INBOUND",
+                    actor="evolution_webhook",
+                )
+                auto_opt_outs += 1
+
+    db.commit()
+    return {
+        "ok": True,
+        "event": event,
         "tenant_id": tenant_id,
         "statuses_updated": statuses_updated,
         "inbound_recorded": inbound_recorded,

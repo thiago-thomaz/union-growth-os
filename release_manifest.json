@@ -1,16 +1,39 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.9.1",
+  "current_version": "2.10.0",
   "semver": {
     "major": 2,
-    "minor": 9,
-    "patch": 1
+    "minor": 10,
+    "patch": 0
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.9.1",
-  "phase": "WHATSAPP FUNCTIONAL RECOVERY",
+  "git_tag": "v2.10.0",
+  "phase": "EVOLUTION API V2 QR CODE & WHATSAPP",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.10.0",
+      "git_tag": "v2.10.0",
+      "release_date": "2026-12-10",
+      "phase": "EVOLUTION API V2 QR CODE & WHATSAPP",
+      "title": "Integração Nativa Evolution API v2 (QR Code Gratuito com Ciência de Risco, Painel 1 Clique na Central de WhatsApp e Envio Direto com LGPD)",
+      "environment_default": "production",
+      "deploy_status": "PUBLISHED",
+      "features": [
+        "Serviço dedicado Evolution API v2.3.7 (Postgres 16 + Redis 8 isolados) no Coolify e provedor EvolutionWhatsAppProvider com instâncias isoladas por tenant",
+        "Nova aba Conectar QR Code (Grátis) na Central de WhatsApp com geração de QR Code PNG Base64, Pairing Code, polling automático a cada 3,5s e teste de envio rápido",
+        "Canal WHATSAPP_EVOLUTION (/interact com EVOLUTION_SEND + fila agendada) e webhook autenticado /api/v1/webhooks/evolution/{tenant_id} com opt-out automático SAIR"
+      ],
+      "fixes": [
+        "Alternância automática e transparente na aba Enviar WhatsApp entre WhatsApp Conectado (Evolution QR), API Oficial Meta Cloud e Modo Assistido (wa.me)",
+        "Preservação integral das regras LGPD, bloqueio autoritativo de opt-out/supressão, limites diários/horários, idempotência e isolamento multi-tenant"
+      ],
+      "security_improvements": [
+        "Exigência de confirmação explícita de risco (risk_acknowledged) antes da geração de sessão QR Code e bloqueio SSRF para URLs externas customizadas",
+        "Token de webhook Evolution exclusivo por tenant verificado com hmac.compare_digest e credenciais criptografadas em vault Fernet"
+      ],
+      "tests_summary": "pytest backend/tests/ -v (incluindo test_evolution_whatsapp_v2100.py) + tsc --noEmit + npm run build + validação E2E Chrome"
+    },
     {
       "version": "2.9.1",
       "git_tag": "v2.9.1",

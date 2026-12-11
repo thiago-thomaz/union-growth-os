@@ -206,6 +206,17 @@ INTEGRATION_CATALOG: dict[str, dict[str, Any]] = {
         "features_unlocked": "Envio direto e por fila via API Oficial Meta + webhooks assinados HMAC-SHA256.",
         "oauth_authorize_url": "",
     },
+    "whatsapp_evolution": {
+        "provider_key": "whatsapp_evolution",
+        "provider_name": "WhatsApp QR Code (Evolution API v2)",
+        "category": "Mensageria & Comercial",
+        "required_credentials": ["instance_name", "api_url", "api_key"],
+        "where_to_obtain": "Servidor Evolution API v2 nativo do UNION GROWTH OS (pareamento 1 clique via QR Code na Central de WhatsApp).",
+        "permissions_required": ["whatsapp:qrcode", "whatsapp:send", "whatsapp:webhook"],
+        "how_to_test": "Consulta estado vivo da instância (/instance/connectionState) na Evolution API v2.",
+        "features_unlocked": "Envio gratuito direto pelo seu WhatsApp Business pareado via QR Code com registro no CRM e Histórico.",
+        "oauth_authorize_url": "",
+    },
     "mercado_pago": {
         "provider_key": "mercado_pago",
         "provider_name": "Mercado Pago API",
@@ -515,6 +526,19 @@ def test_integration_connection(db: Session, conn: IntegrationConnection) -> dic
             "connected": bool(res.get("ok")),
             "governance_state": gov.get("state_code"),
             "message": res.get("message", ""),
+        }
+
+    # Evolution API v2 live session check
+    if pkey == "whatsapp_evolution":
+        from app.services.local_leads.whatsapp_provider import EvolutionWhatsAppProvider
+
+        evo = EvolutionWhatsAppProvider(db, conn.tenant_id)
+        val = evo.refresh_connection_state()
+        return {
+            "provider_key": pkey,
+            "status": conn.status,
+            "connected": bool(val.get("connected")),
+            "message": (val.get("status") or {}).get("connection_state_label") or val.get("message", ""),
         }
 
     # Real WhatsApp Business Cloud API validation (validates phone_number_id + optional WABA templates)

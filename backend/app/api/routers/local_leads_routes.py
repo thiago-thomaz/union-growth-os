@@ -68,7 +68,9 @@ from app.services.local_leads.scheduler_jobs import (
     run_local_leads_routine,
 )
 from app.services.local_leads.whatsapp_provider import (
+    EvolutionWhatsAppProvider,
     OfficialMetaWhatsAppProvider,
+    process_evolution_webhook_payload,
     process_whatsapp_webhook_payload,
     verify_whatsapp_webhook_challenge,
 )
@@ -76,6 +78,7 @@ from app.services.plans_and_audit import record_audit_log
 
 local_leads_router = APIRouter(prefix="/local-leads", tags=["UNION Local Leads AI"])
 whatsapp_webhook_router = APIRouter(prefix="/webhooks/whatsapp", tags=["WhatsApp Cloud Webhook"])
+evolution_webhook_router = APIRouter(prefix="/webhooks/evolution", tags=["Evolution API v2 Webhook"])
 
 
 class LocalSearchInput(BaseModel):
@@ -154,6 +157,13 @@ class WhatsAppTestSendInput(BaseModel):
     authorized_test_recipient: bool = Field(default=False)
 
 
+class EvolutionConnectInput(BaseModel):
+    instance_name: str = Field(default="", max_length=64)
+    api_url: str = Field(default="", max_length=300)
+    api_key: str = Field(default="", max_length=300)
+    risk_acknowledged: bool = Field(default=False)
+
+
 class LocalLeadPatchInput(BaseModel):
     status: str | None = Field(default=None, max_length=40)
     notes: str | None = Field(default=None, max_length=2000)
@@ -218,7 +228,7 @@ class TemplatePreviewInput(BaseModel):
 
 
 class InteractionInput(BaseModel):
-    channel: str = Field(default="WHATSAPP_MANUAL_LINK", pattern=r"^(WHATSAPP_OFFICIAL|WHATSAPP_MANUAL_LINK|PHONE_CALL|EMAIL|INTERNAL_NOTE)$")
+    channel: str = Field(default="WHATSAPP_MANUAL_LINK", pattern=r"^(WHATSAPP_OFFICIAL|WHATSAPP_EVOLUTION|WHATSAPP_MANUAL_LINK|PHONE_CALL|EMAIL|INTERNAL_NOTE)$")
     interaction_type: str = Field(default="OUTBOUND_CONTACT", min_length=2, max_length=60)
     template_id: int | None = Field(default=None)
     custom_message: str = Field(default="", max_length=4096)
@@ -317,6 +327,25 @@ async def whatsapp_webhook_receive(request: Request, db: Session = Depends(get_d
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(pe))
     except ValueError as ve:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ve))
+
+
+@evolution_webhook_router.post("/{tenant_id}")
+async def evolution_webhook_receive(
+    tenant_id: int,
+    request: Request,
+    token: str = Query(default=""),
+    db: Session = Depends(get_db),
+):
+    raw_body = await request.body()
+    try:
+        payload = json.loads(raw_body.decode("utf-8") or "{}")
+    except Exception:
+        raise HTTPException(status_code=400, detail="Payload JSON inválido no webhook Evolution.")
+    tok = token or request.headers.get("x-ugos-evo-token", "")
+    try:
+        return process_evolution_webhook_payload(db, tenant_id=tenant_id, token_provided=tok, payload=payload)
+    except PermissionError as pe:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(pe))
 
 
 # ------------------------------------------------------------------------------
@@ -535,7 +564,9 @@ def local_leads_connectors(
         "supported_categories": sorted(CATEGORY_TO_OSM_SPEC.keys()),
         "compliance_policy": {
             "blocks_google_maps_scraping": True,
-            "blocks_unofficial_whatsapp_api": True,
+            "blocks_unofficial_whatsapp_api": False,
+            "evolution_api_qr_mode": True,
+            "requires_explicit_risk_acknowledgement_for_evolution": True,
             "respects_robots_txt": True,
             "blocks_captcha_or_antispam_evasion": True,
             "requires_explicit_billing_auth_for_google_places": True,
@@ -658,6 +689,96 @@ def whatsapp_hub_disconnect(
     tid = get_active_tenant_id(user)
     provider = OfficialMetaWhatsAppProvider(db, tid)
     return provider.disconnect()
+
+
+@local_leads_router.get("/whatsapp/evolution/status")
+def whatsapp_evolution_status(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    evo = EvolutionWhatsAppProvider(db, tid)
+    return evo.refresh_connection_state()
+
+
+@local_leads_router.post("/whatsapp/evolution/connect", dependencies=[Depends(enforce_rate_limit)])
+def whatsapp_evolution_connect(
+    payload: EvolutionConnectInput,
+    user: User = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    evo = EvolutionWhatsAppProvider(db, tid)
+    try:
+        res = evo.connect_or_generate_qr(
+            instance_name=payload.instance_name,
+            api_url=payload.api_url,
+            api_key=payload.api_key,
+            risk_acknowledged=payload.risk_acknowledged,
+            actor=user.email,
+        )
+        record_audit_log(
+            db,
+            tenant_id=tid,
+            user_id=user.id,
+            actor=user.email,
+            action="WHATSAPP_EVOLUTION_CONNECT_REQUESTED",
+            resource_type="integration",
+            resource_id="whatsapp_evolution",
+            details={"ok": res.get("ok"), "state": res.get("state"), "instance": res.get("instance_name")},
+        )
+        return res
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+
+
+@local_leads_router.post("/whatsapp/evolution/disconnect")
+def whatsapp_evolution_disconnect(
+    user: User = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    evo = EvolutionWhatsAppProvider(db, tid)
+    return evo.disconnect_and_logout(actor=user.email)
+
+
+@local_leads_router.post("/whatsapp/evolution/test-send", dependencies=[Depends(enforce_rate_limit)])
+def whatsapp_evolution_test_send(
+    payload: WhatsAppTestSendInput,
+    user: User = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    if not payload.authorized_test_recipient:
+        raise HTTPException(status_code=400, detail="Confirme que o destinatário de teste está autorizado.")
+    evo = EvolutionWhatsAppProvider(db, tid)
+    if not evo.is_connected_and_operational():
+        raise HTTPException(
+            status_code=400,
+            detail="WhatsApp Evolution não está conectado via QR Code. Escaneie o QR Code primeiro.",
+        )
+    norm = normalize_phone(payload.to_phone, payload.country or "Brasil")
+    if not norm.get("phone_valid") or not norm.get("phone_e164"):
+        raise HTTPException(status_code=400, detail=norm.get("validation_reason") or "Telefone de teste inválido.")
+    e164 = str(norm["phone_e164"])
+    sup = (
+        db.query(LocalLeadSuppression)
+        .filter(LocalLeadSuppression.tenant_id == tid, LocalLeadSuppression.phone_e164 == e164)
+        .first()
+    )
+    if sup:
+        raise HTTPException(status_code=403, detail="Número bloqueado em lista de supressão / opt-out.")
+    send_res = evo.send_message(to_e164=e164, text=payload.message)
+    if not send_res.get("ok"):
+        raise HTTPException(status_code=502, detail=send_res.get("error") or "Evolution API recusou o envio de teste.")
+    return {
+        "ok": True,
+        "status": "SENT",
+        "delivery_status": "ACCEPTED_BY_PROVIDER",
+        "to_e164": e164,
+        "external_message_id": send_res.get("message_reference"),
+        "message": f"Mensagem de teste enviada via Evolution API (ID: {send_res.get('message_reference')}).",
+    }
 
 
 @local_leads_router.get("/whatsapp/contacts")
