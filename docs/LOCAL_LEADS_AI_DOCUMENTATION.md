@@ -1,4 +1,4 @@
-# UNION LOCAL LEADS AI & CENTRAL DE WHATSAPP — Documentação Técnica, Operacional e LGPD (v2.12.0)
+# UNION LOCAL LEADS AI & CENTRAL DE WHATSAPP — Documentação Técnica, Operacional e LGPD (v2.13.0)
 
 ## 1. Arquitetura do Módulo
 

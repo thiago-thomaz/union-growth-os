@@ -7,16 +7,20 @@ import {
   ArrowRight,
   CheckCircle2,
   Compass,
+  Info,
+  Loader2,
   Play,
   Send,
   Sparkles,
+  XCircle,
 } from "lucide-react";
 import { LegacyMenuId } from "@/lib/navigation";
 import { UIMode, simplifyTechnicalText } from "@/lib/plainLanguage";
-import { Drawer, OriginBadge, SkeletonMetrics, SkeletonTable } from "@/components/DesignSystem";
+import { Drawer, ModalShell, OriginBadge, SkeletonMetrics, SkeletonTable, ToastTone } from "@/components/DesignSystem";
 import { ExecutiveBarChart, ExecutiveFunnelChart } from "@/components/Charts";
 import { BusinessHealthAndScoreDrawer } from "@/components/GrowthCommandCenter";
 import { QuickOnboardingWizard } from "@/components/QuickOnboardingWizard";
+import { AgentSquadsCompactPanel, buildNormalizedAgentsMap } from "@/components/AgentSquadsSection";
 
 type PeriodWindow = "7D" | "30D" | "ALL";
 
@@ -37,11 +41,12 @@ export function HomeWorkspace({
   overviewData,
   commandCenterData,
   activationData,
+  agentsData,
   crmData,
   financeData,
   marketingData,
   approvalsData,
-  integrationsData: _integrationsData,
+  integrationsData,
   systemAlerts,
   contentFactoryItems,
   automationsData: _automationsData,
@@ -86,7 +91,7 @@ export function HomeWorkspace({
   onRunOrchestrator: () => Promise<void>;
   apiFetch: (path: string, options?: RequestInit) => Promise<any>;
   onReload: () => Promise<void>;
-  showNotice: (msg: string) => void;
+  showNotice: (msg: string, tone?: ToastTone) => void;
 }) {
   const [period, setPeriod] = useState<PeriodWindow>("ALL");
   const [askInput, setAskInput] = useState("");
@@ -94,11 +99,28 @@ export function HomeWorkspace({
   const [askResult, setAskResult] = useState<any>(null);
   const [execBusyId, setExecBusyId] = useState("");
   const [healthDrawerOpen, setHealthDrawerOpen] = useState(false);
+  const [gsTooltipOpen, setGsTooltipOpen] = useState(false);
   const [chartViewOverride, setChartViewOverride] = useState<"AUTO" | "FUNNEL" | "FINANCE">("AUTO");
+  const [execModalState, setExecModalState] = useState<{
+    open: boolean;
+    item: { id: string; what: string; why: string; execActionId?: string } | null;
+    stepIndex: number;
+    running: boolean;
+    error: string;
+    result: any;
+  }>({
+    open: false,
+    item: null,
+    stepIndex: 0,
+    running: false,
+    error: "",
+    result: null,
+  });
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
-  const firstName = meData?.user?.full_name?.split(" ")[0] || "Diretor";
+  const cleanUserName = String(meData?.user?.full_name || "Diretor").split(/\s+[—–]\s+/)[0].trim();
+  const firstName = cleanUserName.split(/\s+/)[0] || "Diretor";
 
   const rawTodayFormatted = new Intl.DateTimeFormat("pt-BR", {
     weekday: "long",
@@ -255,6 +277,79 @@ export function HomeWorkspace({
   const pendingApprovals = (approvalsData || []).filter((a: any) => a.status === "PENDING");
   const openAlerts = (systemAlerts || []).filter((a: any) => !a.is_resolved && a.status !== "RESOLVED");
 
+  // Pulso consolidado dos 12 Agentes (unificado na Visão geral)
+  const agentPulseSummary = useMemo(() => {
+    const map = buildNormalizedAgentsMap(agentsData);
+    const keys = Object.keys(map);
+    const total = keys.length || 12;
+    const active = keys.length
+      ? keys.filter((k) => map[k]?.enabled !== false && String(map[k]?.autonomy_mode || "").toUpperCase() !== "PAUSED").length
+      : 12;
+    const costPolicy = String(aiEnginesConfig?.configuration?.cost_policy_mode || "FREE_ONLY").toUpperCase();
+    return {
+      active,
+      total,
+      policyLabel: costPolicy === "FREE_ONLY" ? "Trava gratuita ativa" : "Sob aprovação de orçamento",
+    };
+  }, [agentsData, aiEnginesConfig]);
+
+  // Lógica realista do Growth Score com desconto proporcional por P0/credenciais pendentes e lista exata para 100/100
+  const effectiveGrowthScore = useMemo(() => {
+    const backendScore = Number(gs.score ?? 0);
+    const backendPenalties: Array<{ code?: string; points?: number; label?: string }> = Array.isArray(gs.penalties)
+      ? gs.penalties
+      : [];
+    const hasBackendP0 = backendPenalties.some((p) => p.code === "P0_SECURITY");
+    const hasBackendCred = backendPenalties.some((p) => p.code === "PENDING_CREDENTIALS");
+
+    const clientP0Active = Boolean(meData?.user?.must_change_password);
+    const clientCredAlert = openAlerts.some((a: any) => /credencia/i.test(String(a?.title || "")));
+    const hasConnectedExt = (integrationsData || []).some(
+      (i: any) => String(i?.status || "").toUpperCase() === "CONNECTED" && i?.provider_key !== "google_pagespeed_insights"
+    );
+    const clientCredPending = clientCredAlert || (Array.isArray(integrationsData) && integrationsData.length > 0 && !hasConnectedExt);
+
+    let adjusted = backendScore;
+    if (clientP0Active && !hasBackendP0) adjusted -= 10;
+    if (!clientP0Active && hasBackendP0) adjusted += 10;
+    if (clientCredPending && !hasBackendCred) adjusted -= 5;
+    adjusted = Math.max(0, Math.min(100, adjusted));
+
+    const missing: string[] = [];
+    if (clientP0Active || hasBackendP0) {
+      if (clientP0Active) {
+        missing.push("Pendência de Segurança P0: atualize sua senha administrativa padrão (-10 pts).");
+      }
+    }
+    if (clientCredPending || hasBackendCred) {
+      missing.push("Credenciais oficiais obrigatórias pendentes (Google/Meta/WhatsApp/IA) (-5 pts).");
+    }
+    const backendHints: string[] = Array.isArray(gs.missing_to_100)
+      ? gs.missing_to_100
+      : Array.isArray(gs.next_actions_to_improve)
+        ? gs.next_actions_to_improve
+        : [];
+    for (const h of backendHints) {
+      if (!clientP0Active && /segurança p0|senha administrativa/i.test(h)) continue;
+      if (!missing.some((m) => m.slice(0, 22) === h.slice(0, 22))) {
+        missing.push(h);
+      }
+    }
+
+    const isAttention = adjusted < 90 || clientP0Active || clientCredPending || hasBackendCred;
+    const isCritical = adjusted < 50;
+    const statusWord = isCritical ? "Crítico" : isAttention ? "• Atenção" : "Saudável";
+    const tone: "positive" | "warning" | "negative" = isCritical ? "negative" : isAttention ? "warning" : "positive";
+
+    return {
+      score: adjusted,
+      maxScore: gs.max_score || 100,
+      statusWord,
+      tone,
+      missing: missing.slice(0, 5),
+    };
+  }, [gs, meData?.user?.must_change_password, openAlerts, integrationsData]);
+
   // Onboarding: mostrar barra super discreta SOMENTE quando incompleto (< 100%)
   const totalObSteps = Number(activationData?.total_milestones || 6);
   const currentObStep = Math.min(
@@ -263,16 +358,17 @@ export function HomeWorkspace({
   );
   const isOnboardingComplete = currentObStep >= totalObSteps || Boolean(activationData?.first_value_achieved);
 
-  // Selecionar dinamicamente NO MÁXIMO 3 KPIs principais relevantes aos dados reais disponíveis
+  // Indicadores executivos unificados na Visão geral (Receita, Pipeline, Growth Score realista e Pulso da IA)
   interface ExecutiveKpi {
     key: string;
     label: string;
     value: string;
     delta?: string;
-    deltaTone?: "positive" | "negative" | "neutral";
+    deltaTone?: "positive" | "warning" | "negative" | "neutral";
     context: string;
     originLabel?: string;
     isImported?: boolean;
+    tooltipItems?: string[];
     onClick: () => void;
   }
 
@@ -334,16 +430,38 @@ export function HomeWorkspace({
     kpis.push({
       key: "growth_score",
       label: "Growth Score",
-      value: `${gs.score}/${gs.max_score || 100}`,
-      delta: gs.score >= 70 ? "Saudável" : `${Math.max(0, 70 - gs.score)} pts p/ meta`,
-      deltaTone: gs.score >= 70 ? "positive" : "neutral",
+      value: `${effectiveGrowthScore.score}/${effectiveGrowthScore.maxScore}`,
+      delta: effectiveGrowthScore.statusWord,
+      deltaTone: effectiveGrowthScore.tone,
       originLabel: "Auditado",
-      context: "Diagnóstico em 12 dimensões",
+      context:
+        effectiveGrowthScore.missing.length > 0
+          ? `${effectiveGrowthScore.missing.length} ajuste(s) p/ 100/100`
+          : "Diagnóstico em 12 dimensões",
+      tooltipItems: effectiveGrowthScore.missing,
       onClick: () => setHealthDrawerOpen(true),
     });
 
-    return kpis.slice(0, 3);
-  }, [windowStats, campaignsCount, readyContentCount, gs.score, gs.max_score, onNavigate]);
+    kpis.push({
+      key: "ai_pulse",
+      label: "Pulso da IA",
+      value: `${agentPulseSummary.active}/${agentPulseSummary.total} ativos`,
+      delta: "12 especialistas",
+      deltaTone: agentPulseSummary.active === agentPulseSummary.total ? "positive" : "warning",
+      originLabel: "Autônomo",
+      context: agentPulseSummary.policyLabel,
+      onClick: () => onNavigate("ai_team_overview"),
+    });
+
+    return kpis;
+  }, [
+    windowStats,
+    campaignsCount,
+    readyContentCount,
+    effectiveGrowthScore,
+    agentPulseSummary,
+    onNavigate,
+  ]);
 
   // Seção Central: "Prioridades" — máximo 3 recomendações reais ordenadas por importância
   interface PriorityItem {
@@ -522,9 +640,51 @@ export function HomeWorkspace({
         body: JSON.stringify({ action_id: actionId, decision }),
       });
       await onReload();
-      showNotice(res?.message || "Ação processada.");
+      showNotice(res?.message || "Ação processada.", "success");
     } catch (e: any) {
-      showNotice(e?.message || "Erro ao executar ação.");
+      showNotice(e?.message || "Erro ao executar ação.", "error");
+    } finally {
+      setExecBusyId("");
+    }
+  };
+
+  const handleOpenPriorityExecution = async (item: PriorityItem) => {
+    if (!item.execActionId) {
+      onNavigate(item.targetView);
+      return;
+    }
+    setExecModalState({
+      open: true,
+      item,
+      stepIndex: 0,
+      running: true,
+      error: "",
+      result: null,
+    });
+    setExecBusyId(`${item.execActionId}:EXECUTE`);
+    try {
+      setExecModalState((prev) => ({ ...prev, stepIndex: 1 }));
+      const res = await apiFetch("/api/v1/growth-os/actions/decide", {
+        method: "POST",
+        body: JSON.stringify({ action_id: item.execActionId, decision: "EXECUTE" }),
+      });
+      setExecModalState((prev) => ({ ...prev, stepIndex: 2 }));
+      await onReload();
+      setExecModalState((prev) => ({
+        ...prev,
+        stepIndex: 3,
+        running: false,
+        result: res,
+      }));
+      showNotice(res?.message || "Ação executada com sucesso.", "success");
+    } catch (e: any) {
+      const errMsg = e?.message || "Não foi possível concluir a execução.";
+      setExecModalState((prev) => ({
+        ...prev,
+        running: false,
+        error: errMsg,
+      }));
+      showNotice(errMsg, "error");
     } finally {
       setExecBusyId("");
     }
@@ -628,60 +788,115 @@ export function HomeWorkspace({
         />
       )}
 
-      {/* 2. INDICADORES PRINCIPAIS — Máximo 3 KPIs limpos (Stripe / Ramp) */}
+      {/* 2. INDICADORES PRINCIPAIS — KPIs executivos, Growth Score realista e Pulso da IA */}
       <section aria-label="Indicadores principais">
-        <div className="rounded-xl border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)] grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--ug-border-subtle)] overflow-hidden">
+        <div className="rounded-xl border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--ug-border-subtle)]">
           {primaryKpis.map((kpi) => {
             const deltaTextClass =
               kpi.deltaTone === "positive"
                 ? "text-[var(--ug-success-fg)]"
-                : kpi.deltaTone === "negative"
-                  ? "text-[var(--ug-danger-fg)]"
-                  : "text-[var(--ug-text-muted)]";
+                : kpi.deltaTone === "warning"
+                  ? "text-[var(--ug-warning-fg)]"
+                  : kpi.deltaTone === "negative"
+                    ? "text-[var(--ug-danger-fg)]"
+                    : "text-[var(--ug-text-muted)]";
+            const hasTooltip = kpi.key === "growth_score" && Array.isArray(kpi.tooltipItems);
             return (
-              <button
+              <div
                 key={kpi.key}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={kpi.onClick}
-                className="min-w-0 px-4 py-3.5 md:px-6 md:py-5 text-left flex md:block items-center justify-between gap-3 md:space-y-2.5 hover:bg-[var(--ug-surface-hover)] transition cursor-pointer"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    kpi.onClick();
+                  }
+                }}
+                className="relative min-w-0 px-4 py-3.5 md:px-5 md:py-4 text-left flex sm:block items-center justify-between gap-3 sm:space-y-2 hover:bg-[var(--ug-surface-hover)] transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
-                <div className="min-w-0 space-y-0.5 md:space-y-0 md:flex md:items-center md:justify-between md:gap-2">
-                  <span className="text-xs font-medium text-[var(--ug-text-muted)] block truncate">
-                    {kpi.label}
-                  </span>
-                  {kpi.originLabel && (
-                    <span
-                      className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${kpi.isImported ? "text-[var(--ug-info-fg)]" : "text-[var(--ug-text-muted)]"
-                        }`}
-                    >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${kpi.isImported ? "bg-sky-500" : "bg-[var(--ug-border-strong)]"
-                          }`}
-                        aria-hidden="true"
-                      />
-                      <span>{kpi.originLabel}</span>
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 sm:justify-between min-w-0">
+                    <span className="text-xs font-medium text-[var(--ug-text-muted)] inline-flex items-center gap-1.5 min-w-0">
+                      <span className="truncate">{kpi.label}</span>
+                      {hasTooltip && (
+                        <button
+                          type="button"
+                          id="ug-growth-score-tooltip-btn"
+                          aria-label="Ver o que falta para atingir 100/100"
+                          onMouseEnter={() => setGsTooltipOpen(true)}
+                          onMouseLeave={() => setGsTooltipOpen(false)}
+                          onFocus={() => setGsTooltipOpen(true)}
+                          onBlur={() => setGsTooltipOpen(false)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setGsTooltipOpen((v) => !v);
+                          }}
+                          className="p-0.5 rounded text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] transition shrink-0"
+                        >
+                          <Info className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      )}
                     </span>
-                  )}
-                  <div className="text-xs text-[var(--ug-text-muted)] md:hidden">
+                    {kpi.originLabel && (
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${kpi.isImported ? "text-[var(--ug-info-fg)]" : "text-[var(--ug-text-muted)]"
+                          }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${kpi.isImported ? "bg-sky-500" : "bg-[var(--ug-border-strong)]"
+                            }`}
+                          aria-hidden="true"
+                        />
+                        <span>{kpi.originLabel}</span>
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs text-[var(--ug-text-muted)] sm:hidden">
                     {kpi.context}
                   </div>
                 </div>
 
-                <div className="flex flex-col items-end md:items-baseline md:flex-row md:flex-wrap gap-1 md:gap-2.5 shrink-0">
-                  <span className="text-xl sm:text-2xl md:text-[28px] font-semibold tracking-tight text-[var(--ug-text-primary)] tabular-nums leading-none">
+                <div className="flex flex-col items-end sm:items-baseline sm:flex-row sm:flex-wrap gap-1 sm:gap-2 shrink-0">
+                  <span className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--ug-text-primary)] tabular-nums leading-none">
                     {kpi.value}
                   </span>
                   {kpi.delta && (
-                    <span className={`text-xs font-medium tabular-nums shrink-0 ${deltaTextClass}`}>
+                    <span className={`text-xs font-semibold tabular-nums shrink-0 ${deltaTextClass}`}>
                       {kpi.delta}
                     </span>
                   )}
                 </div>
 
-                <div className="hidden md:block text-xs text-[var(--ug-text-muted)] truncate">
+                <div className="hidden sm:block text-xs text-[var(--ug-text-muted)] truncate">
                   {kpi.context}
                 </div>
-              </button>
+
+                {hasTooltip && gsTooltipOpen && (
+                  <div
+                    role="tooltip"
+                    onClick={(e) => e.stopPropagation()}
+                    className="absolute left-2 right-2 top-full mt-1.5 z-40 rounded-xl border border-[var(--ug-border)] ug-surface-elevated p-3 shadow-2xl text-xs space-y-1.5 ug-fade-in"
+                  >
+                    <div className="font-semibold text-[var(--ug-text-primary)]">
+                      {effectiveGrowthScore.missing.length > 0
+                        ? "O que falta para atingir 100/100:"
+                        : "Score máximo atingido!"}
+                    </div>
+                    {effectiveGrowthScore.missing.length > 0 ? (
+                      <ul className="list-disc pl-4 space-y-1 text-[11px] text-[var(--ug-text-secondary)] leading-snug">
+                        {effectiveGrowthScore.missing.map((reason, idx) => (
+                          <li key={idx}>{simplifyTechnicalText(reason, uiMode)}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-[11px] text-[var(--ug-success-fg)]">
+                        Segurança, credenciais e todos os 5 pilares em 100%.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
@@ -761,13 +976,7 @@ export function HomeWorkspace({
                   <button
                     type="button"
                     disabled={isBusy}
-                    onClick={() => {
-                      if (item.execActionId) {
-                        handleActionDecision(item.execActionId, "EXECUTE");
-                      } else {
-                        onNavigate(item.targetView);
-                      }
-                    }}
+                    onClick={() => void handleOpenPriorityExecution(item)}
                     className={`self-start sm:self-auto min-h-[32px] px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 shrink-0 transition ${isPrimary
                         ? "bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm"
                         : "border border-[var(--ug-border-subtle)] hover:border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)]"
@@ -787,6 +996,15 @@ export function HomeWorkspace({
           </div>
         )}
       </section>
+
+      {/* 3.5 PAINEL COMPACTO DOS 3 SQUADS DE AGENTES NA VISÃO GERAL */}
+      <AgentSquadsCompactPanel
+        agentsData={agentsData}
+        approvalsData={approvalsData}
+        apiFetch={apiFetch}
+        onReload={onReload}
+        showNotice={showNotice}
+      />
 
       {/* 4. ASK UNION COMPACTO — Barra discreta + resposta sob demanda em Drawer */}
       <section aria-label="Ask Union — Assistente executivo" className="space-y-2">
@@ -977,9 +1195,120 @@ export function HomeWorkspace({
       <BusinessHealthAndScoreDrawer
         open={healthDrawerOpen}
         onClose={() => setHealthDrawerOpen(false)}
-        commandCenter={commandCenterData}
+        commandCenter={{
+          ...(commandCenterData || {}),
+          growth_score: {
+            ...gs,
+            score: effectiveGrowthScore.score,
+            missing_to_100: effectiveGrowthScore.missing,
+          },
+        }}
         uiMode={uiMode}
       />
+
+      {/* MODAL DE EXECUÇÃO EM TEMPO REAL DE PRIORIDADES */}
+      <ModalShell
+        open={execModalState.open}
+        onClose={() => {
+          if (!execModalState.running) {
+            setExecModalState((prev) => ({ ...prev, open: false }));
+          }
+        }}
+        title={execModalState.item?.what || "Execução de Ação Prioritária"}
+        subtitle="Progresso em tempo real e resultado auditável no workspace"
+        icon={
+          execModalState.running ? (
+            <Loader2 className="w-4 h-4 text-[var(--ug-accent-fg)] animate-spin" aria-hidden="true" />
+          ) : execModalState.error ? (
+            <XCircle className="w-4 h-4 text-[var(--ug-danger-fg)]" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-[var(--ug-success-fg)]" aria-hidden="true" />
+          )
+        }
+        maxWidthClass="max-w-lg"
+        closeLabel="Fechar painel de execução"
+      >
+        <div className="space-y-4 text-xs">
+          <div className="space-y-2 rounded-xl bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] p-3.5">
+            {[
+              "Validando contexto multi-tenant e regras do workspace",
+              "Executando ação no motor autônomo Python",
+              "Registrando trilha de auditoria e atualizando indicadores",
+            ].map((stepLabel, idx) => {
+              const isDone = !execModalState.error && execModalState.stepIndex > idx;
+              const isCurrent = execModalState.running && execModalState.stepIndex === idx;
+              return (
+                <div key={stepLabel} className="flex items-center gap-2.5">
+                  {isDone ? (
+                    <CheckCircle2 className="w-4 h-4 text-[var(--ug-success-fg)] shrink-0" aria-hidden="true" />
+                  ) : isCurrent ? (
+                    <Loader2 className="w-4 h-4 text-[var(--ug-accent-fg)] animate-spin shrink-0" aria-hidden="true" />
+                  ) : (
+                    <span className="w-4 h-4 rounded-full border border-[var(--ug-border)] inline-block shrink-0" aria-hidden="true" />
+                  )}
+                  <span
+                    className={
+                      isDone
+                        ? "text-[var(--ug-text-primary)] font-medium"
+                        : isCurrent
+                          ? "text-[var(--ug-accent-fg)] font-medium"
+                          : "text-[var(--ug-text-muted)]"
+                    }
+                  >
+                    {stepLabel}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          {execModalState.error && (
+            <div role="alert" className="p-3 rounded-xl bg-red-500/12 border border-red-500/35 text-[var(--ug-danger-fg)]">
+              {execModalState.error}
+            </div>
+          )}
+
+          {execModalState.result && (
+            <div className="space-y-3 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border)] p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[var(--ug-success-fg)]">Execução concluída</span>
+                <OriginBadge origin="REAL" />
+              </div>
+              <p className="text-sm text-[var(--ug-text-primary)] font-medium leading-snug">
+                {execModalState.result.message}
+              </p>
+              {execModalState.result.result && typeof execModalState.result.result === "object" && (
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[var(--ug-border-subtle)]">
+                  {Object.entries(execModalState.result.result)
+                    .filter(([, v]) => ["string", "number", "boolean"].includes(typeof v))
+                    .slice(0, 6)
+                    .map(([k, v]) => (
+                      <div key={k} className="px-2.5 py-1.5 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)]">
+                        <div className="text-[10px] uppercase tracking-wide text-[var(--ug-text-muted)]">
+                          {translateEnumLabel(k, k)}
+                        </div>
+                        <div className="font-semibold text-[var(--ug-text-primary)] truncate tabular-nums">
+                          {String(v)}
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              disabled={execModalState.running}
+              onClick={() => setExecModalState((prev) => ({ ...prev, open: false }))}
+              className="min-h-[36px] px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold transition"
+            >
+              {execModalState.running ? "Processando..." : "Concluir"}
+            </button>
+          </div>
+        </div>
+      </ModalShell>
     </div>
   );
 }

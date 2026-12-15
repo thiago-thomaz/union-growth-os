@@ -59,7 +59,13 @@ export function BusinessHealthAndScoreDrawer({
             </h3>
             <div className="flex items-center gap-2">
               <OriginBadge origin="REAL" />
-              <span className="text-base font-semibold text-[var(--ug-accent-fg)] tabular-nums">
+              <span
+                className={`text-base font-semibold tabular-nums ${
+                  (gs.penalties || []).length > 0 || Number(gs.score || 0) < 90
+                    ? "text-[var(--ug-warning-fg)]"
+                    : "text-[var(--ug-success-fg)]"
+                }`}
+              >
                 {gs.score}/{gs.max_score || 100}
               </span>
             </div>
@@ -84,11 +90,24 @@ export function BusinessHealthAndScoreDrawer({
             </p>
           )}
 
-          {(gs.next_actions_to_improve || []).length > 0 && (
-            <div className="space-y-1">
-              <div className="text-xs font-semibold text-[var(--ug-success-fg)]">Como melhorar sua nota agora:</div>
+          {(gs.penalties || []).length > 0 && (
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1">
+              <div className="text-xs font-semibold text-[var(--ug-warning-fg)]">
+                Descontos aplicados por pendências ativas:
+              </div>
               <ul className="list-disc pl-4 space-y-0.5 text-xs text-[var(--ug-text-secondary)]">
-                {gs.next_actions_to_improve.map((n: string, i: number) => (
+                {gs.penalties.map((p: any, i: number) => (
+                  <li key={p.code || i}>{p.label}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {((gs.missing_to_100 || gs.next_actions_to_improve) || []).length > 0 && (
+            <div className="space-y-1">
+              <div className="text-xs font-semibold text-[var(--ug-success-fg)]">O que falta para atingir 100/100:</div>
+              <ul className="list-disc pl-4 space-y-0.5 text-xs text-[var(--ug-text-secondary)]">
+                {(gs.missing_to_100 || gs.next_actions_to_improve).map((n: string, i: number) => (
                   <li key={i}>{simplifyTechnicalText(n, uiMode)}</li>
                 ))}
               </ul>

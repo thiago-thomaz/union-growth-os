@@ -1062,8 +1062,14 @@ def list_agents(user: User = Depends(get_current_user), db: Session = Depends(ge
     tenant = _get_tenant_or_404(db, tid)
     logs = db.query(AgentExecutionLog).filter(AgentExecutionLog.tenant_id == tid).all()
     counts: dict[str, int] = {}
+    today_counts: dict[str, int] = {}
+    today_utc = datetime.now(timezone.utc).date()
     for lg in logs:
         counts[lg.agent_id] = counts.get(lg.agent_id, 0) + 1
+        if lg.created_at:
+            dt = lg.created_at.replace(tzinfo=timezone.utc) if lg.created_at.tzinfo is None else lg.created_at
+            if dt.date() == today_utc:
+                today_counts[lg.agent_id] = today_counts.get(lg.agent_id, 0) + 1
 
     status_info = MultiProviderAIAdapter.resolve_provider_status()
     agent_settings = get_tenant_agent_settings(tenant)
@@ -1083,6 +1089,7 @@ def list_agents(user: User = Depends(get_current_user), db: Session = Depends(ge
                     "max_retries": int(ag_cfg.get("max_retries", 2)),
                 },
                 "executions_count": counts.get(aid, 0),
+                "executions_today": today_counts.get(aid, 0),
                 "active_provider": status_info["active_provider"],
                 "ai_audit": AGENT_AI_CAPABILITY_AUDIT.get(aid, {}),
             }

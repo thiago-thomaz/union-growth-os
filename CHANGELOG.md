@@ -1,5 +1,15 @@
 # Changelog — UNION GROWTH OS
 
+## [2.13.0 — QA REFINEMENT, UNIFIED HOME & 3 SQUADS] — 2026-12-15
+
+### Correções de QA & Consistência UX
+- **Avatar & Iniciais (`UnionGrowthOSPortal.tsx`)**: Remoção de sufixo de cargo antes de extrair primeiro nome e último sobrenome (`"Thiago Thomaz"` → `"TT"` em vez de `"TE"`).
+- **Lógica Realista do Growth Score (`phase23_growth_platform.py`, `HomeWorkspace.tsx`, `GrowthCommandCenter.tsx`)**: Desconto proporcional quando há Pendência de Segurança P0 ativa (`-10 pts`) ou credenciais oficiais pendentes (`-5 pts`), exibindo estado `• Atenção` em âmbar com tooltip detalhando o que falta para atingir `100/100`.
+- **Navegação Unificada (`navigation.ts`, `UnionGrowthOSPortal.tsx`, `app/visao-geral`, `app/dashboard-executivo`, `app/dashboard`)**: Unificação de `Visão geral` e `Dashboard Executivo` sob `Início → Visão geral` (`/visao-geral`), mantendo `/dashboard` e `/dashboard-executivo` compatíveis com redirecionamento transparente sem quebra de links.
+- **Menu de Usuário & Sidebar Limpa (`UnionGrowthOSPortal.tsx`)**: Alternador de tema e botão `Sair da Conta` concentrados no dropdown superior direito (`TT Thiago`); rodapé da sidebar enxuto com card clicável do perfil (`Thiago Thomaz • Proprietário • v2.13.0`) apontando para `/configuracoes`, além de badge dinâmico de agentes ativos ao lado de `Inteligência Artificial`.
+- **Painel Compacto dos 3 Squads na Visão geral (`AgentSquadsSection.tsx`, `HomeWorkspace.tsx`, `routes.py`)**: Bloco horizontal `Operação Autônoma (12 Agentes)` logo abaixo de `Prioridades` com bolinhas de status (`ativo`, `aguardando aprovação`, `pausado`), contagem real `executions_today` e Drawer lateral rápido para pausar/ativar, executar agora e ver logs.
+- **Interatividade P0 & Prioridades (`UnionGrowthOSPortal.tsx`, `HomeWorkspace.tsx`)**: Banner P0 abre Modal rápido de atualização de senha na própria tela (removendo banner + toast após salvar) e botões `Executar` em `Prioridades` abrem Modal de execução em tempo real exibindo progresso e resultado auditável antes de fechar.
+
 ## [2.12.0 — EXECUTIVE DASHBOARD & 3 SQUADS WORKSPACE] — 2026-12-15
 
 ### Novo Dashboard Executivo Principal (`/dashboard`)

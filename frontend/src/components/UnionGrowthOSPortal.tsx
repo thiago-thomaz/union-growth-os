@@ -83,10 +83,6 @@ const MyWorkHub = dynamic(
   () => import("@/components/MyWorkHub").then((m) => m.MyWorkHub),
   { loading: () => <PortalChunkFallback /> }
 );
-const ExecutiveDashboardWorkspace = dynamic(
-  () => import("@/components/ExecutiveDashboardWorkspace").then((m) => m.ExecutiveDashboardWorkspace),
-  { loading: () => <PortalChunkFallback /> }
-);
 const AITeamAndGovernanceView = dynamic(
   () => import("@/components/AITeamAndGovernanceView").then((m) => m.AITeamAndGovernanceView),
   { loading: () => <PortalChunkFallback /> }
@@ -192,12 +188,15 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
   const [currentPwdInput, setCurrentPwdInput] = useState("");
   const [newPwdInput, setNewPwdInput] = useState("");
   const [confirmPwdInput, setConfirmPwdInput] = useState("");
+  const [showModalNewPwd, setShowModalNewPwd] = useState(false);
   const [pwdSaving, setPwdSaving] = useState(false);
   const [pwdError, setPwdError] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [authError, setAuthError] = useState("");
 
-  const [activeMenu, setActiveMenu] = useState<MenuId>(initialView || "overview");
+  const normalizedInitialView: MenuId =
+    initialView === "dashboard" ? "overview" : initialView || "overview";
+  const [activeMenu, setActiveMenu] = useState<MenuId>(normalizedInitialView);
   const [loading, setLoading] = useState(false);
   const [toastState, setToastState] = useState<{ message: string; tone: ToastTone }>({
     message: "",
@@ -208,7 +207,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
   // FASE 22 — UX/UI Navigation, Theme, Command Center, Onboarding, Help & Table Filters
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [expandedArea, setExpandedArea] = useState<AreaId | null>(initialView === "settings" ? "gestao" : "inicio");
+  const [expandedArea, setExpandedArea] = useState<AreaId | null>(normalizedInitialView === "settings" ? "gestao" : "inicio");
   const [themeMode, setThemeMode] = useState<"dark" | "light">("dark");
   const [themeReady, setThemeReady] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
@@ -407,7 +406,11 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
         "Content-Type": "application/json",
         ...(options.headers as Record<string, string>),
       };
-      if (token) headers["Authorization"] = `Bearer ${token}`;
+      const effectiveToken =
+        (typeof window !== "undefined" ? localStorage.getItem("ug_token") : null) || token;
+      if (effectiveToken && !headers["Authorization"]) {
+        headers["Authorization"] = `Bearer ${effectiveToken}`;
+      }
       if (activeTenantId) headers["X-Tenant-Id"] = String(activeTenantId);
       const res = await fetch(path, { ...options, headers });
       if (!res.ok) {
@@ -737,12 +740,16 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
     setThemeReady(true);
     const savedOb = localStorage.getItem("ug_onboarding_dismissed");
     if (savedOb === "1") setOnboardingDismissed(true);
-    const curPath = window.location.pathname.replace(/\/+$/, "");
+    const curPath = window.location.pathname.replace(/\/+$/, "") || "/";
     if (!initialView && curPath === "/configuracoes") {
       setActiveMenu("settings");
       setExpandedArea("gestao");
-    } else if (!initialView && curPath === "/dashboard") {
-      setActiveMenu("dashboard");
+    } else if (curPath === "/dashboard" || curPath === "/dashboard-executivo") {
+      setActiveMenu("overview");
+      setExpandedArea("inicio");
+      window.history.replaceState(null, "", "/visao-geral");
+    } else if (!initialView && curPath === "/visao-geral") {
+      setActiveMenu("overview");
       setExpandedArea("inicio");
     }
     try {
@@ -819,7 +826,8 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
   }, [meData?.active_tenant, marketingData?.personas, activeTenantId, lastSyncedTenantId, cfFocusTheme]);
 
   const navigateTo = useCallback((viewId: LegacyMenuId) => {
-    const normalized: LegacyMenuId = viewId === "calendar" ? "social" : viewId;
+    const normalized: LegacyMenuId =
+      viewId === "calendar" ? "social" : viewId === "dashboard" ? "overview" : viewId;
     setActiveMenu(normalized);
     setMobileMenuOpen(false);
     setProfileMenuOpen(false);
@@ -830,9 +838,20 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
       const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
       if (normalized === "settings" && currentPath !== "/configuracoes") {
         window.history.replaceState(null, "", "/configuracoes");
-      } else if (normalized === "dashboard" && currentPath !== "/dashboard") {
-        window.history.replaceState(null, "", "/dashboard");
-      } else if (normalized !== "settings" && normalized !== "dashboard" && (currentPath === "/configuracoes" || currentPath === "/dashboard")) {
+      } else if (
+        normalized === "overview" &&
+        currentPath !== "/" &&
+        currentPath !== "/visao-geral"
+      ) {
+        window.history.replaceState(null, "", "/visao-geral");
+      } else if (
+        normalized !== "settings" &&
+        normalized !== "overview" &&
+        (currentPath === "/configuracoes" ||
+          currentPath === "/visao-geral" ||
+          currentPath === "/dashboard" ||
+          currentPath === "/dashboard-executivo")
+      ) {
         window.history.replaceState(null, "", "/");
       }
     }
@@ -914,12 +933,31 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
     [approvalsData, systemAlerts]
   );
 
+  const cleanFullName = useMemo(
+    () => String(meData?.user?.full_name || "Executivo").split(/\s+[—–]\s+/)[0].trim(),
+    [meData?.user?.full_name]
+  );
+
   const userInitials = useMemo(() => {
-    const parts = String(meData?.user?.full_name || "UG").trim().split(/\s+/).filter(Boolean);
+    const parts = cleanFullName.replace(/[^\p{L}\s]/gu, " ").trim().split(/\s+/).filter(Boolean);
     if (parts.length === 0) return "UG";
     if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
     return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-  }, [meData?.user?.full_name]);
+  }, [cleanFullName]);
+
+  const { activeAgentsCount, totalAgentsCount } = useMemo(() => {
+    const rawList: any[] = Array.isArray(agentsData)
+      ? agentsData
+      : Array.isArray(agentsData?.agents)
+        ? agentsData.agents
+        : [];
+    const total = rawList.length || 12;
+    if (rawList.length === 0) return { activeAgentsCount: 12, totalAgentsCount: 12 };
+    const active = rawList.filter(
+      (ag: any) => ag?.enabled !== false && String(ag?.autonomy_mode || "").toUpperCase() !== "PAUSED"
+    ).length;
+    return { activeAgentsCount: active, totalAgentsCount: total };
+  }, [agentsData]);
 
   const handleToggleUiMode = async () => {
     const nextMode = uiMode === "SIMPLE" ? "ADVANCED" : "SIMPLE";
@@ -1063,16 +1101,26 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
           new_password: newPwdInput,
         }),
       });
-      if (res?.new_access_token && typeof window !== "undefined") {
-        localStorage.setItem("ug_token", res.new_access_token);
-        setToken(res.new_access_token);
-      }
+      setMeData((prev: any) =>
+        prev?.user ? { ...prev, user: { ...prev.user, must_change_password: false } } : prev
+      );
       setCurrentPwdInput("");
       setNewPwdInput("");
       setConfirmPwdInput("");
+      setShowModalNewPwd(false);
       setPasswordModalOpen(false);
-      await loadAllActiveData();
-      showNotice(res?.message || "Senha atualizada e sessões anteriores revogadas com sucesso.");
+      if (res?.new_access_token) {
+        if (typeof window !== "undefined") {
+          localStorage.setItem("ug_token", res.new_access_token);
+        }
+        setToken(res.new_access_token);
+      } else {
+        await loadAllActiveData();
+      }
+      showNotice(
+        res?.message || "Senha administrativa atualizada e Pendência de Segurança P0 resolvida com sucesso.",
+        "success"
+      );
     } catch (err: any) {
       setPwdError(err?.message || "Não foi possível alterar a senha.");
     } finally {
@@ -1093,7 +1141,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
               <div className="text-sm font-semibold tracking-tight text-[var(--ug-text-primary)]">
                 UNION GROWTH OS
               </div>
-              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.12.0"} • Central Executiva</div>
+              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.13.0"} • Central Executiva</div>
             </div>
           </div>
           <button
@@ -1535,6 +1583,14 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                         {pendingWorkCount}
                       </span>
                     )}
+                    {!sidebarCollapsed && area.id === "ia" && (
+                      <span
+                        title={`${activeAgentsCount} de ${totalAgentsCount} agentes ativos`}
+                        className="px-1.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/15 text-[var(--ug-accent-fg)] tabular-nums"
+                      >
+                        {activeAgentsCount}/{totalAgentsCount}
+                      </span>
+                    )}
                   </button>
 
                   {!sidebarCollapsed && visibleSubs.length > 0 && (
@@ -1635,75 +1691,39 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
           </div>
         </nav>
 
-        <div className="px-3 py-2.5 border-t border-[var(--ug-border-subtle)] text-xs">
-          {sidebarCollapsed ? (
-            <div className="flex flex-col items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setThemeMode((prev) => (prev === "dark" ? "light" : "dark"))}
-                aria-label={themeMode === "dark" ? "Ativar Modo Claro" : "Ativar Modo Escuro"}
-                title={themeMode === "dark" ? "Ativar Modo Claro" : "Ativar Modo Escuro"}
-                className="min-w-[32px] min-h-[32px] p-1.5 rounded-lg hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] flex items-center justify-center transition"
-              >
-                {themeMode === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-              </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                title="Sair da Conta"
-                aria-label="Sair da Conta"
-                className="min-w-[32px] min-h-[32px] p-1.5 rounded-lg hover:bg-red-500/15 text-[var(--ug-text-muted)] hover:text-[var(--ug-danger-fg)] flex items-center justify-center transition"
-              >
-                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-xs font-medium text-[var(--ug-text-primary)] truncate">
-                  {String(meData?.user?.full_name || "Executivo").split(" — ")[0]}
+        <div className="px-2.5 py-2.5 border-t border-[var(--ug-border-subtle)] text-xs">
+          <button
+            id="ug-sidebar-profile-card"
+            type="button"
+            onClick={() => navigateTo("settings")}
+            title="Abrir Configurações do Workspace"
+            aria-label={`Configurações do workspace — ${cleanFullName} • v${versionInfo?.version || "2.13.0"}`}
+            className={`w-full rounded-lg hover:bg-[var(--ug-surface-hover)] text-left transition flex items-center ${
+              sidebarCollapsed ? "justify-center p-1.5" : "justify-between gap-2 px-2.5 py-2"
+            }`}
+          >
+            {sidebarCollapsed ? (
+              <span className="h-7 w-7 rounded-full bg-indigo-600/20 text-[var(--ug-accent-fg)] font-semibold text-xs flex items-center justify-center">
+                {userInitials}
+              </span>
+            ) : (
+              <>
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-xs font-medium text-[var(--ug-text-primary)] truncate">
+                    {cleanFullName}
+                  </div>
+                  <div className="text-[11px] text-[var(--ug-text-muted)] truncate">
+                    {translateEnumLabel(
+                      meData?.user?.role,
+                      meData?.user?.role === "owner" ? "Proprietário" : meData?.user?.role
+                    )}{" "}
+                    • <span className="font-mono">v{versionInfo?.version || "2.13.0"}</span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5 text-xs text-[var(--ug-text-muted)] truncate">
-                  <span>{translateEnumLabel(meData?.user?.role, meData?.user?.role === "owner" ? "Proprietário" : meData?.user?.role)}</span>
-                  <span>•</span>
-                  <button
-                    id="ug-version-badge-btn"
-                    type="button"
-                    onClick={() => {
-                      closeAllOverlays("release");
-                      setReleaseDrawerOpen(true);
-                    }}
-                    aria-label={`Versão ${versionInfo?.version || "2.12.0"} — Abrir histórico de releases`}
-                    className="font-mono hover:text-[var(--ug-text-primary)] hover:underline transition"
-                  >
-                    v{versionInfo?.version || "2.12.0"}
-                    <span className="sr-only"> • {versionInfo?.environment_label || "PRODUCTION"}</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-0.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setThemeMode((prev) => (prev === "dark" ? "light" : "dark"))}
-                  aria-label={themeMode === "dark" ? "Ativar Modo Claro" : "Ativar Modo Escuro"}
-                  title={themeMode === "dark" ? "Ativar Modo Claro" : "Ativar Modo Escuro"}
-                  className="min-w-[30px] min-h-[30px] p-1.5 rounded-md hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] flex items-center justify-center transition"
-                >
-                  {themeMode === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  title="Sair da Conta"
-                  aria-label="Sair da Conta"
-                  className="min-w-[30px] min-h-[30px] p-1.5 rounded-md hover:bg-red-500/15 text-[var(--ug-text-muted)] hover:text-[var(--ug-danger-fg)] flex items-center justify-center transition"
-                >
-                  <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          )}
+                <Settings className="w-3.5 h-3.5 text-[var(--ug-text-muted)] shrink-0" aria-hidden="true" />
+              </>
+            )}
+          </button>
         </div>
       </aside>
 
@@ -1748,7 +1768,6 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
 
             <div className="flex items-center gap-1.5 shrink-0">
               {/* Badge discreto de ambiente Real vs. Simulação (evita duplicação no /dashboard que possui seletor próprio) */}
-              {activeMenu !== "dashboard" && (
               <span
                 id="ug-env-mode-badge"
                 title={
@@ -1768,7 +1787,6 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                 />
                 <span>{isSimulationEnv ? "Modo Simulação" : "Modo Produção"}</span>
               </span>
-              )}
 
               {/* 1. Busca Global (Ctrl+K) */}
               <button
@@ -1895,7 +1913,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                     {userInitials}
                   </span>
                   <span className="hidden sm:inline font-medium text-[var(--ug-text-primary)] max-w-[110px] truncate">
-                    {meData?.user?.full_name?.split(" ")[0] || "Conta"}
+                    {cleanFullName.split(/\s+/)[0] || "Conta"}
                   </span>
                   <ChevronDown className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" aria-hidden="true" />
                 </button>
@@ -1908,10 +1926,10 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                   >
                     <div className="px-2.5 py-2 border-b border-[var(--ug-border-subtle)] space-y-0.5">
                       <div className="font-semibold text-[var(--ug-text-primary)] truncate">
-                        {meData?.user?.full_name}
+                        {cleanFullName}
                       </div>
                       <div className="text-xs text-[var(--ug-text-muted)] truncate">
-                        {meData?.active_tenant?.brand_name || "Workspace"} • v{versionInfo?.version || "2.12.0"}
+                        {meData?.active_tenant?.brand_name || "Workspace"} • v{versionInfo?.version || "2.13.0"}
                       </div>
                     </div>
 
@@ -2020,7 +2038,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                         <History className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" />
                         <span>Notas de versão</span>
                       </span>
-                      <span className="font-mono text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.12.0"}</span>
+                      <span className="font-mono text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.13.0"}</span>
                     </button>
 
                     <div className="my-1 border-t border-[var(--ug-border-subtle)]" />
@@ -2105,43 +2123,6 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
               areaId={currentAreaConfig.id}
               integrationsData={integrationsData}
               onNavigate={navigateTo}
-            />
-          )}
-
-          {activeMenu === "dashboard" && (
-            <ExecutiveDashboardWorkspace
-              meData={meData}
-              activeTenantId={activeTenantId}
-              onSelectTenant={(nextId) => {
-                if (nextId !== activeTenantId) {
-                  clearTenantScopedState();
-                  setActiveTenantId(nextId);
-                }
-              }}
-              overviewData={overviewData}
-              ceoData={ceoData}
-              crmData={crmData}
-              financeData={financeData}
-              mbDashboard={mbDashboard}
-              seoData={seoData}
-              calendarData={calendarData}
-              contentFactoryItems={contentFactoryItems}
-              analyticsAttrData={analyticsAttrData}
-              integrationsData={integrationsData}
-              approvalsData={approvalsData}
-              systemAlerts={systemAlerts}
-              agentsData={agentsData}
-              auditData={auditData}
-              aiEnginesConfig={aiEnginesConfig}
-              resourceCosts={resourceCosts}
-              versionInfo={versionInfo}
-              themeMode={themeMode}
-              onToggleTheme={() => setThemeMode((prev) => (prev === "dark" ? "light" : "dark"))}
-              loading={loading}
-              apiFetch={apiFetch}
-              onReload={loadAllActiveData}
-              onNavigate={navigateTo}
-              showNotice={showNotice}
             />
           )}
 
@@ -2703,15 +2684,41 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
               <label htmlFor="ug-modal-new-pwd" className="block text-[var(--ug-text-secondary)] font-medium mb-1">
                 Nova Senha Forte (mín. 10 caracteres)
               </label>
-              <input
-                id="ug-modal-new-pwd"
-                type="password"
-                autoComplete="new-password"
-                required
-                value={newPwdInput}
-                onChange={(e) => setNewPwdInput(e.target.value)}
-                className="ug-input"
-              />
+              <div className="relative">
+                <input
+                  id="ug-modal-new-pwd"
+                  type={showModalNewPwd ? "text" : "password"}
+                  autoComplete="new-password"
+                  required
+                  value={newPwdInput}
+                  onChange={(e) => setNewPwdInput(e.target.value)}
+                  className="ug-input pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowModalNewPwd((v) => !v)}
+                  aria-label={showModalNewPwd ? "Ocultar nova senha" : "Mostrar nova senha"}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
+                >
+                  {showModalNewPwd ? <EyeOff className="w-3.5 h-3.5" aria-hidden="true" /> : <Eye className="w-3.5 h-3.5" aria-hidden="true" />}
+                </button>
+              </div>
+              {newPwdInput.length > 0 && (
+                <div className="mt-1.5 flex items-center gap-2 text-[11px] text-[var(--ug-text-muted)]">
+                  <div className="flex-1 h-1 rounded-full bg-[var(--ug-surface-2)] overflow-hidden">
+                    <div
+                      className={`h-full transition-all ${
+                        newPwdInput.length >= 12 && /[A-Z]/.test(newPwdInput) && /\d/.test(newPwdInput) && /[^A-Za-z0-9]/.test(newPwdInput)
+                          ? "w-full bg-emerald-500"
+                          : newPwdInput.length >= 10
+                            ? "w-2/3 bg-sky-500"
+                            : "w-1/3 bg-amber-500"
+                      }`}
+                    />
+                  </div>
+                  <span>{newPwdInput.length >= 10 ? "Segura" : "Mín. 10 caract."}</span>
+                </div>
+              )}
             </div>
             <div>
               <label htmlFor="ug-modal-confirm-pwd" className="block text-[var(--ug-text-secondary)] font-medium mb-1">

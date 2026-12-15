@@ -20,7 +20,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.core.security import sanitize_text
+from app.core.security import sanitize_text, user_must_change_password
 from app.services.plans_and_audit import record_audit_log
 from app.models.entities import (
     AIEngineConfigurationRecord,
@@ -111,6 +111,7 @@ def _collect_real_snapshot(db: Session, tenant: Tenant) -> dict[str, Any]:
     ceo_tasks = db.query(CEODelegatedTask).filter(CEODelegatedTask.tenant_id == tid).all()
     brand_versions = db.query(BrandVersionRecord).filter(BrandVersionRecord.tenant_id == tid).order_by(BrandVersionRecord.id.desc()).all()
     activities = db.query(CRMActivity).filter(CRMActivity.tenant_id == tid).all()
+    users = db.query(User).filter(User.tenant_id == tid, User.is_active == True).all()  # noqa: E712
 
     return {
         "kpis": kpis,
@@ -141,6 +142,7 @@ def _collect_real_snapshot(db: Session, tenant: Tenant) -> dict[str, Any]:
         "ceo_tasks": ceo_tasks,
         "brand_versions": brand_versions,
         "activities": activities,
+        "users": users,
     }
 
 
@@ -166,6 +168,7 @@ def compute_growth_score_and_health(db: Session, tenant: Tenant, snap: dict[str,
     alerts = s["alerts"]
     ai_execs = s["ai_execs"]
     ceo_tasks = s["ceo_tasks"]
+    users = s.get("users") or []
 
     connected_intgs = [
         i
@@ -317,9 +320,53 @@ def compute_growth_score_and_health(db: Session, tenant: Tenant, snap: dict[str,
     p4_crm = (7 if real_leads else 0) + (7 if qualified_leads else 0) + (6 if real_deals else 0)
     p5_gov = 6 + (7 if active_rules else 0) + (7 if (real_rev > 0 or feedbacks) else 0)  # +6 base pela trava FREE_ONLY e audit trail nativo
 
-    total_score = max(0, min(100, p1_brand + p2_seo + p3_mkt + p4_crm + p5_gov))
+    raw_score = max(0, min(100, p1_brand + p2_seo + p3_mkt + p4_crm + p5_gov))
+
+    # Descontos proporcionais por pendências críticas reais (segurança P0 e credenciais oficiais pendentes)
+    has_p0_password = any(user_must_change_password(u) for u in users)
+    has_critical_security_alert = any(
+        ((a.severity or "").upper() in ("CRITICAL", "HIGH"))
+        and (
+            "p0" in (a.title or "").lower()
+            or "senha" in (a.title or "").lower()
+            or "seguran" in (a.title or "").lower()
+        )
+        for a in open_alerts
+    )
+    has_p0_security = has_p0_password or has_critical_security_alert
+
+    pending_cred_intgs = [
+        i
+        for i in integrations
+        if i.provider_key != "google_pagespeed_insights"
+        and (i.status or "").upper() in ("PENDING", "CREDENCIAIS_AUSENTES", "NEEDS_CREDENTIALS", "ERROR")
+    ]
+    has_cred_alert = any("credencia" in (a.title or "").lower() for a in open_alerts)
+    has_pending_credentials = has_cred_alert or len(pending_cred_intgs) > 0 or len(connected_intgs) == 0
+
+    penalties: list[dict[str, Any]] = []
+    penalty_pts = 0
+    if has_p0_security:
+        penalties.append({
+            "code": "P0_SECURITY",
+            "points": 10,
+            "label": "Pendência de Segurança P0: atualizar senha administrativa padrão (-10 pts).",
+        })
+        penalty_pts += 10
+    if has_pending_credentials:
+        penalties.append({
+            "code": "PENDING_CREDENTIALS",
+            "points": 5,
+            "label": "Credenciais oficiais obrigatórias pendentes (Google/Meta/WhatsApp/IA) (-5 pts).",
+        })
+        penalty_pts += 5
+
+    total_score = max(0, min(100, raw_score - penalty_pts))
+    score_status = "Crítico" if total_score < 50 else ("Atenção" if (penalties or total_score < 90) else "Saudável")
 
     limitations = []
+    if has_p0_security:
+        limitations.append("Pendência de Segurança P0 ativa: atualize sua senha administrativa padrão.")
     if not has_domain:
         limitations.append("Site/domínio da empresa ainda não informado para auditoria técnica SEO real.")
     if not connected_intgs:
@@ -338,6 +385,8 @@ def compute_growth_score_and_health(db: Session, tenant: Tenant, snap: dict[str,
     ]
 
     next_improve = []
+    for p in penalties:
+        next_improve.append(p["label"])
     if not has_domain or not latest_seo:
         next_improve.append("Cadastrar URL do site e rodar auditoria SEO ao vivo (+6 a +14 pts).")
     if not personas or not campaigns:
@@ -346,14 +395,26 @@ def compute_growth_score_and_health(db: Session, tenant: Tenant, snap: dict[str,
         next_improve.append("Gerar lote inicial na Fábrica de Conteúdo (+8 pts).")
     if not real_leads:
         next_improve.append("Registrar ou importar os primeiros leads com LGPD (+14 pts).")
-    if not connected_intgs:
+    if not connected_intgs and not has_pending_credentials:
         next_improve.append("Conectar integração analítica (GA4/Search Console) quando desejar telemetria externa.")
+
+    missing_to_100 = list(next_improve)
+    if p1_brand < 20 and not has_domain:
+        pass  # já incluído acima
+    elif p1_brand < 20 and len(missing_to_100) < 5:
+        missing_to_100.append(f"Completar Identidade, Marca & Persona ({20 - p1_brand} pts restantes).")
+    if p5_gov < 20 and len(missing_to_100) < 5:
+        missing_to_100.append(f"Ativar automações e registros financeiros/CS em Governança ({20 - p5_gov} pts restantes).")
 
     # Ajustar score de oportunidades após construir oportunidades abaixo
     growth_score = {
         "score": total_score,
+        "raw_score": raw_score,
         "max_score": 100,
-        "formula": "Soma transparente de 5 pilares auditáveis (0–20 pontos cada) baseados estritamente em registros reais do tenant.",
+        "status_label": score_status,
+        "penalties": penalties,
+        "missing_to_100": missing_to_100[:6],
+        "formula": "Soma de 5 pilares auditáveis (0–20 pts) com descontos proporcionais por pendências críticas de segurança P0 (-10 pts) e credenciais oficiais (-5 pts).",
         "components": components,
         "data_used": {
             "campaigns": len(campaigns),
@@ -365,9 +426,11 @@ def compute_growth_score_and_health(db: Session, tenant: Tenant, snap: dict[str,
             "connected_integrations": len(connected_intgs),
             "active_automations": len(active_rules),
             "competitors_tracked": len(competitors),
+            "p0_security_pending": has_p0_security,
+            "pending_credentials": has_pending_credentials,
         },
         "limitations": limitations,
-        "next_actions_to_improve": next_improve[:4],
+        "next_actions_to_improve": next_improve[:5],
     }
 
     return {

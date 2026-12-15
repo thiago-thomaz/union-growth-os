@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import os
 import sys
 import tempfile
@@ -338,11 +339,46 @@ def test_07_configuracoes_static_route_served(client: TestClient):
 
 
 def test_08_dashboard_static_route_served(client: TestClient):
-    """Confirma que a rota /dashboard responde 200 servindo dashboard.html quando o export existe."""
-    out_dash = BACKEND_DIR.parent / "frontend" / "out" / "dashboard.html"
-    if out_dash.exists():
-        resp = client.get("/dashboard")
-        assert resp.status_code == 200
-        assert "UNION GROWTH OS" in resp.text
+    """Confirma que rotas unificadas /visao-geral, /dashboard-executivo e /dashboard respondem 200 quando export existe."""
+    for path in ("/visao-geral", "/dashboard-executivo", "/dashboard"):
+        fname = path.strip("/") + ".html"
+        out_file = BACKEND_DIR.parent / "frontend" / "out" / fname
+        if out_file.exists():
+            resp = client.get(path)
+            assert resp.status_code == 200
+            assert "UNION GROWTH OS" in resp.text
+
+
+def test_09_growth_score_p0_penalty_and_agents_executions_today(client: TestClient):
+    """Confirma desconto no Growth Score quando há Pendência P0 ativa e presença de executions_today em /agents."""
+    tok, tid, email = _register(client, "gsp0")
+    cc_before = client.get("/api/v1/growth-os/command-center", headers=_h(tok))
+    assert cc_before.status_code == 200
+    gs_before = cc_before.json()["growth_score"]
+
+    # Ativa flag P0 no usuário do tenant e confirma desconto proporcional de -10 pontos
+    with SessionLocal() as db:
+        u = db.query(User).filter(User.tenant_id == tid, User.email == email).first()
+        assert u is not None
+        prefs = json.loads(u.preferences_json or "{}")
+        prefs["must_change_password"] = True
+        prefs["enforce_password_change_block"] = False
+        u.preferences_json = json.dumps(prefs)
+        db.commit()
+
+    cc_p0_res = client.get("/api/v1/growth-os/command-center", headers=_h(tok))
+    assert cc_p0_res.status_code == 200, cc_p0_res.text
+    cc_p0 = cc_p0_res.json()["growth_score"]
+    assert cc_p0["score"] <= gs_before["score"] - 10
+    assert any(p.get("code") == "P0_SECURITY" for p in cc_p0.get("penalties", []))
+    assert cc_p0.get("status_label") in ("Atenção", "Crítico")
+    assert len(cc_p0.get("missing_to_100", [])) > 0
+
+    ag_res = client.get("/api/v1/agents", headers=_h(tok))
+    assert ag_res.status_code == 200
+    agents = ag_res.json()["agents"]
+    assert len(agents) == 12
+    assert all("executions_today" in ag for ag in agents)
+
 
 

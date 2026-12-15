@@ -228,6 +228,15 @@ const ENUM_LABELS_PT: Record<string, string> = {
   ERRO_CONEXAO: "Erro de conexão",
   AUTHENTICATING: "Aguardando QR Code",
   WHATSAPP_EVOLUTION: "WhatsApp Conectado (Evolution)",
+  CONSISTENCY_SCORE: "Consistência da Marca",
+  CHECKED_ITEMS: "Itens Verificados",
+  LEADS_SCORED: "Leads Pontuados",
+  OVERALL_SCORE: "Nota SEO",
+  TARGET_URL: "URL Auditada",
+  TOTAL_GENERATED: "Peças Geradas",
+  TOTAL_TASKS: "Tarefas Geradas",
+  AUDIT_ID: "Auditoria",
+  BATCH_ID: "Lote",
 };
 
 const AGENT_FRIENDLY_NAMES: Record<string, string> = {

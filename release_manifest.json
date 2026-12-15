@@ -1,16 +1,40 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.12.0",
+  "current_version": "2.13.0",
   "semver": {
     "major": 2,
-    "minor": 12,
+    "minor": 13,
     "patch": 0
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.12.0",
-  "phase": "EXECUTIVE DASHBOARD & 3 SQUADS WORKSPACE",
+  "git_tag": "v2.13.0",
+  "phase": "QA REFINEMENT, UNIFIED HOME & 3 SQUADS",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.13.0",
+      "git_tag": "v2.13.0",
+      "release_date": "2026-12-15",
+      "phase": "QA REFINEMENT, UNIFIED HOME & 3 SQUADS",
+      "title": "Correções de QA v2.13.0: Avatar TT, Growth Score realista com P0, Visão geral unificada, 3 Squads e modais interativos",
+      "environment_default": "production",
+      "deploy_status": "PUBLISHED",
+      "features": [
+        "Unificação de Visão geral e Dashboard Executivo em uma única rota principal (/visao-geral) com redirecionamento limpo de /dashboard e /dashboard-executivo",
+        "Consolidação de Tema e Sair exclusivamente no dropdown superior do usuário e card discreto clicável para Configurações no rodapé da sidebar",
+        "Badge dinâmico de agentes ativos (ex.: 11/12) ao lado de Inteligência Artificial na sidebar",
+        "Painel compacto horizontal Operação Autônoma (12 Agentes) dividido nos 3 Squads (Receita, Crescimento e Operações) com Drawer lateral de controle e logs",
+        "Modal de execução em tempo real nos itens de Prioridades e melhoria do Modal rápido P0 de atualização de senha na própria tela"
+      ],
+      "fixes": [
+        "Correção da extração de iniciais no avatar superior direito (Thiago Thomaz -> TT em vez de TE)",
+        "Cálculo realista do Growth Score com desconto proporcional para Pendência P0 (-10 pts) e credenciais oficiais (-5 pts), exibindo Atenção em âmbar e tooltip do que falta para 100/100"
+      ],
+      "security_improvements": [
+        "Resolução imediata da Pendência de Segurança P0 no modal rápido com atualização automática do Growth Score e remoção do banner"
+      ],
+      "tests_summary": "pytest backend/tests/ -v + npx tsc --noEmit + npm run build + validação Chrome CDP E2E v2.13.0"
+    },
     {
       "version": "2.12.0",
       "git_tag": "v2.12.0",
