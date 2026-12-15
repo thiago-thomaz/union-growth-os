@@ -94,6 +94,15 @@ def test_01_evolution_risk_guard_ssrf_qr_generation_and_state_transition(client:
     """Exige ciência de risco explícita, bloqueia SSRF, gera QR Code Base64 e transita para CONECTADO ao parear."""
     tok, tid, _ = _register(client, "evo_qr")
 
+    # 0. Antes de gerar QR (inclusive após semeadura de catálogo PENDING_CREDENTIALS), estado deve ser DESCONECTADO
+    assert client.get("/api/v1/integrations", headers=_h(tok)).status_code == 200
+    with patch.object(settings, "EVOLUTION_API_URL", "https://evo.exemplo.projetosunion.cloud"), patch.object(
+        settings, "EVOLUTION_API_KEY", "evo-secret-key-test"
+    ):
+        pre_hub = client.get("/api/v1/local-leads/whatsapp/status", headers=_h(tok)).json()
+        assert pre_hub["evolution_status"]["connection_state"] == "DESCONECTADO"
+        assert pre_hub["evolution_status"]["qrcode_base64"] == ""
+
     # 1. Sem risk_acknowledged -> 400
     r_no_ack = client.post(
         "/api/v1/local-leads/whatsapp/evolution/connect",
@@ -133,6 +142,8 @@ def test_01_evolution_risk_guard_ssrf_qr_generation_and_state_transition(client:
                 },
             )
         if "/webhook/set/" in url and method == "POST":
+            wh_body = kw.get("json") or {}
+            assert isinstance(wh_body.get("webhook"), dict) and wh_body["webhook"].get("enabled") is True
             return _FakeResp(200, {"webhook": {"enabled": True}})
         if "/instance/fetchInstances" in url and method == "GET":
             return _FakeResp(200, [{"name": f"ugos-t{tid}", "ownerJid": "5514991234567@s.whatsapp.net", "profileName": "Oficina Conectada"}])
@@ -158,13 +169,19 @@ def test_01_evolution_risk_guard_ssrf_qr_generation_and_state_transition(client:
         assert cj["pairing_code"] == "ABCD-1234"
         assert "evo-secret-key-test" not in r_conn.text
 
-        # Simula escaneamento no celular -> estado muda para open
+        # Enquanto AGUARDANDO_QR, /whatsapp/status preserva o qrcode_base64 para resistir a reloads (F5)
+        hub_qr = client.get("/api/v1/local-leads/whatsapp/status", headers=_h(tok)).json()
+        assert hub_qr["evolution_status"]["connection_state"] == "AGUARDANDO_QR"
+        assert hub_qr["evolution_status"]["qrcode_base64"].startswith("data:image/png;base64,")
+
+        # Simula escaneamento no celular -> estado muda para open e limpa QR temporário
         evo_state["state"] = "open"
         r_st = client.get("/api/v1/local-leads/whatsapp/evolution/status", headers=_h(tok))
         assert r_st.status_code == 200
         sj = r_st.json()
         assert sj["connected"] is True
         assert sj["status"]["connection_state"] == "CONECTADO"
+        assert sj["status"]["qrcode_base64"] == ""
         assert sj["status"]["connected_number"] == "+5514991234567"
 
         # Status unificado do Hub inclui evolution_status conectado
@@ -356,6 +373,18 @@ def test_03_evolution_webhook_token_delivery_read_inbound_sair_and_isolation(cli
         json={"event": "MESSAGES_UPDATE", "data": {"key": {"id": f"EVO_WH_{RUN_SUFFIX}"}, "status": "READ"}},
     )
     assert r_read.status_code == 200 and r_read.json()["statuses_updated"] >= 1
+
+    # Atualização QRCODE_UPDATED via webhook armazena QR atualizado no status do tenant
+    with patch.object(settings, "EVOLUTION_API_URL", "https://evo.exemplo.projetosunion.cloud"), patch.object(
+        settings, "EVOLUTION_API_KEY", "evo-secret-key-test"
+    ):
+        r_qr_wh = client.post(
+            f"/api/v1/webhooks/evolution/{tid_a}?token={wh_token}",
+            json={"event": "QRCODE_UPDATED", "data": {"qrcode": {"base64": "YWJj", "pairingCode": "NEW-9999"}}},
+        )
+        assert r_qr_wh.status_code == 200 and r_qr_wh.json()["statuses_updated"] == 1
+        hub_after_qr = client.get("/api/v1/local-leads/whatsapp/status", headers=_h(tok_a)).json()
+        assert hub_after_qr["evolution_status"]["qrcode_base64"] == "data:image/png;base64,YWJj"
 
     # Resposta inbound SAIR gera opt-out automático
     r_in = client.post(

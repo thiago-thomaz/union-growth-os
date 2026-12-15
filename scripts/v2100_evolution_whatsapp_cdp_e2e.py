@@ -272,11 +272,15 @@ async def run_e2e(base_url: str, chrome_path: str, out_dir: Path, test_live_qr: 
                 report["checks"]["evolution_qr_tab_loaded"] = qr_tab_ok
                 assert qr_tab_ok, "Evolution QR tab did not load"
 
+                # Garantir zero campos de senha ou URL expostos por padrão contra autopreenchimento do navegador
+                pw_inputs = await cdp.evaluate("document.querySelectorAll('main form input[type=\"password\"], main form input[type=\"url\"]').length")
+                report["checks"]["no_autofill_credential_inputs_in_default_form"] = int(pw_inputs or 0) == 0
+
                 # Clicar sem marcar checkbox deve bloquear localmente e avisar claramente
                 await cdp.click_by_text("main button", "Gerar QR Code para Conectar")
                 risk_msg_ok = await cdp.wait_for_text(
                     "main",
-                    "Marque a confirmação de ciência de risco antes de gerar o QR Code.",
+                    "Marque a confirmação de ciência de risco",
                     timeout_s=5.0,
                 )
                 report["checks"]["risk_checkbox_guard_ui"] = risk_msg_ok

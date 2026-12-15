@@ -1,16 +1,38 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.10.0",
+  "current_version": "2.10.1",
   "semver": {
     "major": 2,
     "minor": 10,
-    "patch": 0
+    "patch": 1
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.10.0",
-  "phase": "EVOLUTION API V2 QR CODE & WHATSAPP",
+  "git_tag": "v2.10.1",
+  "phase": "EVOLUTION QR CODE UX & AUTOFILL FIX",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.10.1",
+      "git_tag": "v2.10.1",
+      "release_date": "2026-12-15",
+      "phase": "EVOLUTION QR CODE UX & AUTOFILL FIX",
+      "title": "Correção definitiva da tela QR Code Evolution API (bloqueio de autopreenchimento, estado inicial honesto, persistência/rotação de QR e webhook v2.3.7)",
+      "environment_default": "production",
+      "deploy_status": "PUBLISHED",
+      "features": [
+        "Persistência e renovação automática do QR Code ativo enquanto a instância aguarda pareamento (sobrevive a recarregamentos de página)",
+        "Aviso e erro inline diretamente acima do botão Gerar QR Code para Conectar e destaque visual automático na caixinha de ciência de risco"
+      ],
+      "fixes": [
+        "Removidos inputs customizados ocultos de dentro do formulário padrão de 1 clique, eliminando o autopreenchimento de e-mail/senha pelo navegador",
+        "Corrigido estado inicial quando whatsapp_evolution nasce como PENDING_CREDENTIALS no catálogo (agora exibe Pronto para gerar QR Code em vez de Aguardando leitura do QR Code)",
+        "Corrigidas colunas de IntegrationConnection (category, scopes_json) na criação sem pré-semeadura e envelope webhook JSON exigido pela Evolution API v2.3.7"
+      ],
+      "security_improvements": [
+        "Formulário avançado externo isolado com autoComplete=new-password e atributos anti-autofill, só montado sob demanda do operador"
+      ],
+      "tests_summary": "pytest backend/tests/ -v (101+ testes) + tsc --noEmit + npm run build + validação Chrome E2E com QR Code real em produção"
+    },
     {
       "version": "2.10.0",
       "git_tag": "v2.10.0",

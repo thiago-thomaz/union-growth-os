@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import secrets
+import time
 import urllib.parse
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
@@ -977,6 +978,9 @@ class EvolutionWhatsAppProvider(WhatsAppProvider):
                             "profile_name": str(data.get("profile_name") or "").strip(),
                             "connection_state": str(data.get("connection_state") or "").lower().strip(),
                             "risk_acknowledged": bool(data.get("risk_acknowledged")),
+                            "qrcode_base64": str(data.get("qrcode_base64") or ""),
+                            "pairing_code": str(data.get("pairing_code") or ""),
+                            "qr_generated_at": int(data.get("qr_generated_at") or 0),
                             "source": "TENANT_INTEGRATION_VAULT",
                         }
                 except Exception:
@@ -995,6 +999,9 @@ class EvolutionWhatsAppProvider(WhatsAppProvider):
                 "profile_name": "",
                 "connection_state": "",
                 "risk_acknowledged": False,
+                "qrcode_base64": "",
+                "pairing_code": "",
+                "qr_generated_at": 0,
                 "source": "SERVER_ENVIRONMENT",
             }
         return {}
@@ -1025,10 +1032,11 @@ class EvolutionWhatsAppProvider(WhatsAppProvider):
                 tenant_id=self.tenant_id,
                 provider_key="whatsapp_evolution",
                 provider_name="WhatsApp QR Code (Evolution API v2)",
-                auth_type="QR_CODE_SESSION",
+                category="Mensageria & Comercial",
                 status=status_val,
                 account_identifier=inst,
-                scopes_summary="whatsapp:qrcode,whatsapp:send,whatsapp:webhook",
+                scopes_json=json.dumps(["whatsapp:qrcode", "whatsapp:send", "whatsapp:webhook"], ensure_ascii=False),
+                masked_credentials_preview=mask_secret(inst) if inst else "",
                 encrypted_credentials=enc,
                 last_tested_at=now,
                 last_error=last_error[:400],
@@ -1084,7 +1092,7 @@ class EvolutionWhatsAppProvider(WhatsAppProvider):
         elif connected:
             state = "CONECTADO"
             state_label = "WhatsApp conectado (Evolution API v2)"
-        elif raw_status in ("PENDING_CREDENTIALS", "AUTHENTICATING", "CONNECTING") or c_state == "connecting":
+        elif raw_status in ("AUTHENTICATING", "CONNECTING") or c_state == "connecting":
             state = "AGUARDANDO_QR"
             state_label = "Aguardando leitura do QR Code"
         elif raw_status == "ERROR":
@@ -1115,6 +1123,8 @@ class EvolutionWhatsAppProvider(WhatsAppProvider):
             "connected_number": str(self._creds.get("connected_number") or ""),
             "profile_name": str(self._creds.get("profile_name") or ""),
             "risk_acknowledged": bool(self._creds.get("risk_acknowledged")),
+            "qrcode_base64": str(self._creds.get("qrcode_base64") or "") if state == "AGUARDANDO_QR" else "",
+            "pairing_code": str(self._creds.get("pairing_code") or "") if state == "AGUARDANDO_QR" else "",
             "last_error": (self._row.last_error or "") if self._row else "",
             "last_tested_at": self._row.last_tested_at.isoformat() if (self._row and self._row.last_tested_at) else None,
             "webhook_url": webhook_url,
@@ -1130,11 +1140,13 @@ class EvolutionWhatsAppProvider(WhatsAppProvider):
                 f"{api_url}/webhook/set/{urllib.parse.quote(inst)}",
                 headers=self._headers(api_key),
                 json={
-                    "enabled": True,
-                    "url": wh_url,
-                    "webhook_by_events": False,
-                    "webhook_base64": False,
-                    "events": ["QRCODE_UPDATED", "CONNECTION_UPDATE", "MESSAGES_UPSERT", "MESSAGES_UPDATE", "SEND_MESSAGE"],
+                    "webhook": {
+                        "enabled": True,
+                        "url": wh_url,
+                        "webhookByEvents": False,
+                        "webhookBase64": False,
+                        "events": ["QRCODE_UPDATED", "CONNECTION_UPDATE", "MESSAGES_UPSERT", "MESSAGES_UPDATE", "SEND_MESSAGE"],
+                    }
                 },
             )
         except Exception as exc:
@@ -1268,20 +1280,28 @@ class EvolutionWhatsAppProvider(WhatsAppProvider):
                     state = _extract_evo_state(r_st.json()) or "close"
 
                 if state != "open" and not qr_b64:
-                    r_conn = client.get(
-                        f"{target_url}/instance/connect/{urllib.parse.quote(inst)}",
-                        headers=self._headers(target_key),
-                    )
-                    if r_conn.status_code == 200:
-                        con_j = r_conn.json()
-                        state = _extract_evo_state(con_j) or state
-                        qr_b64 = _normalize_qr_data_url(con_j.get("base64") or (con_j.get("qrcode") or {}).get("base64"))
-                        pairing_code = str(con_j.get("pairingCode") or "")
-                        code_str = str(con_j.get("code") or "")
+                    for _attempt in range(2):
+                        r_conn = client.get(
+                            f"{target_url}/instance/connect/{urllib.parse.quote(inst)}",
+                            headers=self._headers(target_key),
+                        )
+                        if r_conn.status_code == 200:
+                            con_j = r_conn.json()
+                            state = _extract_evo_state(con_j) or state or "connecting"
+                            qr_b64 = _normalize_qr_data_url(con_j.get("base64") or (con_j.get("qrcode") or {}).get("base64"))
+                            pairing_code = str(con_j.get("pairingCode") or (con_j.get("qrcode") or {}).get("pairingCode") or "")
+                            code_str = str(con_j.get("code") or (con_j.get("qrcode") or {}).get("code") or "")
+                            if qr_b64 or pairing_code or state == "open":
+                                break
+                        time.sleep(0.4)
 
                 num_fmt, prof = ("", "")
                 if state == "open":
                     num_fmt, prof = self._fetch_instance_profile(client, target_url, target_key, inst)
+                    qr_b64 = ""
+                    pairing_code = ""
+                elif qr_b64 or pairing_code:
+                    state = "connecting"
 
                 self._sync_webhook(client, target_url, target_key, inst, wh_secret)
 
@@ -1294,6 +1314,9 @@ class EvolutionWhatsAppProvider(WhatsAppProvider):
                     "profile_name": prof,
                     "connection_state": state,
                     "risk_acknowledged": True,
+                    "qrcode_base64": qr_b64 if state != "open" else "",
+                    "pairing_code": pairing_code if state != "open" else "",
+                    "qr_generated_at": int(time.time()) if qr_b64 else 0,
                 }
                 db_st = "CONNECTED" if state == "open" else "AUTHENTICATING"
                 self._upsert_connection(creds_dict=creds_save, status_val=db_st, last_error="", actor=actor)
@@ -1353,6 +1376,9 @@ class EvolutionWhatsAppProvider(WhatsAppProvider):
                     if self._row:
                         saved = dict(self._creds)
                         saved["connection_state"] = "close"
+                        saved["qrcode_base64"] = ""
+                        saved["pairing_code"] = ""
+                        saved["qr_generated_at"] = 0
                         saved.pop("source", None)
                         saved.pop("custom_server", None)
                         if not self._creds.get("custom_server"):
@@ -1365,8 +1391,33 @@ class EvolutionWhatsAppProvider(WhatsAppProvider):
                 state = _extract_evo_state(r.json()) or "close"
                 num_fmt = str(self._creds.get("connected_number") or "")
                 prof = str(self._creds.get("profile_name") or "")
+                qr_b64 = str(self._creds.get("qrcode_base64") or "")
+                p_code = str(self._creds.get("pairing_code") or "")
+                qr_ts = int(self._creds.get("qr_generated_at") or 0)
                 if state == "open":
                     num_fmt, prof = self._fetch_instance_profile(client, api_url, api_key, inst)
+                    qr_b64 = ""
+                    p_code = ""
+                    qr_ts = 0
+                elif state == "connecting" and (not qr_b64 or (time.time() - qr_ts) > 40):
+                    r_conn = client.get(
+                        f"{api_url}/instance/connect/{urllib.parse.quote(inst)}",
+                        headers=self._headers(api_key),
+                    )
+                    if r_conn.status_code == 200:
+                        con_j = r_conn.json()
+                        new_qr = _normalize_qr_data_url(con_j.get("base64") or (con_j.get("qrcode") or {}).get("base64"))
+                        new_pc = str(con_j.get("pairingCode") or (con_j.get("qrcode") or {}).get("pairingCode") or "")
+                        if new_qr:
+                            qr_b64 = new_qr
+                            qr_ts = int(time.time())
+                        if new_pc:
+                            p_code = new_pc
+                elif state == "close":
+                    qr_b64 = ""
+                    p_code = ""
+                    qr_ts = 0
+
                 if self._row:
                     saved = {
                         "api_url": str(self._creds.get("api_url") or "") if self._creds.get("custom_server") else "",
@@ -1377,10 +1428,20 @@ class EvolutionWhatsAppProvider(WhatsAppProvider):
                         "profile_name": prof,
                         "connection_state": state,
                         "risk_acknowledged": bool(self._creds.get("risk_acknowledged")),
+                        "qrcode_base64": qr_b64,
+                        "pairing_code": p_code,
+                        "qr_generated_at": qr_ts,
                     }
-                    db_st = "CONNECTED" if state == "open" else "AUTHENTICATING"
+                    db_st = "CONNECTED" if state == "open" else ("PENDING_CREDENTIALS" if state == "close" else "AUTHENTICATING")
                     self._upsert_connection(creds_dict=saved, status_val=db_st, last_error="")
-                return {"ok": True, "connected": state == "open", "state": state, "status": self.get_status()}
+                return {
+                    "ok": True,
+                    "connected": state == "open",
+                    "state": state,
+                    "qrcode_base64": qr_b64,
+                    "pairing_code": p_code,
+                    "status": self.get_status(),
+                }
         except Exception as exc:
             return {"ok": False, "connected": False, "state": "error", "message": str(exc), "status": self.get_status()}
 
@@ -1540,8 +1601,25 @@ def process_evolution_webhook_payload(
         st = str((data or {}).get("state") or "").lower().strip()
         if st:
             creds["connection_state"] = st
+            if st in ("open", "close"):
+                creds["qrcode_base64"] = ""
+                creds["pairing_code"] = ""
+                creds["qr_generated_at"] = 0
             row.encrypted_credentials = encrypt_secret(json.dumps(creds))
             row.status = "CONNECTED" if st == "open" else ("DISCONNECTED" if st == "close" else "AUTHENTICATING")
+            row.last_tested_at = now
+            statuses_updated += 1
+
+    elif event == "QRCODE_UPDATED":
+        qr_obj = (data or {}).get("qrcode") if isinstance((data or {}).get("qrcode"), dict) else (data or {})
+        qr_val = _normalize_qr_data_url(qr_obj.get("base64") or (data or {}).get("base64"))
+        if qr_val:
+            creds["connection_state"] = "connecting"
+            creds["qrcode_base64"] = qr_val
+            creds["pairing_code"] = str(qr_obj.get("pairingCode") or "")
+            creds["qr_generated_at"] = int(time.time())
+            row.encrypted_credentials = encrypt_secret(json.dumps(creds))
+            row.status = "AUTHENTICATING"
             row.last_tested_at = now
             statuses_updated += 1
 

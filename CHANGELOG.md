@@ -1,5 +1,12 @@
 # Changelog — UNION GROWTH OS
 
+## [2.10.1 — EVOLUTION QR CODE UX & AUTOFILL FIX] — 2026-12-15
+
+### Correção Definitiva de Geração & Exibição do QR Code (Evolution API v2)
+- **Bloqueio de Autopreenchimento de Senha/E-mail (`WhatsAppCentralWorkspace.tsx`)**: Inputs opcionais de servidor externo não ficam mais montados dentro do formulário padrão de 1 clique (só aparecem quando o operador ativa explicitamente o modo avançado externo, com proteção anti-autofill), impedindo Chrome/Edge de injetar e-mail de login na URL da Evolution API.
+- **Estado Inicial Honesto & Persistência de QR (`whatsapp_provider.py`, `WhatsAppCentralWorkspace.tsx`)**: Status `PENDING_CREDENTIALS` criado pela semeadura do catálogo agora exibe `Pronto para gerar QR Code` (`DESCONECTADO`) em vez de `AGUARDANDO_QR` falso; o QR Code gerado passa a persistir com renovação automática durante a espera (`QRCODE_UPDATED` + polling), sobrevivendo a recarregamentos.
+- **Compatibilidade Banco & Evolution v2.3.7 (`whatsapp_provider.py`)**: Corrigidas colunas válidas ao criar `IntegrationConnection` (`category`, `scopes_json`, `masked_credentials_preview`) e envelope `{"webhook": {...}}` no `/webhook/set/{inst}`.
+
 ## [2.10.0 — EVOLUTION API V2 QR CODE & WHATSAPP] — 2026-12-10
 
 ### WhatsApp Gratuito via QR Code (Evolution API v2.3.7 Isolada + Pareamento 1 Clique)
