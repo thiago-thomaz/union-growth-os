@@ -240,8 +240,11 @@ const AGENT_FRIENDLY_NAMES: Record<string, string> = {
   AGENT_07_GROWTH: "Growth & CRO",
   AGENT_08_SALES: "Vendas & CRM",
   AGENT_09_COMPETITIVE: "Inteligência Competitiva",
+  AGENT_10_FINANCE: "Financeiro & Performance",
   AGENT_10_CS: "Relacionamento & CS",
+  AGENT_11_CS: "Customer Success",
   AGENT_11_CFO: "AI CFO (Financeiro)",
+  AGENT_12_DATA_ANALYST: "Analista de Dados & Governança",
   AGENT_12_AUDIT: "Auditoria & Governança",
 };
 

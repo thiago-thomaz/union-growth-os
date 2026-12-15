@@ -1,5 +1,13 @@
 # Changelog — UNION GROWTH OS
 
+## [2.12.0 — EXECUTIVE DASHBOARD & 3 SQUADS WORKSPACE] — 2026-12-15
+
+### Novo Dashboard Executivo Principal (`/dashboard`)
+- **Header Executivo & Controles Globais (`ExecutiveDashboardWorkspace.tsx`, `app/dashboard/page.tsx`)**: Barra superior fixa com seletor de workspace multi-tenant, badge `Modo Produção` / `Modo Simulação` sincronizado ao razão financeiro, filtro temporal único (`Hoje`, `7d`, `30d`, `90d`), atalho para `/configuracoes` e alternador de tema.
+- **4 Hero KPI Cards (Visão 5s)**: `Receita Confirmada (R$)`, `Pipeline Ativo (R$)`, `Tráfego Orgânico` (honesto via status GA4/Search Console) e `Pulso da IA` com sparklines SVG minimalistas e sem dados fictícios.
+- **Motor de Receita & Atenção Executiva**: Gráfico `Receita Realizada vs. Meta/Projeção`, mini-funil `Lead → Qualificado → Proposta PDF → Fechado` com taxas de conversão entre etapas, e fila prioritária `Human-in-the-Loop` (máx. 4 pendências com `"Aprovar"`/`"Revisar"` ou estado positivo `"Operação autônoma em dia. Nenhuma aprovação pendente."`).
+- **Tração Orgânica & 3 Squads dos 12 Agentes**: Top 3 clusters SEO, próximas 2 entregas do calendário editorial e os 12 especialistas organizados em `Squad Receita`, `Squad Crescimento` e `Squad Operações` com Drawer lateral (`Ativo/Pausado`, `Executar Agora` e `Últimos logs`).
+
 ## [2.11.0 — UX REFACTOR, ONBOARDING & SETTINGS] — 2026-12-15
 
 ### Refatoração Completa de UX, Onboarding 3 Passos, `/configuracoes` Unificado & QA de Estados

@@ -336,3 +336,13 @@ def test_07_configuracoes_static_route_served(client: TestClient):
         assert resp.status_code == 200
         assert "UNION GROWTH OS" in resp.text
 
+
+def test_08_dashboard_static_route_served(client: TestClient):
+    """Confirma que a rota /dashboard responde 200 servindo dashboard.html quando o export existe."""
+    out_dash = BACKEND_DIR.parent / "frontend" / "out" / "dashboard.html"
+    if out_dash.exists():
+        resp = client.get("/dashboard")
+        assert resp.status_code == 200
+        assert "UNION GROWTH OS" in resp.text
+
+

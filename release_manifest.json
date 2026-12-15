@@ -1,16 +1,39 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.11.0",
+  "current_version": "2.12.0",
   "semver": {
     "major": 2,
-    "minor": 11,
+    "minor": 12,
     "patch": 0
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.11.0",
-  "phase": "UX REFACTOR, ONBOARDING & SETTINGS",
+  "git_tag": "v2.12.0",
+  "phase": "EXECUTIVE DASHBOARD & 3 SQUADS WORKSPACE",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.12.0",
+      "git_tag": "v2.12.0",
+      "release_date": "2026-12-15",
+      "phase": "EXECUTIVE DASHBOARD & 3 SQUADS WORKSPACE",
+      "title": "Novo Dashboard Executivo principal (/dashboard) integrando Receita/Funil, SEO/Editorial e 12 Agentes em 3 Squads",
+      "environment_default": "production",
+      "deploy_status": "PUBLISHED",
+      "features": [
+        "Barra executiva fixa em /dashboard com seletor de workspace ativo, badge Produção/Simulação, filtro temporal global (Hoje, 7d, 30d, 90d), Configurações e Tema",
+        "Linha 1 com 4 Hero KPI Cards (Receita Confirmada, Pipeline Ativo, Tráfego Orgânico, Pulso da IA) e sparklines SVG minimalistas",
+        "Linha 2 combinando Motor de Receita & Pipeline (Realizado vs Meta + funil Lead->Qualificado->Proposta PDF->Fechado) e fila Atenção Executiva Human-in-the-Loop",
+        "Linha 3 com Tração Orgânica & Calendário Editorial e 12 agentes agrupados em 3 Squads de 4 com Drawer lateral interativo"
+      ],
+      "fixes": [
+        "Mapeamento completo dos 12 IDs reais do AGENT_REGISTRY nos rótulos amigáveis em plainLanguage.ts",
+        "Evitada duplicação visual do badge Modo Produção no cabeçalho externo quando visualizando /dashboard"
+      ],
+      "security_improvements": [
+        "Separação contínua entre razão financeiro real vs simulação e aprovação humana com confirmation_token em 1 clique"
+      ],
+      "tests_summary": "pytest backend/tests/ -v (109 testes) + tsc --noEmit + npm run build + validação Chrome CDP E2E em /dashboard (1440x900, 768x1024, 390x844, 360x800)"
+    },
     {
       "version": "2.11.0",
       "git_tag": "v2.11.0",

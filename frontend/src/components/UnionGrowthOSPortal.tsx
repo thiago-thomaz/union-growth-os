@@ -83,6 +83,10 @@ const MyWorkHub = dynamic(
   () => import("@/components/MyWorkHub").then((m) => m.MyWorkHub),
   { loading: () => <PortalChunkFallback /> }
 );
+const ExecutiveDashboardWorkspace = dynamic(
+  () => import("@/components/ExecutiveDashboardWorkspace").then((m) => m.ExecutiveDashboardWorkspace),
+  { loading: () => <PortalChunkFallback /> }
+);
 const AITeamAndGovernanceView = dynamic(
   () => import("@/components/AITeamAndGovernanceView").then((m) => m.AITeamAndGovernanceView),
   { loading: () => <PortalChunkFallback /> }
@@ -733,9 +737,13 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
     setThemeReady(true);
     const savedOb = localStorage.getItem("ug_onboarding_dismissed");
     if (savedOb === "1") setOnboardingDismissed(true);
-    if (!initialView && window.location.pathname.replace(/\/+$/, "") === "/configuracoes") {
+    const curPath = window.location.pathname.replace(/\/+$/, "");
+    if (!initialView && curPath === "/configuracoes") {
       setActiveMenu("settings");
       setExpandedArea("gestao");
+    } else if (!initialView && curPath === "/dashboard") {
+      setActiveMenu("dashboard");
+      setExpandedArea("inicio");
     }
     try {
       const fav = JSON.parse(localStorage.getItem("ug_favorites") || "null");
@@ -822,7 +830,9 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
       const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
       if (normalized === "settings" && currentPath !== "/configuracoes") {
         window.history.replaceState(null, "", "/configuracoes");
-      } else if (normalized !== "settings" && currentPath === "/configuracoes") {
+      } else if (normalized === "dashboard" && currentPath !== "/dashboard") {
+        window.history.replaceState(null, "", "/dashboard");
+      } else if (normalized !== "settings" && normalized !== "dashboard" && (currentPath === "/configuracoes" || currentPath === "/dashboard")) {
         window.history.replaceState(null, "", "/");
       }
     }
@@ -1083,7 +1093,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
               <div className="text-sm font-semibold tracking-tight text-[var(--ug-text-primary)]">
                 UNION GROWTH OS
               </div>
-              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.11.0"} • Central Executiva</div>
+              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.12.0"} • Central Executiva</div>
             </div>
           </div>
           <button
@@ -1663,10 +1673,10 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                       closeAllOverlays("release");
                       setReleaseDrawerOpen(true);
                     }}
-                    aria-label={`Versão ${versionInfo?.version || "2.11.0"} — Abrir histórico de releases`}
+                    aria-label={`Versão ${versionInfo?.version || "2.12.0"} — Abrir histórico de releases`}
                     className="font-mono hover:text-[var(--ug-text-primary)] hover:underline transition"
                   >
-                    v{versionInfo?.version || "2.11.0"}
+                    v{versionInfo?.version || "2.12.0"}
                     <span className="sr-only"> • {versionInfo?.environment_label || "PRODUCTION"}</span>
                   </button>
                 </div>
@@ -1737,7 +1747,8 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              {/* Badge discreto de ambiente Real vs. Simulação */}
+              {/* Badge discreto de ambiente Real vs. Simulação (evita duplicação no /dashboard que possui seletor próprio) */}
+              {activeMenu !== "dashboard" && (
               <span
                 id="ug-env-mode-badge"
                 title={
@@ -1757,6 +1768,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                 />
                 <span>{isSimulationEnv ? "Modo Simulação" : "Modo Produção"}</span>
               </span>
+              )}
 
               {/* 1. Busca Global (Ctrl+K) */}
               <button
@@ -1899,7 +1911,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                         {meData?.user?.full_name}
                       </div>
                       <div className="text-xs text-[var(--ug-text-muted)] truncate">
-                        {meData?.active_tenant?.brand_name || "Workspace"} • v{versionInfo?.version || "2.11.0"}
+                        {meData?.active_tenant?.brand_name || "Workspace"} • v{versionInfo?.version || "2.12.0"}
                       </div>
                     </div>
 
@@ -2008,7 +2020,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                         <History className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" />
                         <span>Notas de versão</span>
                       </span>
-                      <span className="font-mono text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.11.0"}</span>
+                      <span className="font-mono text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.12.0"}</span>
                     </button>
 
                     <div className="my-1 border-t border-[var(--ug-border-subtle)]" />
@@ -2093,6 +2105,43 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
               areaId={currentAreaConfig.id}
               integrationsData={integrationsData}
               onNavigate={navigateTo}
+            />
+          )}
+
+          {activeMenu === "dashboard" && (
+            <ExecutiveDashboardWorkspace
+              meData={meData}
+              activeTenantId={activeTenantId}
+              onSelectTenant={(nextId) => {
+                if (nextId !== activeTenantId) {
+                  clearTenantScopedState();
+                  setActiveTenantId(nextId);
+                }
+              }}
+              overviewData={overviewData}
+              ceoData={ceoData}
+              crmData={crmData}
+              financeData={financeData}
+              mbDashboard={mbDashboard}
+              seoData={seoData}
+              calendarData={calendarData}
+              contentFactoryItems={contentFactoryItems}
+              analyticsAttrData={analyticsAttrData}
+              integrationsData={integrationsData}
+              approvalsData={approvalsData}
+              systemAlerts={systemAlerts}
+              agentsData={agentsData}
+              auditData={auditData}
+              aiEnginesConfig={aiEnginesConfig}
+              resourceCosts={resourceCosts}
+              versionInfo={versionInfo}
+              themeMode={themeMode}
+              onToggleTheme={() => setThemeMode((prev) => (prev === "dark" ? "light" : "dark"))}
+              loading={loading}
+              apiFetch={apiFetch}
+              onReload={loadAllActiveData}
+              onNavigate={navigateTo}
+              showNotice={showNotice}
             />
           )}
 

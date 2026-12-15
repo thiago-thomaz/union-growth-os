@@ -9,6 +9,7 @@ export type AreaId =
 
 export type LegacyMenuId =
   | "overview"
+  | "dashboard"
   | "my_work"
   | "all_resources"
   | "ai_team_overview"
@@ -73,11 +74,14 @@ export const PRIMARY_AREAS: AreaConfig[] = [
   {
     id: "inicio",
     label: "Início",
-    description: "Prioridades de hoje, metas, oportunidades e assistente ASK UNION.",
+    description: "Prioridades de hoje, metas, oportunidades e Dashboard Executivo.",
     defaultView: "overview",
-    primaryCtaLabel: "Meu Trabalho",
-    primaryCtaTarget: "my_work",
-    subtabs: [],
+    primaryCtaLabel: "Dashboard",
+    primaryCtaTarget: "dashboard",
+    subtabs: [
+      { id: "overview", label: "Visão geral", shortDesc: "Resumo rápido, prioridades e ASK UNION" },
+      { id: "dashboard", label: "Dashboard Executivo", shortDesc: "Painel completo de receita, SEO e 12 agentes em squads" },
+    ],
   },
   {
     id: "meu_trabalho",
@@ -160,7 +164,8 @@ export const PRIMARY_AREAS: AreaConfig[] = [
 ];
 
 export const RESOURCE_CATALOG: ResourceCatalogItem[] = [
-  { id: "overview", area: "inicio", category: "Início & Trabalho", legacyNum: "01", name: "Início — Workspace Executivo", description: "Prioridades de hoje, ASK UNION, metas e oportunidades reais.", keywords: ["inicio", "home", "dashboard", "visao geral", "kpis"], statusHint: "OPERATIONAL" },
+  { id: "overview", area: "inicio", category: "Início & Trabalho", legacyNum: "01", name: "Início — Workspace Executivo", description: "Prioridades de hoje, ASK UNION, metas e oportunidades reais.", keywords: ["inicio", "home", "visao geral", "kpis"], statusHint: "OPERATIONAL" },
+  { id: "dashboard", area: "inicio", category: "Início & Trabalho", legacyNum: "NEW", name: "Dashboard Executivo (/dashboard)", description: "Visão integrada em 12 colunas de Receita, Pipeline, SEO e 3 Squads de Agentes.", keywords: ["dashboard", "executivo", "squads", "funil", "trafego", "kpis"], statusHint: "OPERATIONAL" },
   { id: "my_work", area: "meu_trabalho", category: "Início & Trabalho", legacyNum: "NEW", name: "Trabalho", description: "Fila unificada de tarefas, aprovações, alertas e execuções da IA.", keywords: ["trabalho", "meu trabalho", "tarefas", "pendencias", "inbox", "acoes"], statusHint: "OPERATIONAL" },
   { id: "crm", area: "comercial", category: "Comercial", legacyNum: "13", name: "Leads & CRM", description: "Cadastro de leads com LGPD, qualificação e pontuação automática.", keywords: ["crm", "leads", "contatos", "lgpd", "scoring"], statusHint: "OPERATIONAL" },
   { id: "local_leads", area: "comercial", category: "Comercial", legacyNum: "13L", name: "Prospecção Inteligente", description: "Encontre empresas no Google Places oficial e fontes abertas com deduplicação e envio para CRM.", keywords: ["prospeccao", "empresas", "contatos", "google places", "openstreetmap", "lgpd", "oficinas"], statusHint: "OPERATIONAL" },
@@ -192,7 +197,7 @@ export const RESOURCE_CATALOG: ResourceCatalogItem[] = [
 ];
 
 export function getAreaForView(viewId: LegacyMenuId): AreaId {
-  if (viewId === "overview") return "inicio";
+  if (viewId === "overview" || viewId === "dashboard") return "inicio";
   if (viewId === "all_resources") return "todos_recursos";
   if (viewId === "calendar") return "marketing";
   for (const area of PRIMARY_AREAS) {
