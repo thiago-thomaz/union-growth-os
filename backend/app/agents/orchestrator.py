@@ -622,6 +622,36 @@ def get_tenant_autonomy_config(tenant: Tenant) -> dict[str, Any]:
     }
 
 
+def get_tenant_agent_settings(tenant: Tenant) -> dict[str, dict[str, Any]]:
+    """Retorna configurações por agente (ativo, modo simplificado e parâmetros avançados) com fallbacks seguros."""
+    try:
+        raw = json.loads(tenant.agent_autonomy_json or "{}")
+    except Exception:
+        raw = {}
+    saved_map = raw.get("_agent_settings", {}) if isinstance(raw.get("_agent_settings"), dict) else {}
+    autonomy_cfg = get_tenant_autonomy_config(tenant)
+    levels = autonomy_cfg["agent_autonomy"]
+
+    settings_map: dict[str, dict[str, Any]] = {}
+    for aid, meta in AGENT_REGISTRY.items():
+        lvl = int(levels.get(aid, 2))
+        default_mode = "AUTO" if lvl >= 3 else "APPROVAL"
+        cur = saved_map.get(aid, {}) if isinstance(saved_map.get(aid), dict) else {}
+        enabled = bool(cur.get("enabled", True))
+        mode = str(cur.get("autonomy_mode") or (default_mode if enabled else "PAUSED")).upper()
+        if mode not in ("AUTO", "APPROVAL", "PAUSED"):
+            mode = default_mode if enabled else "PAUSED"
+        settings_map[aid] = {
+            "enabled": enabled if mode != "PAUSED" else False,
+            "autonomy_mode": mode,
+            "temperature": float(cur.get("temperature", 0.4)),
+            "top_p": float(cur.get("top_p", 0.9)),
+            "cron_interval_seconds": int(cur.get("cron_interval_seconds", 3600)),
+            "max_retries": int(cur.get("max_retries", 2)),
+        }
+    return settings_map
+
+
 def get_effective_autonomy_level(tenant: Tenant, agent_id: str) -> int:
     cfg = get_tenant_autonomy_config(tenant)
     return cfg["agent_autonomy"].get(agent_id, int(tenant.autonomy_default_level or 2))

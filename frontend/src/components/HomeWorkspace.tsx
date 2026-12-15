@@ -13,10 +13,10 @@ import {
 } from "lucide-react";
 import { LegacyMenuId } from "@/lib/navigation";
 import { UIMode, simplifyTechnicalText } from "@/lib/plainLanguage";
-import { Drawer, OriginBadge } from "@/components/DesignSystem";
+import { Drawer, OriginBadge, SkeletonMetrics, SkeletonTable } from "@/components/DesignSystem";
 import { ExecutiveBarChart, ExecutiveFunnelChart } from "@/components/Charts";
 import { BusinessHealthAndScoreDrawer } from "@/components/GrowthCommandCenter";
-import { ProgressiveOnboardingWizard } from "@/components/BrandAndOnboardingHub";
+import { QuickOnboardingWizard } from "@/components/QuickOnboardingWizard";
 
 type PeriodWindow = "7D" | "30D" | "ALL";
 
@@ -45,7 +45,7 @@ export function HomeWorkspace({
   systemAlerts,
   contentFactoryItems,
   automationsData: _automationsData,
-  aiEnginesConfig: _aiEnginesConfig,
+  aiEnginesConfig,
   uiMode,
   showOnboardingWizard,
   setShowOnboardingWizard,
@@ -192,11 +192,11 @@ export function HomeWorkspace({
     const curFinTotals =
       period === "ALL"
         ? {
-            rev: baseRev > 0 ? baseRev : calcFin(curFin).rev,
-            cost: baseCost > 0 ? baseCost : calcFin(curFin).cost,
-            profit: baseRev > 0 || baseCost > 0 ? baseProfit : calcFin(curFin).profit,
-            hasImported: Boolean(financeData?.has_imported_revenue) || calcFin(curFin).hasImported || baseRev > 0,
-          }
+          rev: baseRev > 0 ? baseRev : calcFin(curFin).rev,
+          cost: baseCost > 0 ? baseCost : calcFin(curFin).cost,
+          profit: baseRev > 0 || baseCost > 0 ? baseProfit : calcFin(curFin).profit,
+          hasImported: Boolean(financeData?.has_imported_revenue) || calcFin(curFin).hasImported || baseRev > 0,
+        }
         : allRealFinRecords.length === 0
           ? { rev: 0, cost: 0, profit: 0, hasImported: false }
           : calcFin(curFin);
@@ -463,34 +463,34 @@ export function HomeWorkspace({
   const financialChartData =
     hasFinancialActivity
       ? [
-          {
-            key: "rev",
-            label: windowStats.revenueOrigin === "IMPORTED" ? "Receita importada" : "Receita",
-            value: windowStats.revenueBrl,
-            displayValue: formatBRL(windowStats.revenueBrl),
-            color: "var(--ug-chart-2)",
-          },
-          {
-            key: "cost",
-            label: "Custos",
-            value: windowStats.costBrl,
-            displayValue: formatBRL(windowStats.costBrl),
-            color: "var(--ug-chart-4)",
-          },
-          {
-            key: "profit",
-            label: "Resultado",
-            value: Math.max(0, windowStats.profitBrl),
-            displayValue: formatBRL(windowStats.profitBrl),
-            color: "var(--ug-chart-1)",
-          },
-        ]
+        {
+          key: "rev",
+          label: windowStats.revenueOrigin === "IMPORTED" ? "Receita importada" : "Receita",
+          value: windowStats.revenueBrl,
+          displayValue: formatBRL(windowStats.revenueBrl),
+          color: "var(--ug-chart-2)",
+        },
+        {
+          key: "cost",
+          label: "Custos",
+          value: windowStats.costBrl,
+          displayValue: formatBRL(windowStats.costBrl),
+          color: "var(--ug-chart-4)",
+        },
+        {
+          key: "profit",
+          label: "Resultado",
+          value: Math.max(0, windowStats.profitBrl),
+          displayValue: formatBRL(windowStats.profitBrl),
+          color: "var(--ug-chart-1)",
+        },
+      ]
       : (gs.components || []).slice(0, 4).map((c: any) => ({
-          key: c.pillar,
-          label: c.pillar,
-          value: Number(c.score || 0),
-          displayValue: `${c.score}/${c.max}`,
-        }));
+        key: c.pillar,
+        label: c.pillar,
+        value: Number(c.score || 0),
+        displayValue: `${c.score}/${c.max}`,
+      }));
 
   const submitAskUnion = async (customPrompt?: string) => {
     const q = (customPrompt ?? askInput).trim();
@@ -532,6 +532,15 @@ export function HomeWorkspace({
 
   const periodLabel = period === "7D" ? "Últimos 7 dias" : period === "30D" ? "Últimos 30 dias" : "Todo período";
 
+  if (!overviewData && !commandCenterData) {
+    return (
+      <div className="max-w-5xl mx-auto space-y-5 sm:space-y-6" aria-busy="true" aria-label="Carregando visão geral">
+        <SkeletonMetrics count={3} />
+        <SkeletonTable rows={4} cols={3} />
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-5xl mx-auto space-y-5 sm:space-y-6 ug-fade-in">
       {/* 1. ÁREA SUPERIOR — Título objetivo, Saudação, Data e Período */}
@@ -572,11 +581,10 @@ export function HomeWorkspace({
                 type="button"
                 aria-pressed={period === opt.id}
                 onClick={() => setPeriod(opt.id as PeriodWindow)}
-                className={`min-h-[30px] px-2.5 py-1 rounded-md font-medium transition ${
-                  period === opt.id
+                className={`min-h-[30px] px-2.5 py-1 rounded-md font-medium transition ${period === opt.id
                     ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-semibold"
                     : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
-                }`}
+                  }`}
               >
                 {opt.label}
               </button>
@@ -586,11 +594,36 @@ export function HomeWorkspace({
       </div>
 
       {showOnboardingWizard && (
-        <ProgressiveOnboardingWizard
+        <QuickOnboardingWizard
+          meData={meData}
+          aiEnginesConfig={aiEnginesConfig}
           apiFetch={apiFetch}
           onReload={onReload}
-          onNavigate={onNavigate}
-          onClose={() => setShowOnboardingWizard(false)}
+          onSkip={async () => {
+            const tid = meData?.active_tenant?.id;
+            if (tid && typeof window !== "undefined") {
+              localStorage.setItem(`ug_wizard_done_${tid}`, "1");
+            }
+            setShowOnboardingWizard(false);
+            try {
+              await apiFetch("/api/v1/tenants/current", {
+                method: "PUT",
+                body: JSON.stringify({
+                  onboarding_state: { quick_wizard_skipped: true },
+                }),
+              });
+            } catch {
+              // ignore non-critical preference save failure
+            }
+            showNotice("Configuração rápida adiada. Retome quando quiser em Configurações.");
+          }}
+          onComplete={() => {
+            const tid = meData?.active_tenant?.id;
+            if (tid && typeof window !== "undefined") {
+              localStorage.setItem(`ug_wizard_done_${tid}`, "1");
+            }
+            setShowOnboardingWizard(false);
+          }}
           showNotice={showNotice}
         />
       )}
@@ -618,14 +651,12 @@ export function HomeWorkspace({
                   </span>
                   {kpi.originLabel && (
                     <span
-                      className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${
-                        kpi.isImported ? "text-[var(--ug-info-fg)]" : "text-[var(--ug-text-muted)]"
-                      }`}
+                      className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${kpi.isImported ? "text-[var(--ug-info-fg)]" : "text-[var(--ug-text-muted)]"
+                        }`}
                     >
                       <span
-                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                          kpi.isImported ? "bg-sky-500" : "bg-[var(--ug-border-strong)]"
-                        }`}
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${kpi.isImported ? "bg-sky-500" : "bg-[var(--ug-border-strong)]"
+                          }`}
                         aria-hidden="true"
                       />
                       <span>{kpi.originLabel}</span>
@@ -699,17 +730,15 @@ export function HomeWorkspace({
               return (
                 <div
                   key={item.id}
-                  className={`px-4 sm:px-5 py-3.5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${
-                    isPrimary
+                  className={`px-4 sm:px-5 py-3.5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${isPrimary
                       ? "bg-[var(--ug-surface-2)] border-l-2 border-l-[var(--ug-accent)] hover:bg-[var(--ug-surface-hover)]"
                       : "hover:bg-[var(--ug-surface-hover)]"
-                  }`}
+                    }`}
                 >
                   <div className="flex items-start gap-3 min-w-0">
                     <span
-                      className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
-                        isPrimary ? "bg-[var(--ug-accent)]" : "bg-[var(--ug-border-strong)]"
-                      }`}
+                      className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${isPrimary ? "bg-[var(--ug-accent)]" : "bg-[var(--ug-border-strong)]"
+                        }`}
                       aria-hidden="true"
                     />
                     <div className="min-w-0 space-y-1">
@@ -739,11 +768,10 @@ export function HomeWorkspace({
                         onNavigate(item.targetView);
                       }
                     }}
-                    className={`self-start sm:self-auto min-h-[32px] px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 shrink-0 transition ${
-                      isPrimary
+                    className={`self-start sm:self-auto min-h-[32px] px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 shrink-0 transition ${isPrimary
                         ? "bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm"
                         : "border border-[var(--ug-border-subtle)] hover:border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)]"
-                    }`}
+                      }`}
                   >
                     {item.execActionId && (
                       <Play className={`w-3 h-3 ${isPrimary ? "text-white" : "text-[var(--ug-text-muted)]"}`} aria-hidden="true" />
@@ -781,11 +809,10 @@ export function HomeWorkspace({
           <button
             type="submit"
             disabled={askBusy}
-            className={`min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 shrink-0 transition ${
-              askInput.trim().length > 0
+            className={`min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 shrink-0 transition ${askInput.trim().length > 0
                 ? "bg-indigo-600 hover:bg-indigo-500 text-white"
                 : "border border-[var(--ug-border-subtle)] bg-[var(--ug-surface-2)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)]"
-            }`}
+              }`}
           >
             <Send className="w-3 h-3" aria-hidden="true" />
             <span>{askBusy ? "Analisando..." : "Perguntar"}</span>
@@ -841,22 +868,20 @@ export function HomeWorkspace({
                 <button
                   type="button"
                   onClick={() => setChartViewOverride("FUNNEL")}
-                  className={`px-2.5 py-1 rounded-md font-medium transition ${
-                    activeChartMode === "FUNNEL"
+                  className={`px-2.5 py-1 rounded-md font-medium transition ${activeChartMode === "FUNNEL"
                       ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)]"
                       : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
-                  }`}
+                    }`}
                 >
                   Funil
                 </button>
                 <button
                   type="button"
                   onClick={() => setChartViewOverride("FINANCE")}
-                  className={`px-2.5 py-1 rounded-md font-medium transition ${
-                    activeChartMode === "FINANCE"
+                  className={`px-2.5 py-1 rounded-md font-medium transition ${activeChartMode === "FINANCE"
                       ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)]"
                       : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
-                  }`}
+                    }`}
                 >
                   Financeiro
                 </button>

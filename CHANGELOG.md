@@ -1,5 +1,20 @@
 # Changelog — UNION GROWTH OS
 
+## [2.11.0 — UX REFACTOR, ONBOARDING & SETTINGS] — 2026-12-15
+
+### Refatoração Completa de UX, Onboarding 3 Passos, `/configuracoes` Unificado & QA de Estados
+- **Login & Cadastro Multi-Tenant (`UnionGrowthOSPortal.tsx`, `layout.tsx`)**:
+  - Script síncrono pré-hidratação em `layout.tsx` eliminando FOUC na alternância Dark/Light.
+  - Remoção de repetições do título na viewport e jargões internos; coluna institucional enxuta com 3 cards executivos.
+  - Botão de visualizar/ocultar senha, estado de loading, mensagens amigáveis, modal `"Esqueci minha senha"` (`POST /api/v1/auth/forgot-password`), indicador de força de senha no cadastro, aceite obrigatório LGPD e microcopy `"Ambiente multi-tenant isolado com criptografia ponta a ponta."`.
+- **Wizard Guiado de Primeiro Acesso (`QuickOnboardingWizard.tsx`, `HomeWorkspace.tsx`)**:
+  - Fluxo em 3 passos (Perfil do Negócio, Motor de IA & Custos com presets + validação de chave, Ativação de Módulos) com barra de progresso e opção `"Pular e configurar depois"`.
+- **Área Consolidada `/configuracoes` (`UnifiedSettingsWorkspace.tsx`, `app/configuracoes/page.tsx`)**:
+  - Organizada em 4 abas: `Workspace & Empresa`, `Motores de IA & Integrações`, `Agentes & Automações` e `Equipe & Segurança`, ocultando ajustes técnicos granulares sob acordeões/modais com Progressive Disclosure.
+- **Padronização QA & Isolamento Multi-Tenant (`DesignSystem.tsx`, `routes.py`, `ai_engines_hub.py`)**:
+  - `SkeletonMetrics` / `SkeletonTable`, `EmptyState`s padronizados em CRM, SEO e Auditoria, `ToastBanner` semântico (`success`/`warning`/`error`/`info`) e badge fixo no topo (`Modo Produção` vs `Modo Simulação`).
+  - Novas rotas seguras `/api/v1/team/users`, `/api/v1/team/invite`, `/api/v1/agents/{agent_id}/config` e `/api/v1/audit-logs/export` mantendo 100% de compatibilidade e fallbacks para tenants já cadastrados.
+
 ## [2.10.1 — EVOLUTION QR CODE UX & AUTOFILL FIX] — 2026-12-15
 
 ### Correção Definitiva de Geração & Exibição do QR Code (Evolution API v2)

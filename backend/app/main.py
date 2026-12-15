@@ -208,9 +208,17 @@ if FRONTEND_OUT_DIR.exists():
             or "wp-login" in lower_norm
         ):
             return JSONResponse(status_code=404, content={"detail": "Recurso não encontrado."})
-        target = FRONTEND_OUT_DIR / full_path
-        if full_path and target.exists() and target.is_file():
+        out_root = FRONTEND_OUT_DIR.resolve()
+        target = (FRONTEND_OUT_DIR / full_path).resolve()
+        if full_path and target.is_relative_to(out_root) and target.exists() and target.is_file():
             return FileResponse(str(target))
+        if normalized:
+            static_html = (FRONTEND_OUT_DIR / f"{normalized}.html").resolve()
+            if static_html.is_relative_to(out_root) and static_html.exists() and static_html.is_file():
+                return FileResponse(
+                    str(static_html),
+                    headers={"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache", "Expires": "0"},
+                )
         index_html = FRONTEND_OUT_DIR / "index.html"
         if index_html.exists():
             return FileResponse(

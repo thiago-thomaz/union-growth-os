@@ -51,14 +51,14 @@ export function StatusPill({
   label,
 }: {
   status:
-    | "EXECUTED"
-    | "PENDING"
-    | "BLOCKED"
-    | "FAILED"
-    | "SIMULATED"
-    | "SANDBOX"
-    | "NEEDS_CREDENTIALS"
-    | "RUNNING";
+  | "EXECUTED"
+  | "PENDING"
+  | "BLOCKED"
+  | "FAILED"
+  | "SIMULATED"
+  | "SANDBOX"
+  | "NEEDS_CREDENTIALS"
+  | "RUNNING";
   label?: string;
 }) {
   const cfg: Record<string, { cls: string; text: string; icon: React.ReactNode }> = {
@@ -270,9 +270,8 @@ export function MetricStrip({ items }: { items: MetricStripItem[] }) {
             {...(item.onClick ? { type: "button", onClick: item.onClick } : {})}
             title={item.calculationMethod || undefined}
             aria-label={item.calculationMethod ? `${item.label}: ${item.value}. ${item.calculationMethod}` : undefined}
-            className={`min-w-0 px-5 py-4 text-left space-y-2 transition ${spanLastOdd} ${
-              item.onClick ? "hover:bg-[var(--ug-surface-hover)] cursor-pointer" : ""
-            }`}
+            className={`min-w-0 px-5 py-4 text-left space-y-2 transition ${spanLastOdd} ${item.onClick ? "hover:bg-[var(--ug-surface-hover)] cursor-pointer" : ""
+              }`}
           >
             <div className="flex items-start justify-between gap-2 min-w-0">
               <span className="text-xs font-medium text-[var(--ug-text-muted)] leading-snug break-words min-w-0 inline-flex items-center gap-1.5">
@@ -384,21 +383,19 @@ export function FilterTabBar({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(t.id)}
-            className={`relative min-h-[38px] pb-2 pt-1.5 px-1 text-xs font-medium whitespace-nowrap inline-flex items-center gap-1.5 transition border-b-2 -mb-[1px] shrink-0 ${
-              active
+            className={`relative min-h-[38px] pb-2 pt-1.5 px-1 text-xs font-medium whitespace-nowrap inline-flex items-center gap-1.5 transition border-b-2 -mb-[1px] shrink-0 ${active
                 ? "border-[var(--ug-accent)] text-[var(--ug-text-primary)] font-semibold"
                 : "border-transparent text-[var(--ug-text-muted)] hover:text-[var(--ug-text-secondary)]"
-            }`}
+              }`}
           >
             {t.icon}
             <span>{t.label}</span>
             {typeof t.count === "number" && (
               <span
-                className={`px-2 py-0.5 rounded-full text-xs tabular-nums ${
-                  active
+                className={`px-2 py-0.5 rounded-full text-xs tabular-nums ${active
                     ? "bg-[var(--ug-accent-soft)] text-[var(--ug-accent-fg)]"
                     : "bg-[var(--ug-surface-2)] text-[var(--ug-text-muted)]"
-                }`}
+                  }`}
               >
                 {t.count}
               </span>
@@ -515,6 +512,43 @@ export function SkeletonCard({ lines = 3 }: { lines?: number }) {
       <div className="h-6 w-1/2 bg-[var(--ug-skeleton-strong)] rounded" />
       {Array.from({ length: Math.max(1, lines - 2) }).map((_, i) => (
         <div key={i} className="h-2.5 w-4/5 bg-[var(--ug-skeleton)] rounded" />
+      ))}
+    </div>
+  );
+}
+
+export function SkeletonTable({ rows = 4, cols = 4 }: { rows?: number; cols?: number }) {
+  return (
+    <div
+      className="ug-card rounded-2xl overflow-hidden animate-pulse"
+      aria-busy="true"
+      aria-label="Carregando tabela"
+    >
+      <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] flex items-center justify-between">
+        <div className="h-3.5 w-40 bg-[var(--ug-skeleton-strong)] rounded" />
+        <div className="h-3 w-20 bg-[var(--ug-skeleton)] rounded" />
+      </div>
+      <div className="divide-y divide-[var(--ug-border-subtle)] p-4 space-y-3">
+        {Array.from({ length: rows }).map((_, rIdx) => (
+          <div key={rIdx} className="grid gap-3 pt-2 first:pt-0" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+            {Array.from({ length: cols }).map((__, cIdx) => (
+              <div
+                key={cIdx}
+                className={`h-3 rounded ${cIdx === 0 ? "bg-[var(--ug-skeleton-strong)] w-4/5" : "bg-[var(--ug-skeleton)] w-3/4"}`}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function SkeletonMetrics({ count = 4 }: { count?: number }) {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      {Array.from({ length: count }).map((_, idx) => (
+        <SkeletonCard key={idx} lines={3} />
       ))}
     </div>
   );
@@ -655,15 +689,52 @@ export function Drawer({
   );
 }
 
-export function ToastBanner({ message, onClose }: { message: string; onClose: () => void }) {
+export type ToastTone = "success" | "warning" | "error" | "info";
+
+export function ToastBanner({
+  message,
+  tone = "success",
+  onClose,
+}: {
+  message: string;
+  tone?: ToastTone;
+  onClose: () => void;
+}) {
   if (!message) return null;
+  const resolvedTone: ToastTone =
+    tone !== "success"
+      ? tone
+      : /erro|falha|inválid|bloquead|não foi possível/i.test(message)
+        ? "error"
+        : /aviso|pendente|atenção|aguard/i.test(message)
+          ? "warning"
+          : "success";
+  const palette: Record<ToastTone, { border: string; icon: React.ReactNode }> = {
+    success: {
+      border: "border-emerald-500/40",
+      icon: <CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--ug-success-fg)]" aria-hidden="true" />,
+    },
+    warning: {
+      border: "border-amber-500/40",
+      icon: <AlertTriangle className="w-4 h-4 shrink-0 text-[var(--ug-warning-fg)]" aria-hidden="true" />,
+    },
+    error: {
+      border: "border-red-500/45",
+      icon: <ShieldAlert className="w-4 h-4 shrink-0 text-[var(--ug-danger-fg)]" aria-hidden="true" />,
+    },
+    info: {
+      border: "border-sky-500/40",
+      icon: <Info className="w-4 h-4 shrink-0 text-[var(--ug-info-fg)]" aria-hidden="true" />,
+    },
+  };
+  const cfg = palette[resolvedTone] || palette.success;
   return (
     <div
-      role="status"
-      aria-live="polite"
-      className="fixed bottom-5 right-5 z-50 max-w-md px-4 py-2.5 rounded-xl ug-surface-elevated text-[var(--ug-text-primary)] flex items-center gap-2.5 text-xs font-medium ug-fade-in"
+      role={resolvedTone === "error" ? "alert" : "status"}
+      aria-live={resolvedTone === "error" ? "assertive" : "polite"}
+      className={`fixed bottom-5 right-5 z-50 max-w-md px-4 py-2.5 rounded-xl ug-surface-elevated border ${cfg.border} text-[var(--ug-text-primary)] flex items-center gap-2.5 text-xs font-medium ug-fade-in`}
     >
-      <CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--ug-success-fg)]" aria-hidden="true" />
+      {cfg.icon}
       <span className="flex-1 leading-snug">{message}</span>
       <button
         type="button"

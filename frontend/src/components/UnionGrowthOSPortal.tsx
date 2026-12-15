@@ -30,6 +30,10 @@ import {
   Settings,
   History,
   Check,
+  Eye,
+  EyeOff,
+  Loader2,
+  ShieldCheck,
 } from "lucide-react";
 import {
   AreaId,
@@ -40,18 +44,18 @@ import {
 } from "@/lib/navigation";
 import {
   ModalShell,
-  SkeletonCard,
+  SkeletonMetrics,
+  SkeletonTable,
   ToastBanner,
+  ToastTone,
 } from "@/components/DesignSystem";
 import { translateEnumLabel } from "@/lib/plainLanguage";
 import { HomeWorkspace } from "@/components/HomeWorkspace";
 
 const PortalChunkFallback = () => (
-  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 py-2">
-    <SkeletonCard lines={3} />
-    <SkeletonCard lines={3} />
-    <SkeletonCard lines={3} />
-    <SkeletonCard lines={3} />
+  <div className="max-w-7xl mx-auto space-y-5 py-2" aria-busy="true" aria-label="Carregando módulo">
+    <SkeletonMetrics count={3} />
+    <SkeletonTable rows={4} cols={4} />
   </div>
 );
 
@@ -165,13 +169,20 @@ function AreaIcon({ areaId, className = "w-4 h-4" }: { areaId: AreaId; className
   }
 }
 
-export default function UnionGrowthOSPortal() {
+export default function UnionGrowthOSPortal({ initialView }: { initialView?: MenuId } = {}) {
   const [token, setToken] = useState<string>("");
   const [activeTenantId, setActiveTenantId] = useState<number | null>(null);
   const loadSeqRef = useRef(0);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [registerLgpdAccepted, setRegisterLgpdAccepted] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotBusy, setForgotBusy] = useState(false);
+  const [forgotFeedback, setForgotFeedback] = useState("");
   const [fullName, setFullName] = useState("");
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [currentPwdInput, setCurrentPwdInput] = useState("");
@@ -182,15 +193,20 @@ export default function UnionGrowthOSPortal() {
   const [companyName, setCompanyName] = useState("");
   const [authError, setAuthError] = useState("");
 
-  const [activeMenu, setActiveMenu] = useState<MenuId>("overview");
+  const [activeMenu, setActiveMenu] = useState<MenuId>(initialView || "overview");
   const [loading, setLoading] = useState(false);
-  const [toast, setToast] = useState<string>("");
+  const [toastState, setToastState] = useState<{ message: string; tone: ToastTone }>({
+    message: "",
+    tone: "success",
+  });
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // FASE 22 — UX/UI Navigation, Theme, Command Center, Onboarding, Help & Table Filters
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [expandedArea, setExpandedArea] = useState<AreaId | null>("inicio");
+  const [expandedArea, setExpandedArea] = useState<AreaId | null>(initialView === "settings" ? "gestao" : "inicio");
   const [themeMode, setThemeMode] = useState<"dark" | "light">("dark");
+  const [themeReady, setThemeReady] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpInitialTab, setHelpInitialTab] = useState<"contextual" | "glossary" | "shortcuts">("contextual");
@@ -373,10 +389,13 @@ export default function UnionGrowthOSPortal() {
   const [aiGenLoading, setAiGenLoading] = useState(false);
   const [aiGenResult, setAiGenResult] = useState<any>(null);
 
-  const showNotice = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(""), 5500);
-  };
+  const showNotice = useCallback((msg: string, tone: ToastTone = "success") => {
+    setToastState({ message: msg, tone });
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setToastState((prev) => (prev.message === msg ? { message: "", tone: "success" } : prev));
+    }, 5500);
+  }, []);
 
   const apiFetch = useCallback(
     async (path: string, options: RequestInit = {}) => {
@@ -492,6 +511,19 @@ export default function UnionGrowthOSPortal() {
       if (me?.active_tenant?.ui_mode === "SIMPLE" || me?.active_tenant?.ui_mode === "ADVANCED") {
         setUiMode(me.active_tenant.ui_mode);
       }
+      const obState = me?.active_tenant?.onboarding_state || {};
+      const wizStorageKey = me?.active_tenant?.id ? `ug_wizard_done_${me.active_tenant.id}` : "";
+      const wizDoneLocally =
+        typeof window !== "undefined" && wizStorageKey ? localStorage.getItem(wizStorageKey) === "1" : false;
+      const rawObStep = Number(me?.active_tenant?.raw_onboarding_step ?? 1);
+      const needsQuickWizard =
+        Boolean(me?.active_tenant?.id) &&
+        !obState.quick_wizard_completed &&
+        !obState.quick_wizard_skipped &&
+        !wizDoneLocally &&
+        rawObStep <= 1 &&
+        !String(me?.active_tenant?.domain || "").trim();
+      setShowOnboardingWizard(needsQuickWizard);
       setOverviewData(ov);
       setCeoDailyPlan(cPlan);
       if (cmdRes) setCommandCenterData(cmdRes);
@@ -698,8 +730,13 @@ export default function UnionGrowthOSPortal() {
     if (savedCollapsed === "1") setSidebarCollapsed(true);
     const savedTheme = localStorage.getItem("ug_theme_mode") as "dark" | "light" | null;
     if (savedTheme === "light" || savedTheme === "dark") setThemeMode(savedTheme);
+    setThemeReady(true);
     const savedOb = localStorage.getItem("ug_onboarding_dismissed");
     if (savedOb === "1") setOnboardingDismissed(true);
+    if (!initialView && window.location.pathname.replace(/\/+$/, "") === "/configuracoes") {
+      setActiveMenu("settings");
+      setExpandedArea("gestao");
+    }
     try {
       const fav = JSON.parse(localStorage.getItem("ug_favorites") || "null");
       if (Array.isArray(fav)) setFavoriteIds(fav);
@@ -711,7 +748,7 @@ export default function UnionGrowthOSPortal() {
   }, []);
 
   useEffect(() => {
-    if (typeof document === "undefined") return;
+    if (typeof document === "undefined" || !themeReady) return;
     const root = document.documentElement;
     if (themeMode === "light") {
       root.classList.remove("dark");
@@ -721,7 +758,7 @@ export default function UnionGrowthOSPortal() {
       root.classList.add("dark");
     }
     localStorage.setItem("ug_theme_mode", themeMode);
-  }, [themeMode]);
+  }, [themeMode, themeReady]);
 
   useEffect(() => {
     const onTokenUpdated = (e: Event) => {
@@ -781,6 +818,14 @@ export default function UnionGrowthOSPortal() {
     setNotificationsOpen(false);
     const area = getAreaForView(normalized);
     setExpandedArea(area);
+    if (typeof window !== "undefined") {
+      const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
+      if (normalized === "settings" && currentPath !== "/configuracoes") {
+        window.history.replaceState(null, "", "/configuracoes");
+      } else if (normalized !== "settings" && currentPath === "/configuracoes") {
+        window.history.replaceState(null, "", "/");
+      }
+    }
     setRecentIds((prev) => {
       const next = [normalized, ...prev.filter((x) => x !== normalized)].slice(0, 8);
       if (typeof window !== "undefined") localStorage.setItem("ug_recents", JSON.stringify(next));
@@ -885,27 +930,96 @@ export default function UnionGrowthOSPortal() {
     }
   };
 
+  const formatFriendlyAuthError = (rawMessage: unknown): string => {
+    const raw = String(rawMessage || "").trim();
+    if (!raw || /failed to fetch|networkerror|unexpected token|json/i.test(raw)) {
+      return "Não foi possível conectar ao servidor agora. Tente novamente em alguns segundos.";
+    }
+    if (/http 5\d\d|traceback|sqlalchemy|exception/i.test(raw)) {
+      return "Ocorreu uma instabilidade temporária ao validar seu acesso. Tente novamente.";
+    }
+    return raw;
+  };
+
+  const passwordStrength = useMemo(() => {
+    if (!password) return { score: 0, label: "", barClass: "bg-[var(--ug-border-subtle)]" };
+    let score = 0;
+    if (password.length >= 10) score += 1;
+    if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1;
+    if (/\d/.test(password)) score += 1;
+    if (/[^A-Za-z0-9]/.test(password)) score += 1;
+    const labels = ["Muito fraca", "Fraca", "Razoável", "Boa", "Forte"];
+    const bars = [
+      "bg-red-500/70",
+      "bg-red-500",
+      "bg-amber-500",
+      "bg-sky-500",
+      "bg-emerald-500",
+    ];
+    return { score, label: labels[score], barClass: bars[score] };
+  }, [password]);
+
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (authBusy) return;
     setAuthError("");
+    if (authMode === "register" && !registerLgpdAccepted) {
+      setAuthError("Aceite os termos de privacidade e tratamento de dados (LGPD) para criar seu workspace.");
+      return;
+    }
+    setAuthBusy(true);
     try {
       const endpoint = authMode === "login" ? "/api/v1/auth/login" : "/api/v1/auth/register";
       const body =
         authMode === "login"
           ? { email, password }
-          : { email, password, full_name: fullName, company_name: companyName, lgpd_consent: true };
+          : {
+              email,
+              password,
+              full_name: fullName,
+              company_name: companyName,
+              lgpd_consent: registerLgpdAccepted,
+            };
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Falha na autenticação");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.detail || "E-mail ou senha inválidos.");
       localStorage.setItem("ug_token", data.access_token);
       setToken(data.access_token);
       setActiveTenantId(data.tenant?.id || null);
+      setPassword("");
+      setShowPassword(false);
     } catch (err: any) {
-      setAuthError(err.message);
+      setAuthError(formatFriendlyAuthError(err?.message));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleForgotPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (forgotBusy) return;
+    setForgotBusy(true);
+    setForgotFeedback("");
+    try {
+      const res = await fetch("/api/v1/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: (forgotEmail || email).trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.detail || "Informe um e-mail válido.");
+      setForgotFeedback(
+        data?.message ||
+          "Se o e-mail estiver cadastrado em nossa base, as instruções de redefinição foram encaminhadas com segurança."
+      );
+    } catch (err: any) {
+      setForgotFeedback(formatFriendlyAuthError(err?.message));
+    } finally {
+      setForgotBusy(false);
     }
   };
 
@@ -915,6 +1029,8 @@ export default function UnionGrowthOSPortal() {
     setActiveTenantId(null);
     setToken("");
     setMeData(null);
+    setPassword("");
+    setShowPassword(false);
   };
 
   const handlePasswordRotateSubmit = async (e: React.FormEvent) => {
@@ -967,7 +1083,7 @@ export default function UnionGrowthOSPortal() {
               <div className="text-sm font-semibold tracking-tight text-[var(--ug-text-primary)]">
                 UNION GROWTH OS
               </div>
-              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.10.1"} • Workspace Executivo</div>
+              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.11.0"} • Central Executiva</div>
             </div>
           </div>
           <button
@@ -995,24 +1111,32 @@ export default function UnionGrowthOSPortal() {
           <div className="hidden lg:block lg:col-span-6 space-y-6 pr-4">
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--ug-accent-soft)] border border-[var(--ug-accent-border)] text-xs font-semibold text-[var(--ug-accent-fg)]">
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              Plataforma Autônoma de Crescimento Empresarial
+              Plataforma Executiva de Crescimento
             </span>
             <div className="space-y-3">
               <h1 className="text-3xl xl:text-4xl font-bold tracking-tight text-[var(--ug-text-primary)] leading-tight">
-                UNION GROWTH OS
+                Central Executiva para Escalar Receita e Operação
               </h1>
               <p className="text-sm text-[var(--ug-text-secondary)] leading-relaxed max-w-lg">
-                Central executiva multi-tenant que integra CRM comercial, SEO técnico, produção editorial, automações 24/7 nativas em Python e inteligência de receita — sem dados fictícios.
+                Unifique geração de demanda, funil comercial, SEO estratégico e governança de inteligência artificial em um workspace empresarial seguro.
               </p>
             </div>
-            <div className="grid grid-cols-2 gap-3 pt-1">
+            <div className="grid grid-cols-1 gap-3 pt-1">
               {[
-                { label: "Receita & Pipeline", desc: "Funil comercial, propostas PDF e razão financeiro com separação real vs. simulação." },
-                { label: "Marketing & SEO", desc: "Auditoria real, clusters de busca, calendário editorial e estúdio criativo." },
-                { label: "12 Agentes & IA", desc: "Governança multimotor com trava gratuita, aprovações humanas e auditoria." },
-                { label: "Segurança Multi-Tenant", desc: "Isolamento estrito por empresa, criptografia e consentimento LGPD." },
+                {
+                  label: "Receita & Pipeline",
+                  desc: "Funil comercial, propostas e acompanhamento financeiro com clareza sobre cada operação.",
+                },
+                {
+                  label: "Marketing & SEO Inteligente",
+                  desc: "Auditoria de presença digital, planejamento editorial e ativos orientados à conversão.",
+                },
+                {
+                  label: "Agentes Autônomos & Governança",
+                  desc: "Equipe digital coordenada sob sua supervisão, com aprovações e controle de custos.",
+                },
               ].map((item) => (
-                <div key={item.label} className="ug-card rounded-xl p-3.5 space-y-1">
+                <div key={item.label} className="ug-card rounded-xl p-4 space-y-1">
                   <div className="text-xs font-semibold text-[var(--ug-text-primary)]">{item.label}</div>
                   <p className="text-xs text-[var(--ug-text-muted)] leading-snug">{item.desc}</p>
                 </div>
@@ -1024,12 +1148,12 @@ export default function UnionGrowthOSPortal() {
           <div className="lg:col-span-6 flex justify-center lg:justify-end">
             <div className="w-full max-w-md ug-card rounded-2xl p-6 sm:p-8 shadow-2xl">
               <div className="lg:hidden flex items-center gap-3 mb-5">
-                <div className="h-10 w-10 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-base text-white shrink-0">
+                <div className="ug-contrast-lock h-10 w-10 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-base text-white shrink-0">
                   UG
                 </div>
                 <div>
-                  <h2 className="text-lg font-bold text-[var(--ug-text-primary)] tracking-tight">UNION GROWTH OS</h2>
-                  <p className="text-xs text-[var(--ug-text-muted)]">Plataforma Executiva de Growth, Marketing, SEO &amp; CRM</p>
+                  <h2 className="text-lg font-bold text-[var(--ug-text-primary)] tracking-tight">Central Executiva</h2>
+                  <p className="text-xs text-[var(--ug-text-muted)]">Acesse ou crie o workspace da sua empresa</p>
                 </div>
               </div>
 
@@ -1040,14 +1164,17 @@ export default function UnionGrowthOSPortal() {
                 <p className="text-xs text-[var(--ug-text-muted)] mt-0.5">
                   {authMode === "login"
                     ? "Entre com suas credenciais corporativas para abrir seu workspace."
-                    : "Provisione um workspace isolado com 12 agentes prontos para operar."}
+                    : "Provisione um workspace exclusivo para sua equipe e agentes."}
                 </p>
               </div>
 
               <div className="flex gap-1.5 mb-5 bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] p-1 rounded-xl">
                 <button
                   type="button"
-                  onClick={() => setAuthMode("login")}
+                  onClick={() => {
+                    setAuthMode("login");
+                    setAuthError("");
+                  }}
                   className={`flex-1 min-h-[36px] py-2 text-xs font-semibold rounded-lg transition ${authMode === "login" ? "bg-indigo-600 text-white shadow-sm" : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
                     }`}
                 >
@@ -1055,7 +1182,10 @@ export default function UnionGrowthOSPortal() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAuthMode("register")}
+                  onClick={() => {
+                    setAuthMode("register");
+                    setAuthError("");
+                  }}
                   className={`flex-1 min-h-[36px] py-2 text-xs font-semibold rounded-lg transition ${authMode === "register" ? "bg-indigo-600 text-white shadow-sm" : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
                     }`}
                 >
@@ -1073,19 +1203,7 @@ export default function UnionGrowthOSPortal() {
                 {authMode === "register" && (
                   <>
                     <div>
-                      <label htmlFor="ug-fullname" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1.5">Seu Nome Completo</label>
-                      <input
-                        id="ug-fullname"
-                        autoComplete="name"
-                        required
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                        className="ug-input"
-                        placeholder="Ex.: Thiago Thomaz"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="ug-company" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1.5">Nome da Empresa / Marca</label>
+                      <label htmlFor="ug-company" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1.5">Nome da Empresa</label>
                       <input
                         id="ug-company"
                         autoComplete="organization"
@@ -1094,6 +1212,18 @@ export default function UnionGrowthOSPortal() {
                         onChange={(e) => setCompanyName(e.target.value)}
                         className="ug-input"
                         placeholder="Ex.: Union Digital Ltda"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="ug-fullname" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1.5">Nome do Responsável</label>
+                      <input
+                        id="ug-fullname"
+                        autoComplete="name"
+                        required
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        className="ug-input"
+                        placeholder="Ex.: Thiago Thomaz"
                       />
                     </div>
                   </>
@@ -1112,42 +1242,176 @@ export default function UnionGrowthOSPortal() {
                   />
                 </div>
                 <div>
-                  <label htmlFor="ug-password" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1.5">Senha de Acesso</label>
-                  <input
-                    id="ug-password"
-                    type="password"
-                    autoComplete={authMode === "login" ? "current-password" : "new-password"}
-                    required
-                    placeholder="Digite sua senha"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="ug-input"
-                  />
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label htmlFor="ug-password" className="block text-xs font-medium text-[var(--ug-text-secondary)]">
+                      {authMode === "register" ? "Senha Forte" : "Senha de Acesso"}
+                    </label>
+                    {authMode === "login" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setForgotEmail(email);
+                          setForgotFeedback("");
+                          setForgotOpen(true);
+                        }}
+                        className="text-xs font-medium text-[var(--ug-accent-fg)] hover:underline"
+                      >
+                        Esqueci minha senha
+                      </button>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="ug-password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete={authMode === "login" ? "current-password" : "new-password"}
+                      required
+                      placeholder={authMode === "register" ? "Mínimo 10 caracteres" : "Digite sua senha"}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="ug-input"
+                      style={{ paddingRight: "2.5rem" }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? "Ocultar senha" : "Visualizar senha"}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[32px] min-h-[32px] rounded-md text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] flex items-center justify-center transition"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+                    </button>
+                  </div>
+                  {authMode === "register" && password.length > 0 && (
+                    <div className="mt-2 space-y-1">
+                      <div className="flex gap-1">
+                        {[1, 2, 3, 4].map((step) => (
+                          <div
+                            key={step}
+                            className={`h-1.5 flex-1 rounded-full transition-colors ${
+                              passwordStrength.score >= step ? passwordStrength.barClass : "bg-[var(--ug-surface-2)]"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <div className="flex items-center justify-between text-xs text-[var(--ug-text-muted)]">
+                        <span>Força: <strong className="text-[var(--ug-text-secondary)]">{passwordStrength.label}</strong></span>
+                        <span>Letras, números e símbolos</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
+                {authMode === "register" && (
+                  <label className="flex items-start gap-2.5 text-xs text-[var(--ug-text-secondary)] cursor-pointer select-none">
+                    <input
+                      id="ug-register-lgpd"
+                      type="checkbox"
+                      checked={registerLgpdAccepted}
+                      onChange={(e) => setRegisterLgpdAccepted(e.target.checked)}
+                      className="mt-0.5 rounded border-[var(--ug-border)] accent-indigo-600"
+                    />
+                    <span className="leading-snug">
+                      Concordo com a política de privacidade e o tratamento de dados corporativos em conformidade com a LGPD.
+                    </span>
+                  </label>
+                )}
                 <button
                   type="submit"
-                  className="w-full min-h-[42px] py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition shadow-sm"
+                  disabled={authBusy}
+                  className="w-full min-h-[42px] py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-65 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition shadow-sm"
                 >
-                  {authMode === "login" ? "Acessar Central Executiva" : "Criar Workspace & Ativar 12 Agentes"}
+                  {authBusy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                  <span>
+                    {authBusy
+                      ? authMode === "login"
+                        ? "Validando acesso..."
+                        : "Provisionando workspace..."
+                      : authMode === "login"
+                        ? "Acessar Central Executiva"
+                        : "Criar Workspace Empresarial"}
+                  </span>
                 </button>
               </form>
 
-              <div className="mt-5 pt-4 border-t border-[var(--ug-border-subtle)] text-xs text-[var(--ug-text-muted)] space-y-1">
-                <p className="font-medium text-[var(--ug-text-secondary)]">Acesso protegido e isolado por empresa</p>
-                <p>
-                  Credenciais não ficam salvas no navegador. Após acessar, altere ou rotacione sua senha em Configurações → Segurança da Conta.
-                </p>
+              <div className="mt-5 pt-4 border-t border-[var(--ug-border-subtle)] text-xs text-[var(--ug-text-muted)] flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-[var(--ug-accent-fg)] shrink-0" aria-hidden="true" />
+                <span>Ambiente multi-tenant isolado com criptografia ponta a ponta.</span>
               </div>
             </div>
           </div>
         </div>
 
         <div className="w-full max-w-6xl mx-auto text-center lg:text-left text-xs text-[var(--ug-text-muted)]">
-          UNION GROWTH OS • Arquitetura Multi-Tenant &amp; Auditoria Contínua
+          Plataforma Empresarial Multi-Tenant • Conformidade LGPD &amp; Controle Executivo
         </div>
+
+        <ModalShell
+          open={forgotOpen}
+          onClose={() => setForgotOpen(false)}
+          title="Recuperar Senha de Acesso"
+          subtitle="Informe seu e-mail corporativo para receber orientações de redefinição"
+          icon={<KeyRound className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />}
+          maxWidthClass="max-w-md"
+          closeLabel="Fechar recuperação de senha"
+        >
+          <form onSubmit={handleForgotPasswordSubmit} className="space-y-4 text-xs">
+            <div>
+              <label htmlFor="ug-forgot-email" className="block text-[var(--ug-text-secondary)] font-medium mb-1">
+                E-mail Corporativo
+              </label>
+              <input
+                id="ug-forgot-email"
+                type="email"
+                required
+                value={forgotEmail}
+                onChange={(e) => setForgotEmail(e.target.value)}
+                placeholder="nome@suaempresa.com.br"
+                className="ug-input"
+              />
+            </div>
+            {forgotFeedback && (
+              <div
+                role="status"
+                className="p-3 rounded-lg bg-emerald-500/12 border border-emerald-500/35 text-[var(--ug-text-primary)] leading-snug"
+              >
+                {forgotFeedback}
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setForgotOpen(false)}
+                className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
+              >
+                Fechar
+              </button>
+              <button
+                type="submit"
+                disabled={forgotBusy}
+                className="min-h-[36px] px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-65 text-white font-semibold inline-flex items-center gap-1.5"
+              >
+                {forgotBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+                <span>{forgotBusy ? "Enviando..." : "Solicitar Redefinição"}</span>
+              </button>
+            </div>
+          </form>
+        </ModalShell>
       </div>
     );
   }
+
+  const isSimulationEnv = (() => {
+    const env = String(versionInfo?.environment || versionInfo?.environment_label || "").toUpperCase();
+    if (["SIMULATION", "SANDBOX", "DEMO", "STAGING"].includes(env)) return true;
+    const finRecs = Array.isArray(financeData?.records) ? financeData.records : [];
+    const dealRecs = Array.isArray(crmData?.deals) ? crmData.deals : [];
+    const hasOnlySimFin =
+      finRecs.length > 0 &&
+      finRecs.every((r: any) => ["SIMULATION", "SANDBOX", "DEMO", "TEST"].includes(String(r.data_origin || "REAL").toUpperCase()));
+    const hasOnlySimDeals =
+      dealRecs.length > 0 &&
+      dealRecs.every((d: any) => ["SIMULATION", "SANDBOX", "DEMO", "TEST"].includes(String(d.data_origin || "REAL").toUpperCase()));
+    return hasOnlySimFin && hasOnlySimDeals;
+  })();
 
   return (
     <div className="min-h-screen flex ug-bg text-[var(--ug-text-primary)]">
@@ -1399,10 +1663,10 @@ export default function UnionGrowthOSPortal() {
                       closeAllOverlays("release");
                       setReleaseDrawerOpen(true);
                     }}
-                    aria-label={`Versão ${versionInfo?.version || "2.10.1"} — Abrir histórico de releases`}
+                    aria-label={`Versão ${versionInfo?.version || "2.11.0"} — Abrir histórico de releases`}
                     className="font-mono hover:text-[var(--ug-text-primary)] hover:underline transition"
                   >
-                    v{versionInfo?.version || "2.10.1"}
+                    v{versionInfo?.version || "2.11.0"}
                     <span className="sr-only"> • {versionInfo?.environment_label || "PRODUCTION"}</span>
                   </button>
                 </div>
@@ -1473,6 +1737,27 @@ export default function UnionGrowthOSPortal() {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {/* Badge discreto de ambiente Real vs. Simulação */}
+              <span
+                id="ug-env-mode-badge"
+                title={
+                  isSimulationEnv
+                    ? "Ambiente exibindo exclusivamente dados simulados"
+                    : "Ambiente em operação comercial com separação de dados simulados"
+                }
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] sm:text-xs font-medium whitespace-nowrap ${
+                  isSimulationEnv
+                    ? "bg-amber-500/12 border-amber-500/35 text-[var(--ug-warning-fg)]"
+                    : "bg-emerald-500/10 border-emerald-500/30 text-[var(--ug-success-fg)]"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`w-1.5 h-1.5 rounded-full ${isSimulationEnv ? "bg-amber-400" : "bg-emerald-400"}`}
+                />
+                <span>{isSimulationEnv ? "Modo Simulação" : "Modo Produção"}</span>
+              </span>
+
               {/* 1. Busca Global (Ctrl+K) */}
               <button
                 type="button"
@@ -1614,7 +1899,7 @@ export default function UnionGrowthOSPortal() {
                         {meData?.user?.full_name}
                       </div>
                       <div className="text-xs text-[var(--ug-text-muted)] truncate">
-                        {meData?.active_tenant?.brand_name || "Workspace"} • v{versionInfo?.version || "2.10.1"}
+                        {meData?.active_tenant?.brand_name || "Workspace"} • v{versionInfo?.version || "2.11.0"}
                       </div>
                     </div>
 
@@ -1723,7 +2008,7 @@ export default function UnionGrowthOSPortal() {
                         <History className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" />
                         <span>Notas de versão</span>
                       </span>
-                      <span className="font-mono text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.10.1"}</span>
+                      <span className="font-mono text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.11.0"}</span>
                     </button>
 
                     <div className="my-1 border-t border-[var(--ug-border-subtle)]" />
@@ -2223,6 +2508,8 @@ export default function UnionGrowthOSPortal() {
               mode={activeMenu}
               meData={meData}
               integrationsData={integrationsData}
+              aiEnginesConfig={aiEnginesConfig}
+              agentsData={agentsData}
               intgStatusFilter={intgStatusFilter}
               setIntgStatusFilter={setIntgStatusFilter}
               credInputs={credInputs}
@@ -2245,6 +2532,10 @@ export default function UnionGrowthOSPortal() {
               apiFetch={apiFetch}
               onReload={loadAllActiveData}
               onNavigate={navigateTo}
+              onOpenWizard={() => {
+                setShowOnboardingWizard(true);
+                navigateTo("overview");
+              }}
               showNotice={showNotice}
             />
           )}
@@ -2502,8 +2793,9 @@ export default function UnionGrowthOSPortal() {
       )}
 
       <ToastBanner
-        message={toast}
-        onClose={() => setToast("")}
+        message={toastState.message}
+        tone={toastState.tone}
+        onClose={() => setToastState({ message: "", tone: "success" })}
       />
     </div>
   );

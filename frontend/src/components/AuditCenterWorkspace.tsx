@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, DatabaseBackup, Play, ShieldCheck, Wrench } from "lucide-react";
-import { FilterTabBar, MetricStrip, OriginBadge, PlainOrientationBar, SectionCard, StatusPill } from "@/components/DesignSystem";
+import { EmptyState, FilterTabBar, MetricStrip, OriginBadge, PlainOrientationBar, SectionCard, SkeletonMetrics, SkeletonTable, StatusPill } from "@/components/DesignSystem";
 import { ExecutiveBarChart } from "@/components/Charts";
 import { formatDateBR } from "@/lib/formatters";
 import { translateEnumLabel } from "@/lib/plainLanguage";
@@ -134,6 +134,12 @@ export function AuditCenterWorkspace({
         nextStep="Use 'Resolver Autoexecutáveis (1-Clique)' para validar backup, conectores gratuitos, IA e automações"
       />
 
+      {!historyData && !maturityData ? (
+        <div className="space-y-4" aria-busy="true" aria-label="Carregando auditoria">
+          <SkeletonMetrics count={4} />
+          <SkeletonTable rows={5} cols={4} />
+        </div>
+      ) : (
       <MetricStrip
         items={[
           {
@@ -174,6 +180,7 @@ export function AuditCenterWorkspace({
           },
         ]}
       />
+      )}
 
       <div className="ug-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
         <FilterTabBar
@@ -459,7 +466,18 @@ export function AuditCenterWorkspace({
               Histórico de Auditorias Executadas ({runs.length})
             </div>
             <div className="divide-y divide-[var(--ug-border-subtle)]">
-              {runs.map((r: any) => (
+              {runs.length === 0 ? (
+                <div className="p-5">
+                  <EmptyState
+                    headingLevel={3}
+                    title="Nenhuma auditoria registrada"
+                    description="Execute a auditoria completa para gerar o primeiro snapshot de conformidade e prontidão."
+                    actionLabel="Rodar primeira auditoria"
+                    onAction={runCompleteAudit}
+                  />
+                </div>
+              ) : (
+                runs.map((r: any) => (
                 <div key={r.audit_id} className="px-5 py-3 flex items-center justify-between gap-2">
                   <div>
                     <div className="font-semibold text-[var(--ug-text-primary)]">
@@ -471,7 +489,8 @@ export function AuditCenterWorkspace({
                   </div>
                   <span className="font-semibold text-[var(--ug-accent-fg)] tabular-nums">{r.global_score}/100</span>
                 </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
 
@@ -504,6 +523,15 @@ export function AuditCenterWorkspace({
             <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
               Logs de Execução dos Agentes de IA
             </div>
+            {(auditData.agent_execution_logs || []).length === 0 ? (
+              <div className="p-5">
+                <EmptyState
+                  headingLevel={3}
+                  title="Nenhuma execução registrada"
+                  description="Os registros aparecem automaticamente conforme os agentes operam ou quando você aciona uma auditoria."
+                />
+              </div>
+            ) : (
             <div className="divide-y divide-[var(--ug-border-subtle)] max-h-[520px] overflow-y-auto">
               {(auditData.agent_execution_logs || []).slice(0, 30).map((l: any) => (
                 <div key={l.id} className="px-5 py-3 space-y-1">
@@ -516,11 +544,21 @@ export function AuditCenterWorkspace({
                 </div>
               ))}
             </div>
+            )}
           </div>
           <div className="ug-card rounded-xl overflow-hidden">
             <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
               Trilha de Auditoria &amp; Segurança
             </div>
+            {(auditData.audit_logs || []).length === 0 ? (
+              <div className="p-5">
+                <EmptyState
+                  headingLevel={3}
+                  title="Sem eventos recentes de auditoria"
+                  description="Alterações de segurança, acessos e governança são registrados aqui em tempo real."
+                />
+              </div>
+            ) : (
             <div className="divide-y divide-[var(--ug-border-subtle)] max-h-[520px] overflow-y-auto">
               {(auditData.audit_logs || []).slice(0, 30).map((a: any) => (
                 <div key={a.id} className="px-5 py-3 space-y-1">
@@ -533,6 +571,7 @@ export function AuditCenterWorkspace({
                 </div>
               ))}
             </div>
+            )}
           </div>
         </div>
       )}

@@ -2596,6 +2596,14 @@ def get_ai_engine_hub_overview(db: Session, tenant: Tenant) -> dict[str, Any]:
         if e.status != "SUCCESS":
             total_errors += 1
 
+    try:
+        ob_state = json.loads(getattr(tenant, "onboarding_state_json", "{}") or "{}")
+    except Exception:
+        ob_state = {}
+    cost_preset = str(ob_state.get("cost_preset") or ("HIGH_PERFORMANCE" if cfg.cost_policy_mode == "OWNER_APPROVED" else "ECONOMIC_FREE")).upper()
+    if cost_preset not in ("ECONOMIC_FREE", "BALANCED", "HIGH_PERFORMANCE"):
+        cost_preset = "ECONOMIC_FREE"
+
     return {
         "configuration": {
             "default_provider_key": cfg.default_provider_key,
@@ -2605,6 +2613,7 @@ def get_ai_engine_hub_overview(db: Session, tenant: Tenant) -> dict[str, Any]:
             "default_video_provider": cfg.default_video_provider,
             "default_video_model": cfg.default_video_model,
             "cost_policy_mode": cfg.cost_policy_mode,
+            "cost_preset": cost_preset,
             "allow_fallback": cfg.allow_fallback,
             "allow_paid_fallback": cfg.allow_paid_fallback,
             "fallback_order": json.loads(cfg.fallback_order_json or '["gemini", "groq", "openrouter"]'),
@@ -2773,6 +2782,31 @@ def update_ai_engine_hub_configuration_service(
         cfg.allow_fallback = bool(payload["allow_fallback"])
     if "allow_paid_fallback" in payload and payload["allow_paid_fallback"] is not None:
         cfg.allow_paid_fallback = bool(payload["allow_paid_fallback"])
+
+    if payload.get("cost_preset"):
+        preset = str(payload["cost_preset"]).strip().upper()
+        if preset in ("ECONOMIC_FREE", "BALANCED", "HIGH_PERFORMANCE"):
+            try:
+                ob_state = json.loads(getattr(tenant, "onboarding_state_json", "{}") or "{}")
+            except Exception:
+                ob_state = {}
+            ob_state["cost_preset"] = preset
+            tenant.onboarding_state_json = json.dumps(ob_state, ensure_ascii=False)
+            if preset == "ECONOMIC_FREE":
+                cfg.cost_policy_mode = "FREE_ONLY"
+                cfg.allow_paid_fallback = False
+                cfg.allow_fallback = True
+                if not payload.get("default_provider_key"):
+                    cfg.default_provider_key = "gemini"
+                    cfg.default_text_model = "gemini-2.5-flash"
+            elif preset == "BALANCED":
+                cfg.cost_policy_mode = "FREE_ONLY"
+                cfg.allow_paid_fallback = False
+                cfg.allow_fallback = True
+            elif preset == "HIGH_PERFORMANCE":
+                cfg.cost_policy_mode = "OWNER_APPROVED"
+                cfg.allow_paid_fallback = True
+                cfg.allow_fallback = True
 
     if isinstance(payload.get("fallback_order"), list):
         cfg.fallback_order_json = json.dumps(payload["fallback_order"])

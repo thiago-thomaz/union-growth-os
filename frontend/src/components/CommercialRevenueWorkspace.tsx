@@ -775,6 +775,17 @@ export function CommercialPipelineWorkspace({
       </SectionCard>
 
       {/* Kanban Onda 1 com rolagem horizontal fluida e cards espaçosos (264px+) */}
+      {(crmData.deals || []).length === 0 ? (
+        <SectionCard title="Pipeline Comercial">
+          <EmptyState
+            headingLevel={3}
+            title="Nenhuma negociação ativa no funil"
+            description="Cadastre sua primeira oportunidade comercial acima para acompanhar propostas, probabilidade e previsões."
+            actionLabel="Criar primeira negociação"
+            onAction={() => document.getElementById("ug-deal-title-input")?.focus()}
+          />
+        </SectionCard>
+      ) : (
       <div className="overflow-x-auto pb-2">
         <div className="flex gap-3 min-w-max">
           {PIPELINE_STAGES.map((stageObj) => {
@@ -873,6 +884,7 @@ export function CommercialPipelineWorkspace({
           })}
         </div>
       </div>
+      )}
     </div>
   );
 }

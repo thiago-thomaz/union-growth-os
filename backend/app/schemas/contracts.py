@@ -67,6 +67,35 @@ class TenantUpdateRequest(BaseModel):
     growth_goals: list[str] | None = None
     onboarding_step: int | None = None
     onboarding_state: dict[str, Any] | None = None
+    timezone: str | None = None
+    lgpd_dpo_email: str | None = None
+    data_retention_days: int | None = Field(default=None, ge=30, le=3650)
+    enabled_modules: dict[str, bool] | None = None
+    cost_preset: Literal["ECONOMIC_FREE", "BALANCED", "HIGH_PERFORMANCE"] | None = None
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class TeamInviteRequest(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=2, max_length=160)
+    role: Literal["admin", "manager", "viewer"] = "manager"
+
+
+class TeamMemberUpdateRequest(BaseModel):
+    role: Literal["admin", "manager", "viewer"] | None = None
+    is_active: bool | None = None
+
+
+class AgentSettingsPatchRequest(BaseModel):
+    enabled: bool | None = None
+    autonomy_mode: Literal["AUTO", "APPROVAL", "PAUSED"] | None = None
+    temperature: float | None = Field(default=None, ge=0.0, le=2.0)
+    top_p: float | None = Field(default=None, ge=0.0, le=1.0)
+    cron_interval_seconds: int | None = Field(default=None, ge=60, le=604800)
+    max_retries: int | None = Field(default=None, ge=0, le=10)
 
 
 class UserRoleUpdateRequest(BaseModel):

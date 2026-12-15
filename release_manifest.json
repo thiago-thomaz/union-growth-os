@@ -1,16 +1,39 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.10.1",
+  "current_version": "2.11.0",
   "semver": {
     "major": 2,
-    "minor": 10,
-    "patch": 1
+    "minor": 11,
+    "patch": 0
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.10.1",
-  "phase": "EVOLUTION QR CODE UX & AUTOFILL FIX",
+  "git_tag": "v2.11.0",
+  "phase": "UX REFACTOR, ONBOARDING & SETTINGS",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.11.0",
+      "git_tag": "v2.11.0",
+      "release_date": "2026-12-15",
+      "phase": "UX REFACTOR, ONBOARDING & SETTINGS",
+      "title": "Refatoração de UX executiva (Login/Onboarding sem FOUC, Wizard 3 passos, /configuracoes em 4 abas e QA de estados)",
+      "environment_default": "production",
+      "deploy_status": "PUBLISHED",
+      "features": [
+        "Tela de entrada e registro refatorada sem repetições/jargões técnicos, com toggle de senha, modal Esqueci minha senha, força de senha e aceite LGPD obrigatório",
+        "Wizard rápido de onboarding em 3 passos (Perfil do Negócio, Motor de IA & Custos, Ativação de Módulos) autoexibido no primeiro acesso",
+        "Área /configuracoes consolidada em 4 abas claras (Workspace & Empresa, Motores de IA & Integrações, Agentes & Automações, Equipe & Segurança) com Progressive Disclosure",
+        "Badge discreto Modo Produção vs. Modo Simulação no cabeçalho e Skeletons/Empty States/Toasts padronizados"
+      ],
+      "fixes": [
+        "Prevenção de Flash de Tema (FOUC) com script síncrono pré-hidratação em layout.tsx",
+        "Endpoints /api/v1/auth/forgot-password, /api/v1/team/*, /api/v1/agents/{id}/config e /api/v1/audit-logs/export com fallbacks seguros para tenants existentes"
+      ],
+      "security_improvements": [
+        "Exportação CSV com mitigação contra formula injection, isolamento estrito multi-tenant na gestão de equipe/agentes e anti-enumeração na recuperação de senha"
+      ],
+      "tests_summary": "pytest backend/tests/ -v + tsc --noEmit + npm run build + validação Chrome CDP E2E em desktop e mobile"
+    },
     {
       "version": "2.10.1",
       "git_tag": "v2.10.1",

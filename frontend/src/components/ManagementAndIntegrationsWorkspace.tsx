@@ -2,12 +2,11 @@
 
 import React, { useEffect, useState } from "react";
 import { Activity, CheckCircle2, Download, ExternalLink, KeyRound, Link2Off, Lock, ShieldCheck } from "lucide-react";
-import { MetricStrip, OriginBadge, PaginationBar, PlainOrientationBar, SectionCard, StatusPill } from "@/components/DesignSystem";
+import { EmptyState, MetricStrip, OriginBadge, PaginationBar, PlainOrientationBar, SectionCard, StatusPill } from "@/components/DesignSystem";
 import { ExecutiveBarChart, ExecutiveDonutChart } from "@/components/Charts";
 import { AnalyticsAttributionPanel } from "@/components/ConversationalAutomationAndAnalytics";
-import { BrandIntelligenceCenter } from "@/components/BrandAndOnboardingHub";
-import { PlansAndUsagePanel } from "@/components/AIEnginesHubWorkspace";
 import { AuditCenterWorkspace } from "@/components/AuditCenterWorkspace";
+import { UnifiedSettingsWorkspace } from "@/components/UnifiedSettingsWorkspace";
 import { formatBRL, formatDateBR, formatPercentBR } from "@/lib/formatters";
 import { translateEnumLabel } from "@/lib/plainLanguage";
 
@@ -590,22 +589,13 @@ export function IntegrationsAndSettingsWorkspace({
   credFieldInputs,
   setCredFieldInputs,
   plansOverview,
-  editCompanyName,
-  setEditCompanyName,
-  editBrandName,
-  setEditBrandName,
-  editDomain,
-  setEditDomain,
-  editNiche,
-  setEditNiche,
-  editAudience,
-  setEditAudience,
-  newTenantName,
-  setNewTenantName,
+  aiEnginesConfig,
+  agentsData,
   auditData,
   apiFetch,
   onReload,
   onNavigate,
+  onOpenWizard,
   showNotice,
 }: any) {
   const [curPwd, setCurPwd] = useState("");
@@ -892,16 +882,28 @@ export function IntegrationsAndSettingsWorkspace({
               <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Logs de Execução dos Agentes de IA</h2>
             </div>
             <div className="divide-y divide-[var(--ug-border-subtle)] max-h-[520px] overflow-y-auto text-xs">
-              {auditData.agent_execution_logs.slice(0, 20).map((l: any) => (
-                <div key={l.id} className="px-5 py-3 space-y-1">
-                  <div className="flex justify-between font-semibold text-[var(--ug-accent-fg)]">
-                    <span>{l.agent_name}</span>
-                    <span className="tabular-nums">{l.duration_ms}ms • {translateEnumLabel(l.status)}</span>
-                  </div>
-                  <div className="text-[var(--ug-text-secondary)]">Tarefa: {l.task_name} • {l.workflow_run_id}</div>
-                  <div className="text-xs text-[var(--ug-text-muted)]">{formatDateBR(l.created_at, true)}</div>
+              {(auditData.agent_execution_logs || []).length === 0 ? (
+                <div className="p-4">
+                  <EmptyState
+                    icon={<Activity className="w-5 h-5" />}
+                    title="Nenhuma execução de agente registrada"
+                    description="Execute qualquer especialista para visualizar o histórico técnico de execuções aqui."
+                    actionLabel="Ir para Agentes"
+                    onAction={() => onNavigate && onNavigate("ai_team_overview")}
+                  />
                 </div>
-              ))}
+              ) : (
+                auditData.agent_execution_logs.slice(0, 20).map((l: any) => (
+                  <div key={l.id} className="px-5 py-3 space-y-1">
+                    <div className="flex justify-between font-semibold text-[var(--ug-accent-fg)]">
+                      <span>{l.agent_name}</span>
+                      <span className="tabular-nums">{l.duration_ms}ms • {translateEnumLabel(l.status)}</span>
+                    </div>
+                    <div className="text-[var(--ug-text-secondary)]">Tarefa: {l.task_name} • {l.workflow_run_id}</div>
+                    <div className="text-xs text-[var(--ug-text-muted)]">{formatDateBR(l.created_at, true)}</div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
           <div className="ug-card rounded-xl overflow-hidden">
@@ -909,16 +911,26 @@ export function IntegrationsAndSettingsWorkspace({
               <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Trilha de Auditoria &amp; Segurança</h2>
             </div>
             <div className="divide-y divide-[var(--ug-border-subtle)] max-h-[520px] overflow-y-auto text-xs">
-              {auditData.audit_logs.slice(0, 20).map((a: any) => (
-                <div key={a.id} className="px-5 py-3 space-y-1">
-                  <div className="flex justify-between font-semibold text-[var(--ug-success-fg)]">
-                    <span>{a.action}</span>
-                    <span className="tabular-nums">IP: {a.ip_address}</span>
-                  </div>
-                  <div className="text-[var(--ug-text-secondary)]">Ator: {a.actor} • {a.resource_type} #{a.resource_id}</div>
-                  <div className="text-xs text-[var(--ug-text-muted)]">{formatDateBR(a.created_at, true)}</div>
+              {(auditData.audit_logs || []).length === 0 ? (
+                <div className="p-4">
+                  <EmptyState
+                    icon={<ShieldCheck className="w-5 h-5" />}
+                    title="Nenhum evento de auditoria registrado"
+                    description="Alterações de configuração, acessos e aprovações aparecerão automaticamente nesta trilha."
+                  />
                 </div>
-              ))}
+              ) : (
+                auditData.audit_logs.slice(0, 20).map((a: any) => (
+                  <div key={a.id} className="px-5 py-3 space-y-1">
+                    <div className="flex justify-between font-semibold text-[var(--ug-success-fg)]">
+                      <span>{a.action}</span>
+                      <span className="tabular-nums">IP: {a.ip_address}</span>
+                    </div>
+                    <div className="text-[var(--ug-text-secondary)]">Ator: {a.actor} • {a.resource_type} #{a.resource_id}</div>
+                    <div className="text-xs text-[var(--ug-text-muted)]">{formatDateBR(a.created_at, true)}</div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>
@@ -927,271 +939,19 @@ export function IntegrationsAndSettingsWorkspace({
   }
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
-      <div>
-        <h1 className="text-lg font-semibold tracking-tight text-[var(--ug-text-primary)]">
-          Configurações, Segurança &amp; Workspace
-        </h1>
-        <p className="text-xs text-[var(--ug-text-muted)]">
-          Identidade da marca, segurança da conta, autonomia dos agentes, planos e workspaces isolados.
-        </p>
-      </div>
-
-      {/* Segurança da Conta P0: Troca de Senha + Revogação Global de Sessões */}
-      <section aria-label="Segurança da Conta" className="ug-card rounded-xl p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
-              <Lock className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
-              <span>Segurança da Conta &amp; Sessões Ativas</span>
-            </h2>
-            <p className="text-xs text-[var(--ug-text-muted)] mt-0.5">
-              Alterar a senha invalida automaticamente todos os tokens JWT anteriores (Versão de Sessão: {meData?.user?.token_version ?? 1}).
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusPill
-              status={meData?.user?.must_change_password ? "PENDING" : "EXECUTED"}
-              label={meData?.user?.must_change_password ? "Rotação P0 Pendente" : "Senha Atualizada"}
-            />
-            <button
-              type="button"
-              disabled={secBusy}
-              onClick={async () => {
-                setSecBusy(true);
-                try {
-                  const res = await apiFetch("/api/v1/auth/logout-all", { method: "POST" });
-                  if (res?.new_access_token && typeof window !== "undefined") {
-                    localStorage.setItem("ug_token", res.new_access_token);
-                    window.dispatchEvent(new CustomEvent("ug:token-updated", { detail: res.new_access_token }));
-                  }
-                  await onReload();
-                  showNotice(res?.message || "Todas as sessões anteriores foram encerradas!");
-                } catch (err: any) {
-                  showNotice(err?.message || "Erro ao revogar sessões.");
-                } finally {
-                  setSecBusy(false);
-                }
-              }}
-              className="px-3 py-1.5 rounded-lg border border-red-500/35 text-[var(--ug-danger-fg)] hover:bg-red-500/10 text-xs font-medium inline-flex items-center gap-1.5"
-            >
-              <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Encerrar Outras Sessões Ativas</span>
-            </button>
-          </div>
-        </div>
-
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (newPwd.length < 10) {
-              showNotice("A nova senha deve ter no mínimo 10 caracteres.");
-              return;
-            }
-            if (newPwd !== confPwd) {
-              showNotice("A confirmação da nova senha não confere.");
-              return;
-            }
-            setSecBusy(true);
-            try {
-              const res = await apiFetch("/api/v1/auth/change-password", {
-                method: "POST",
-                body: JSON.stringify({ current_password: curPwd, new_password: newPwd }),
-              });
-              if (res?.new_access_token && typeof window !== "undefined") {
-                localStorage.setItem("ug_token", res.new_access_token);
-                window.dispatchEvent(new CustomEvent("ug:token-updated", { detail: res.new_access_token }));
-              }
-              setCurPwd("");
-              setNewPwd("");
-              setConfPwd("");
-              await onReload();
-              showNotice(res?.message || "Senha alterada e sessões antigas revogadas!");
-            } catch (err: any) {
-              showNotice(err?.message || "Não foi possível atualizar a senha.");
-            } finally {
-              setSecBusy(false);
-            }
-          }}
-          className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end text-xs"
-        >
-          <div>
-            <label htmlFor="ug-sec-cur-pwd" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
-              Senha Atual
-            </label>
-            <input
-              id="ug-sec-cur-pwd"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={curPwd}
-              onChange={(e) => setCurPwd(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
-            />
-          </div>
-          <div>
-            <label htmlFor="ug-sec-new-pwd" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
-              Nova Senha Forte (mín. 10)
-            </label>
-            <input
-              id="ug-sec-new-pwd"
-              type="password"
-              autoComplete="new-password"
-              required
-              value={newPwd}
-              onChange={(e) => setNewPwd(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
-            />
-          </div>
-          <div>
-            <label htmlFor="ug-sec-conf-pwd" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
-              Confirmar Nova Senha
-            </label>
-            <input
-              id="ug-sec-conf-pwd"
-              type="password"
-              autoComplete="new-password"
-              required
-              value={confPwd}
-              onChange={(e) => setConfPwd(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={secBusy}
-            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold h-[34px]"
-          >
-            {secBusy ? "Atualizando..." : "Atualizar Senha"}
-          </button>
-        </form>
-      </section>
-
-      <div className="ug-card rounded-xl p-5 space-y-4">
-        <div>
-          <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Identidade da Empresa &amp; Marca Ativa</h2>
-          <p className="text-xs text-[var(--ug-text-muted)] mt-0.5">
-            Preencha como sua empresa atua para que todos os agentes, propostas e conteúdos usem sua marca corretamente.
-          </p>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-          <div>
-            <label htmlFor="ug-edit-company-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
-              Nome Oficial da Empresa *
-            </label>
-            <input id="ug-edit-company-input" value={editCompanyName} onChange={(e) => setEditCompanyName(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]" />
-          </div>
-          <div>
-            <label htmlFor="ug-edit-brand-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
-              Nome da Marca (exibição) *
-            </label>
-            <input id="ug-edit-brand-input" value={editBrandName} onChange={(e) => setEditBrandName(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]" />
-          </div>
-          <div>
-            <label htmlFor="ug-edit-domain-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
-              Site / Domínio Principal
-            </label>
-            <input id="ug-edit-domain-input" value={editDomain} onChange={(e) => setEditDomain(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]" />
-          </div>
-          <div>
-            <label htmlFor="ug-edit-niche-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
-              Nicho / Segmento de Atuação
-            </label>
-            <input id="ug-edit-niche-input" value={editNiche} onChange={(e) => setEditNiche(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]" />
-          </div>
-          <div className="md:col-span-2">
-            <label htmlFor="ug-edit-audience-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
-              Público-Alvo Principal (quem compra de você)
-            </label>
-            <input id="ug-edit-audience-input" value={editAudience} onChange={(e) => setEditAudience(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]" />
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <span className="text-xs text-[var(--ug-text-muted)]">
-            Empresa ativa: <strong className="text-[var(--ug-accent-fg)]">{meData.active_tenant?.brand_name}</strong> • Alterações isoladas neste workspace.
-          </span>
-          <button
-            type="button"
-            onClick={async () => {
-              if (!editCompanyName.trim() || !editBrandName.trim()) {
-                showNotice("Preencha o Nome Oficial e o Nome da Marca.");
-                return;
-              }
-              await apiFetch("/api/v1/tenants/current", {
-                method: "PUT",
-                body: JSON.stringify({
-                  name: editCompanyName.trim(),
-                  brand_name: editBrandName.trim(),
-                  domain: editDomain.trim(),
-                  niche: editNiche.trim(),
-                  target_audience: editAudience.trim(),
-                }),
-              });
-              await onReload();
-              showNotice("Identidade atualizada com sucesso!");
-            }}
-            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
-          >
-            Salvar Identidade da Empresa
-          </button>
-        </div>
-      </div>
-
-      <div className="ug-card rounded-xl p-5 space-y-4">
-        <h2 className="text-sm font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
-          <span>Nível de Autonomia Operacional da IA</span>
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {[
-            { level: 1, title: "Nível 1 — Assistido", desc: "A IA analisa e recomenda; você executa." },
-            { level: 2, title: "Nível 2 — Semiautônomo (Recomendado)", desc: "A IA prepara e pede confirmação antes de ações externas." },
-            { level: 3, title: "Nível 3 — Autônomo", desc: "Executa atividades internas autorizadas dentro dos limites de segurança." },
-          ].map((lvl) => (
-            <button
-              type="button"
-              key={lvl.level}
-              onClick={async () => {
-                await apiFetch("/api/v1/tenants/current", { method: "PUT", body: JSON.stringify({ autonomy_default_level: lvl.level }) });
-                await onReload();
-                showNotice(`Autonomia atualizada para Nível ${lvl.level}!`);
-              }}
-              className={`p-4 rounded-xl border text-left transition ${
-                meData.active_tenant.autonomy_default_level === lvl.level
-                  ? "bg-indigo-600/15 border-indigo-500 text-[var(--ug-text-primary)]"
-                  : "bg-[var(--ug-bg)] border-[var(--ug-border)] text-[var(--ug-text-secondary)]"
-              }`}
-            >
-              <div className="font-semibold text-xs mb-1">{lvl.title}</div>
-              <div className="text-xs text-[var(--ug-text-muted)]">{lvl.desc}</div>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <PlansAndUsagePanel meData={meData} plansOverview={plansOverview} apiFetch={apiFetch} onReload={onReload} showNotice={showNotice} />
-      <BrandIntelligenceCenter apiFetch={apiFetch} onReload={onReload} showNotice={showNotice} />
-
-      <div className="ug-card rounded-xl p-5 space-y-3">
-        <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">Nova Empresa / Unidade (Isolamento Completo)</h2>
-        <div className="flex flex-wrap gap-3">
-          <input value={newTenantName} onChange={(e) => setNewTenantName(e.target.value)} placeholder="Ex.: Nova Unidade Comercial Ltda" aria-label="Nome da Nova Empresa ou Filial" className="flex-1 min-w-[220px] px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]" />
-          <button
-            type="button"
-            onClick={async () => {
-              if (!newTenantName.trim()) return;
-              await apiFetch("/api/v1/tenants", { method: "POST", body: JSON.stringify({ name: newTenantName.trim(), brand_name: newTenantName.trim() }) });
-              setNewTenantName("");
-              await onReload();
-              showNotice("Nova empresa criada com isolamento completo!");
-            }}
-            className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold"
-          >
-            Adicionar Empresa
-          </button>
-        </div>
-      </div>
-    </div>
+    <UnifiedSettingsWorkspace
+      meData={meData}
+      integrationsData={integrationsData}
+      aiEnginesConfig={aiEnginesConfig}
+      agentsData={agentsData}
+      plansOverview={plansOverview}
+      auditData={auditData}
+      apiFetch={apiFetch}
+      onReload={onReload}
+      onNavigate={onNavigate}
+      onOpenWizard={onOpenWizard}
+      showNotice={showNotice}
+    />
   );
 }
 

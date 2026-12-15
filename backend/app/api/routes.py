@@ -1,10 +1,13 @@
+import csv
+import io
 import json
 import re
+import secrets
 import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.agents.orchestrator import (
@@ -19,6 +22,7 @@ from app.agents.orchestrator import (
     format_brl_ptbr,
     generate_ceo_daily_briefing_service,
     get_effective_autonomy_level,
+    get_tenant_agent_settings,
     get_tenant_autonomy_config,
 )
 from app.core.config import settings
@@ -36,6 +40,7 @@ from app.core.security import (
     clear_login_failures,
     create_access_token,
     decode_legacy_html_entities,
+    enforce_rate_limit,
     extract_client_ip,
     generate_high_impact_token,
     get_active_tenant_id,
@@ -80,6 +85,7 @@ from app.models.entities import (
     User,
 )
 from app.schemas.contracts import (
+    AgentSettingsPatchRequest,
     AgentTaskContract,
     ApprovalDecisionRequest,
     AutomationRuleCreate,
@@ -93,6 +99,7 @@ from app.schemas.contracts import (
     CustomerFeedbackCreate,
     EditorialItemCreate,
     FinancialRecordCreate,
+    ForgotPasswordRequest,
     FullMarketingOperationRequest,
     GrowthExperimentCreate,
     GrowthExperimentUpdateResult,
@@ -105,6 +112,8 @@ from app.schemas.contracts import (
     SEOAuditRequest,
     SEOKeywordResearchRequest,
     StrategicGoalCreate,
+    TeamInviteRequest,
+    TeamMemberUpdateRequest,
     TenantCreateRequest,
     TenantUpdateRequest,
     UserLoginRequest,
@@ -367,6 +376,36 @@ def login_user(payload: UserLoginRequest, request: Request, db: Session = Depend
     }
 
 
+@router.post("/auth/forgot-password", dependencies=[Depends(enforce_rate_limit)])
+def forgot_password_request(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Solicitação segura anti-enumeração para recuperação de senha por workspace."""
+    email = payload.email.strip().lower()
+    user = db.query(User).filter(User.email == email, User.is_active == True).first()
+    if user:
+        record_audit_log(
+            db,
+            tenant_id=user.tenant_id,
+            user_id=user.id,
+            actor=user.email,
+            action="PASSWORD_RESET_REQUESTED",
+            resource_type="user",
+            resource_id=str(user.id),
+            ip_address=extract_client_ip(request),
+            details={"channel": "web_login_modal"},
+        )
+    return {
+        "ok": True,
+        "message": (
+            "Se o e-mail estiver cadastrado, a solicitação foi registrada na auditoria de segurança. "
+            "Caso seu workspace não possua servidor SMTP configurado, peça ao administrador da empresa para redefinir em Configurações → Equipe & Segurança."
+        ),
+    }
+
+
 @router.post("/auth/change-password")
 def change_password(
     payload: PasswordChangeRequest,
@@ -454,6 +493,15 @@ def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)
     activation = get_activation_and_retention_service(db, tid)
     saved_ob_step = int(getattr(tenant, "onboarding_step", 1) or 1)
     effective_ob_step = min(6, max(saved_ob_step, int(activation.get("completed_milestones", 1) or 1)))
+    try:
+        ob_state = json.loads(getattr(tenant, "onboarding_state_json", "{}") or "{}")
+        if not isinstance(ob_state, dict):
+            ob_state = {}
+    except Exception:
+        ob_state = {}
+    default_modules = {"crm": True, "seo": True, "editorial": True}
+    saved_modules = ob_state.get("enabled_modules") if isinstance(ob_state.get("enabled_modules"), dict) else {}
+    enabled_modules = {**default_modules, **{k: bool(v) for k, v in saved_modules.items() if k in default_modules}}
     return {
         "user": {
             "id": user.id,
@@ -484,11 +532,19 @@ def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)
             "brand_fonts": getattr(tenant, "brand_fonts", "Inter + Plus Jakarta Sans") or "",
             "brand_differentials": getattr(tenant, "brand_differentials", "") or "",
             "brand_forbidden_terms": getattr(tenant, "brand_forbidden_terms", "") or "",
+            "timezone": str(ob_state.get("timezone") or "America/Sao_Paulo"),
+            "lgpd_dpo_email": getattr(tenant, "lgpd_dpo_email", "dpo@empresa.com.br") or "dpo@empresa.com.br",
+            "data_retention_days": int(getattr(tenant, "data_retention_days", 365) or 365),
             "onboarding_step": effective_ob_step,
+            "raw_onboarding_step": saved_ob_step,
+            "onboarding_state": ob_state,
+            "enabled_modules": enabled_modules,
+            "cost_preset": str(ob_state.get("cost_preset") or "ECONOMIC_FREE"),
             "activation_pct": activation.get("activation_pct", round((effective_ob_step / 6) * 100)),
             "completed_milestones": activation.get("completed_milestones", effective_ob_step),
             "agent_autonomy": get_tenant_autonomy_config(tenant)["agent_autonomy"],
             "autonomy_limits": get_tenant_autonomy_config(tenant)["limits"],
+            "agent_settings": get_tenant_agent_settings(tenant),
             "products": json.loads(tenant.products_json or "[]"),
             "services": json.loads(tenant.services_json or "[]"),
         },
@@ -521,6 +577,157 @@ def update_lgpd_preferences(
         details={"lgpd_consent": payload.lgpd_consent, "marketing_opt_in": payload.marketing_opt_in},
     )
     return {"status": "updated", "lgpd_consent": user.lgpd_consent, "marketing_opt_in": user.marketing_opt_in}
+
+
+@router.get("/team/users")
+def list_tenant_team_users(
+    user: User = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    """Lista colaboradores e sessões recentes exclusivamente do tenant autenticado (sem expor segredos)."""
+    tid = get_active_tenant_id(user)
+    members = db.query(User).filter(User.tenant_id == tid).order_by(User.id.asc()).all()
+    recent_sessions = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.tenant_id == tid,
+            AuditLog.action.in_(
+                [
+                    "USER_LOGIN_SUCCESS",
+                    "PASSWORD_CHANGED_SESSIONS_REVOKED",
+                    "USER_LOGOUT_ALL_SESSIONS",
+                    "PASSWORD_RESET_REQUESTED",
+                    "TEAM_MEMBER_INVITED",
+                ]
+            ),
+        )
+        .order_by(AuditLog.id.desc())
+        .limit(15)
+        .all()
+    )
+    return {
+        "tenant_id": tid,
+        "members": [
+            {
+                "id": m.id,
+                "email": m.email,
+                "full_name": m.full_name,
+                "role": m.role,
+                "is_active": bool(m.is_active),
+                "lgpd_consent": bool(m.lgpd_consent),
+                "last_login_at": m.last_login_at.isoformat() if m.last_login_at else None,
+                "created_at": m.created_at.isoformat() if m.created_at else None,
+            }
+            for m in members
+        ],
+        "recent_sessions": [
+            {
+                "id": s.id,
+                "actor": s.actor,
+                "action": s.action,
+                "ip_address": s.ip_address,
+                "created_at": s.created_at.isoformat() if s.created_at else None,
+            }
+            for s in recent_sessions
+        ],
+    }
+
+
+@router.post("/team/invite", status_code=status.HTTP_201_CREATED)
+def invite_team_member(
+    payload: TeamInviteRequest,
+    request: Request,
+    user: User = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    """Convida membro por e-mail para o tenant ativo aplicando RBAC e limites do plano."""
+    tid = get_active_tenant_id(user)
+    tenant = _get_tenant_or_404(db, tid)
+    ent = enforce_tenant_entitlement(db, tenant, "users", owner_email=user.email)
+    if not ent["allowed"]:
+        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=ent["detail"])
+
+    email = payload.email.strip().lower()
+    if db.query(User).filter(User.email == email).first():
+        raise HTTPException(status_code=400, detail="Este e-mail já está cadastrado no sistema.")
+
+    temp_secret = f"Ug!{secrets.token_urlsafe(12)}9A"
+    new_user = User(
+        tenant_id=tid,
+        email=email,
+        full_name=sanitize_text(payload.full_name),
+        hashed_password=hash_password(temp_secret),
+        role=payload.role,
+        is_active=True,
+        lgpd_consent=True,
+        preferences_json=json.dumps({"must_change_password": True, "invited_by": user.email}, ensure_ascii=False),
+    )
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+
+    record_audit_log(
+        db,
+        tenant_id=tid,
+        user_id=user.id,
+        actor=user.email,
+        action="TEAM_MEMBER_INVITED",
+        resource_type="user",
+        resource_id=str(new_user.id),
+        ip_address=extract_client_ip(request),
+        details={"invited_email": email, "role": payload.role},
+    )
+    return {
+        "invited": True,
+        "message": f"Convite registrado para {email} ({payload.role}).",
+        "member": {
+            "id": new_user.id,
+            "email": new_user.email,
+            "full_name": new_user.full_name,
+            "role": new_user.role,
+            "is_active": bool(new_user.is_active),
+        },
+    }
+
+
+@router.patch("/team/users/{member_id}")
+def update_team_member(
+    member_id: int,
+    payload: TeamMemberUpdateRequest,
+    user: User = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    """Atualiza papel ou status de membro estritamente dentro do tenant ativo."""
+    tid = get_active_tenant_id(user)
+    member = db.query(User).filter(User.id == member_id, User.tenant_id == tid).first()
+    if not member:
+        raise HTTPException(status_code=404, detail="Membro não encontrado neste workspace.")
+    if member.role == "owner":
+        raise HTTPException(status_code=400, detail="O proprietário do workspace não pode ser rebaixado ou desativado aqui.")
+    if payload.role is not None:
+        member.role = payload.role
+    if payload.is_active is not None:
+        member.is_active = bool(payload.is_active)
+        if not member.is_active:
+            bump_user_token_version(member)
+    db.commit()
+    record_audit_log(
+        db,
+        tenant_id=tid,
+        user_id=user.id,
+        actor=user.email,
+        action="TEAM_MEMBER_UPDATED",
+        resource_type="user",
+        resource_id=str(member.id),
+        details={"role": member.role, "is_active": bool(member.is_active)},
+    )
+    return {
+        "id": member.id,
+        "email": member.email,
+        "full_name": member.full_name,
+        "role": member.role,
+        "is_active": bool(member.is_active),
+    }
 
 
 @router.get("/tenants")
@@ -613,6 +820,8 @@ def update_current_tenant(
         merged_cfg = {k: v for k, v in payload.agent_autonomy.items() if k in AGENT_REGISTRY}
         if "_limits" in existing_cfg:
             merged_cfg["_limits"] = existing_cfg["_limits"]
+        if "_agent_settings" in existing_cfg:
+            merged_cfg["_agent_settings"] = existing_cfg["_agent_settings"]
         tenant.agent_autonomy_json = json.dumps(merged_cfg, ensure_ascii=False)
     if payload.products is not None:
         tenant.products_json = json.dumps(payload.products, ensure_ascii=False)
@@ -640,8 +849,41 @@ def update_current_tenant(
         tenant.growth_goals_json = json.dumps([sanitize_text(g) for g in payload.growth_goals], ensure_ascii=False)
     if payload.onboarding_step is not None:
         tenant.onboarding_step = max(1, min(6, int(payload.onboarding_step)))
+    if payload.lgpd_dpo_email is not None:
+        tenant.lgpd_dpo_email = sanitize_text(payload.lgpd_dpo_email)[:255]
+    if payload.data_retention_days is not None:
+        tenant.data_retention_days = max(30, min(3650, int(payload.data_retention_days)))
+
+    try:
+        cur_ob_state = json.loads(getattr(tenant, "onboarding_state_json", "{}") or "{}")
+        if not isinstance(cur_ob_state, dict):
+            cur_ob_state = {}
+    except Exception:
+        cur_ob_state = {}
+    ob_changed = False
     if payload.onboarding_state is not None:
-        tenant.onboarding_state_json = json.dumps(payload.onboarding_state, ensure_ascii=False)
+        cur_ob_state.update(payload.onboarding_state)
+        ob_changed = True
+    if payload.timezone is not None:
+        cur_ob_state["timezone"] = sanitize_text(payload.timezone)[:80]
+        ob_changed = True
+    if payload.enabled_modules is not None:
+        cur_mods = cur_ob_state.get("enabled_modules") if isinstance(cur_ob_state.get("enabled_modules"), dict) else {}
+        for mkey in ("crm", "seo", "editorial"):
+            if mkey in payload.enabled_modules:
+                cur_mods[mkey] = bool(payload.enabled_modules[mkey])
+        cur_ob_state["enabled_modules"] = cur_mods
+        ob_changed = True
+    if payload.cost_preset is not None:
+        from app.services.ai_engines_hub import update_ai_engine_hub_configuration_service
+
+        cur_ob_state["cost_preset"] = payload.cost_preset
+        ob_changed = True
+        tenant.onboarding_state_json = json.dumps(cur_ob_state, ensure_ascii=False)
+        update_ai_engine_hub_configuration_service(db, tenant, {"cost_preset": payload.cost_preset})
+    elif ob_changed:
+        tenant.onboarding_state_json = json.dumps(cur_ob_state, ensure_ascii=False)
+
     db.commit()
     record_audit_log(db, tenant_id=tid, user_id=user.id, actor=user.email, action="TENANT_SETTINGS_UPDATED")
     return {
@@ -824,18 +1066,96 @@ def list_agents(user: User = Depends(get_current_user), db: Session = Depends(ge
         counts[lg.agent_id] = counts.get(lg.agent_id, 0) + 1
 
     status_info = MultiProviderAIAdapter.resolve_provider_status()
+    agent_settings = get_tenant_agent_settings(tenant)
     result = []
     for aid, meta in AGENT_REGISTRY.items():
+        ag_cfg = agent_settings.get(aid, {})
         result.append(
             {
                 **meta,
                 "effective_autonomy_level": get_effective_autonomy_level(tenant, aid),
+                "enabled": bool(ag_cfg.get("enabled", True)),
+                "autonomy_mode": str(ag_cfg.get("autonomy_mode") or "APPROVAL"),
+                "advanced_settings": {
+                    "temperature": float(ag_cfg.get("temperature", 0.4)),
+                    "top_p": float(ag_cfg.get("top_p", 0.9)),
+                    "cron_interval_seconds": int(ag_cfg.get("cron_interval_seconds", 3600)),
+                    "max_retries": int(ag_cfg.get("max_retries", 2)),
+                },
                 "executions_count": counts.get(aid, 0),
                 "active_provider": status_info["active_provider"],
                 "ai_audit": AGENT_AI_CAPABILITY_AUDIT.get(aid, {}),
             }
         )
     return {"agents": result, "provider": status_info["active_provider"], "llm_active": status_info["llm_active"]}
+
+
+@router.patch("/agents/{agent_id}/config")
+def update_single_agent_config(
+    agent_id: str,
+    payload: AgentSettingsPatchRequest,
+    user: User = Depends(require_roles("owner", "admin", "manager")),
+    db: Session = Depends(get_db),
+):
+    """Atualiza estado Ativo/Pausado, modo simples de autonomia e ajustes avançados de um agente."""
+    tid = get_active_tenant_id(user)
+    tenant = _get_tenant_or_404(db, tid)
+    if agent_id not in AGENT_REGISTRY:
+        raise HTTPException(status_code=404, detail=f"Agente '{agent_id}' não encontrado.")
+
+    try:
+        raw = json.loads(tenant.agent_autonomy_json or "{}")
+        if not isinstance(raw, dict):
+            raw = {}
+    except Exception:
+        raw = {}
+
+    ag_map = raw.get("_agent_settings") if isinstance(raw.get("_agent_settings"), dict) else {}
+    cur = ag_map.get(agent_id, {}) if isinstance(ag_map.get(agent_id), dict) else {}
+    current_full = get_tenant_agent_settings(tenant).get(agent_id, {})
+    merged = {**current_full, **cur}
+
+    if payload.autonomy_mode is not None:
+        merged["autonomy_mode"] = payload.autonomy_mode
+        if payload.autonomy_mode == "PAUSED":
+            merged["enabled"] = False
+            raw[agent_id] = 1
+        elif payload.autonomy_mode == "AUTO":
+            merged["enabled"] = True if payload.enabled is None else bool(payload.enabled)
+            raw[agent_id] = 3
+        else:
+            merged["enabled"] = True if payload.enabled is None else bool(payload.enabled)
+            raw[agent_id] = 2
+
+    if payload.enabled is not None:
+        merged["enabled"] = bool(payload.enabled)
+        if not payload.enabled and payload.autonomy_mode is None:
+            merged["autonomy_mode"] = "PAUSED"
+        elif payload.enabled and merged.get("autonomy_mode") == "PAUSED" and payload.autonomy_mode is None:
+            lvl = int(raw.get(agent_id, tenant.autonomy_default_level or 2))
+            merged["autonomy_mode"] = "AUTO" if lvl >= 3 else "APPROVAL"
+
+    for num_field in ("temperature", "top_p", "cron_interval_seconds", "max_retries"):
+        val = getattr(payload, num_field)
+        if val is not None:
+            merged[num_field] = val
+
+    ag_map[agent_id] = merged
+    raw["_agent_settings"] = ag_map
+    tenant.agent_autonomy_json = json.dumps(raw, ensure_ascii=False)
+    db.commit()
+
+    record_audit_log(
+        db,
+        tenant_id=tid,
+        user_id=user.id,
+        actor=user.email,
+        action=f"AGENT_CONFIG_UPDATED:{agent_id}",
+        resource_type="agent",
+        resource_id=agent_id,
+        details=merged,
+    )
+    return {"ok": True, "agent_id": agent_id, "settings": merged}
 
 
 @router.get("/agents/audit")
@@ -2420,6 +2740,55 @@ def get_agent_execution_logs(
             for l in logs
         ],
     }
+
+
+@router.get("/audit-logs/export")
+def export_audit_logs_csv(
+    user: User = Depends(require_roles("owner", "admin")),
+    db: Session = Depends(get_db),
+):
+    """Exporta a trilha de auditoria do tenant autenticado em CSV seguro contra injeção de fórmulas."""
+    tid = get_active_tenant_id(user)
+    audits = db.query(AuditLog).filter(AuditLog.tenant_id == tid).order_by(AuditLog.id.desc()).limit(500).all()
+
+    def _safe_csv(v: Any) -> str:
+        s = str(v or "")
+        if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+            return "'" + s
+        return s
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["ID", "Data_UTC", "Ator", "Acao", "Recurso", "Recurso_ID", "IP"])
+    for a in audits:
+        writer.writerow(
+            [
+                a.id,
+                a.created_at.isoformat() if a.created_at else "",
+                _safe_csv(a.actor),
+                _safe_csv(a.action),
+                _safe_csv(a.resource_type),
+                _safe_csv(a.resource_id),
+                _safe_csv(a.ip_address),
+            ]
+        )
+
+    record_audit_log(
+        db,
+        tenant_id=tid,
+        user_id=user.id,
+        actor=user.email,
+        action="AUDIT_LOG_EXPORTED",
+        resource_type="audit_log",
+        resource_id=str(tid),
+        details={"rows": len(audits)},
+    )
+    csv_bytes = ("\ufeff" + buf.getvalue()).encode("utf-8")
+    return Response(
+        content=csv_bytes,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="auditoria-workspace.csv"'},
+    )
 
 
 @router.post("/system/backup", status_code=status.HTTP_201_CREATED)

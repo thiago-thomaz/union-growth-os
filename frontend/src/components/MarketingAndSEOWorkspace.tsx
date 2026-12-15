@@ -406,6 +406,17 @@ export function SEOWorkspace({
             <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
               Últimas Auditorias Técnicas ({audits.length})
             </div>
+            {audits.length === 0 ? (
+              <div className="p-5">
+                <EmptyState
+                  headingLevel={3}
+                  title="Nenhuma auditoria de SEO realizada"
+                  description="Informe a URL do site principal acima para avaliar desempenho técnico, tags e oportunidades orgânicas."
+                  actionLabel="Rodar primeira auditoria"
+                  onAction={() => document.getElementById("ug-seo-url-input")?.focus()}
+                />
+              </div>
+            ) : (
             <div className="divide-y divide-[var(--ug-border-subtle)]">
               {audits.slice((seoPage - 1) * 10, seoPage * 10).map((a: any) => {
                 const sig = a.technical_signals || a.generated_schema?.technical_signals || {};
@@ -453,6 +464,7 @@ export function SEOWorkspace({
                 );
               })}
             </div>
+            )}
             <div className="px-5 py-3 border-t border-[var(--ug-border-subtle)]">
               <PaginationBar total={audits.length} pageSize={10} page={seoPage} onPageChange={setSeoPage} itemLabel="auditorias" />
             </div>
@@ -502,6 +514,17 @@ export function SEOWorkspace({
             <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
               Clusters de Conteúdo &amp; Cauda Longa ({clusters.length})
             </div>
+            {clusters.length === 0 ? (
+              <div className="p-5">
+                <EmptyState
+                  headingLevel={3}
+                  title="Nenhum cluster de busca mapeado"
+                  description="Digite uma palavra-chave principal acima para gerar oportunidades de cauda longa e intenção de compra."
+                  actionLabel="Mapear primeiro cluster"
+                  onAction={() => document.getElementById("ug-seo-kw-input")?.focus()}
+                />
+              </div>
+            ) : (
             <div className="divide-y divide-[var(--ug-border-subtle)] text-xs">
               {clusters.slice((seoPage - 1) * 10, seoPage * 10).map((kc: any) => (
                 <div key={kc.id} className="px-5 py-3 space-y-1">
@@ -517,6 +540,7 @@ export function SEOWorkspace({
                 </div>
               ))}
             </div>
+            )}
             <div className="px-5 py-3 border-t border-[var(--ug-border-subtle)]">
               <PaginationBar total={clusters.length} pageSize={10} page={seoPage} onPageChange={setSeoPage} itemLabel="clusters" />
             </div>
@@ -570,6 +594,17 @@ export function SEOWorkspace({
             <div className="px-5 py-3.5 border-b border-[var(--ug-border-subtle)] text-sm font-semibold text-[var(--ug-text-primary)]">
               Artigos da SEO Content Factory ({articles.length})
             </div>
+            {articles.length === 0 ? (
+              <div className="p-5">
+                <EmptyState
+                  headingLevel={3}
+                  title="Nenhum artigo SEO produzido"
+                  description="Defina um tópico estratégico acima para estruturar seu primeiro artigo otimizado com Schema.org."
+                  actionLabel="Produzir primeiro artigo"
+                  onAction={() => document.getElementById("ug-seo-topic-input")?.focus()}
+                />
+              </div>
+            ) : (
             <div className="divide-y divide-[var(--ug-border-subtle)]">
               {articles.slice((seoPage - 1) * 10, seoPage * 10).map((art: any) => (
                 <div key={art.id} className="px-5 py-3.5 text-xs space-y-1.5">
@@ -583,6 +618,7 @@ export function SEOWorkspace({
                 </div>
               ))}
             </div>
+            )}
             <div className="px-5 py-3 border-t border-[var(--ug-border-subtle)]">
               <PaginationBar total={articles.length} pageSize={10} page={seoPage} onPageChange={setSeoPage} itemLabel="artigos" />
             </div>
