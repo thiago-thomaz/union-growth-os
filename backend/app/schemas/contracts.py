@@ -1,5 +1,5 @@
 from typing import Any, Literal
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field
 
 
 DataOriginType = Literal["REAL", "IMPORTED", "ESTIMATED", "GOAL", "PROJECTION", "SIMULATION", "TEST", "DEMO"]
@@ -75,11 +75,11 @@ class TenantUpdateRequest(BaseModel):
 
 
 class ForgotPasswordRequest(BaseModel):
-    email: EmailStr
+    email: str = Field(min_length=5, max_length=255, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 class TeamInviteRequest(BaseModel):
-    email: EmailStr
+    email: str = Field(min_length=5, max_length=255, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     full_name: str = Field(min_length=2, max_length=160)
     role: Literal["admin", "manager", "viewer"] = "manager"
 
