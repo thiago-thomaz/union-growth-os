@@ -1,5 +1,21 @@
 # Changelog — UNION GROWTH OS
 
+## [2.14.0 — REAL END-TO-END QA, EASY SETTINGS & BACKEND FILTERS] — 2026-12-15
+
+### Etapa 1 — Funcionamento Real & Correções de QA
+- **Toggle Real `Modo Produção` vs. `Modo Simulação` (`UnionGrowthOSPortal.tsx`, `routes.py`, `orchestrator.py`)**: O indicador no cabeçalho agora alterna de verdade o modo de consulta (`?data_mode=PRODUCTION|SIMULATION`), filtrando leads, negociações, receitas e logs de auditoria diretamente no backend multi-tenant.
+- **Recálculo Real de KPIs por Período (`phase26_routes.py`, `routes.py`, `orchestrator.py`, `HomeWorkspace.tsx`)**: Os botões `7 dias`, `30 dias` e `Acumulado` disparam recálculo real no backend (`calculate_tenant_financial_kpis` e `calculate_crm_commercial_summary`), atualizando Receita e Pipeline comercial com exatidão.
+- **Deep-Link Direto de Credenciais Pendentes (`HomeWorkspace.tsx`, `integrations_and_social_engine.py`, `phase23_growth_platform.py`)**: O botão `Verificar ->` no item `Credenciais Oficiais de Redes Sociais Pendentes` abre diretamente a aba `Conexões & Redes Sociais` pronta para colar token ou ativar Modo Assistido em 1 clique, resolvendo o alerta e elevando o `Growth Score` para `100/100 Saudável` após resolução da pendência P0.
+- **Correção de Bug Oculto 404 (`AIAutonomyAndOpsWorkspace.tsx`)**: Corrigida chamada de ativação dos templates de automação de `/api/v1/growth-os/conversational-automation` (inexistente) para `POST /api/v1/automations/conversational-build`.
+
+### Etapa 2 — Refatoração para `"Configuração Fácil"` (`/configuracoes`)
+- **Barra de Progresso `Setup Rápido do Workspace` (`UnifiedSettingsWorkspace.tsx`)**: Exibe `X de 4 passos concluídos` em tempo real com botões diretos em 1 clique para resolver cada etapa pendente.
+- **4 Abas Zero-Atrito**:
+  - *Aba 1 (`Empresa & Marca`)*: Nome, site, segmento e seletor simples de `Tom de Voz da Marca` (`Executivo`, `Consultivo`, `Dinâmico`) integrado ao agente `audit_brand_consistency_service`.
+  - *Aba 2 (`Conexões & Redes Sociais`)*: Cards uniformes com instrução de 1 linha, campo mascarado, botão `Testar e Salvar` e badge `Conectado` para Google Search Console, Instagram Business, LinkedIn, WhatsApp/Webhook CRM, Gemini, Groq e OpenAI.
+  - *Aba 3 (`Inteligência Artificial & Custos`)*: 3 perfis prontos + switch `Exigir minha aprovação antes de enviar propostas ou publicar conteúdos` + acordeão recolhido `Modo Avançado` com os 12 agentes e parâmetros técnicos.
+  - *Aba 4 (`Equipe & Segurança`)*: Troca rápida de senha, convite com 3 papéis simples (`Proprietário`, `Operador`, `Visualizador` via `contracts.py`) e auditoria CSV isolada por tenant.
+
 ## [2.13.0 — QA REFINEMENT, UNIFIED HOME & 3 SQUADS] — 2026-12-15
 
 ### Correções de QA & Consistência UX

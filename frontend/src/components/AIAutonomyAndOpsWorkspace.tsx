@@ -574,12 +574,26 @@ export function AIAutonomyAndOpsWorkspace({
               <button
                 type="button"
                 onClick={async () => {
-                  const res = await apiFetch("/api/v1/growth-os/conversational-automation", {
-                    method: "POST",
-                    body: JSON.stringify({ instruction_pt: preset.instruction, execute_now: false }),
-                  });
-                  await onReload();
-                  showNotice(res.rule?.name ? `Template ativado: ${res.rule.name}` : "Automação nativa criada!");
+                  try {
+                    const res = await apiFetch("/api/v1/automations/conversational-build", {
+                      method: "POST",
+                      body: JSON.stringify({
+                        prompt: preset.instruction,
+                        dry_run: false,
+                        approve_create: true,
+                      }),
+                    });
+                    await onReload();
+                    const createdName = res?.workflow_preview?.name || preset.label;
+                    showNotice(
+                      res?.status === "ALREADY_EXISTS"
+                        ? `Rotina já ativa: ${createdName}`
+                        : `Template ativado em Python nativo: ${createdName}`,
+                      "success"
+                    );
+                  } catch (err: any) {
+                    showNotice(err?.message || "Não foi possível ativar o template.", "error");
+                  }
                 }}
                 className="w-full min-h-[36px] py-1.5 rounded-lg border border-[var(--ug-accent-border)] bg-[var(--ug-accent-soft)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-accent-fg)] font-medium"
               >

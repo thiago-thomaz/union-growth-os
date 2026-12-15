@@ -25,6 +25,7 @@ from app.services.plans_and_audit import record_audit_log
 from app.models.entities import (
     AIEngineConfigurationRecord,
     AIEngineExecutionRecord,
+    AIProviderRecord,
     ApprovalRequest,
     AskUnionActionLog,
     AutomationExecution,
@@ -106,6 +107,7 @@ def _collect_real_snapshot(db: Session, tenant: Tenant) -> dict[str, Any]:
     alerts = db.query(OperationalAlert).filter(OperationalAlert.tenant_id == tid).all()
     products = db.query(ProductService).filter(ProductService.tenant_id == tid).all()
     ai_cfg = db.query(AIEngineConfigurationRecord).filter(AIEngineConfigurationRecord.tenant_id == tid).first()
+    ai_providers = db.query(AIProviderRecord).filter(AIProviderRecord.tenant_id == tid).all()
     ai_execs = db.query(AIEngineExecutionRecord).filter(AIEngineExecutionRecord.tenant_id == tid).order_by(AIEngineExecutionRecord.id.desc()).all()
     ceo_briefings = db.query(CEODailyBriefing).filter(CEODailyBriefing.tenant_id == tid).order_by(CEODailyBriefing.id.desc()).all()
     ceo_tasks = db.query(CEODelegatedTask).filter(CEODelegatedTask.tenant_id == tid).all()
@@ -137,6 +139,7 @@ def _collect_real_snapshot(db: Session, tenant: Tenant) -> dict[str, Any]:
         "alerts": alerts,
         "products": products,
         "ai_cfg": ai_cfg,
+        "ai_providers": ai_providers,
         "ai_execs": ai_execs,
         "ceo_briefings": ceo_briefings,
         "ceo_tasks": ceo_tasks,
@@ -335,6 +338,18 @@ def compute_growth_score_and_health(db: Session, tenant: Tenant, snap: dict[str,
     )
     has_p0_security = has_p0_password or has_critical_security_alert
 
+    try:
+        ob_state = json.loads(getattr(tenant, "onboarding_state_json", "{}") or "{}")
+        if not isinstance(ob_state, dict):
+            ob_state = {}
+    except Exception:
+        ob_state = {}
+    connected_ai_provs = [
+        p
+        for p in (s.get("ai_providers") or [])
+        if p.status == "CONNECTED" and p.provider_key != "pollinations_free"
+    ]
+    social_assisted_confirmed = bool(ob_state.get("social_assisted_mode_confirmed"))
     pending_cred_intgs = [
         i
         for i in integrations
@@ -342,7 +357,8 @@ def compute_growth_score_and_health(db: Session, tenant: Tenant, snap: dict[str,
         and (i.status or "").upper() in ("PENDING", "CREDENCIAIS_AUSENTES", "NEEDS_CREDENTIALS", "ERROR")
     ]
     has_cred_alert = any("credencia" in (a.title or "").lower() for a in open_alerts)
-    has_pending_credentials = has_cred_alert or len(pending_cred_intgs) > 0 or len(connected_intgs) == 0
+    has_any_verified_conn = len(connected_intgs) > 0 or len(connected_ai_provs) > 0 or social_assisted_confirmed
+    has_pending_credentials = has_cred_alert or (not has_any_verified_conn and (len(pending_cred_intgs) > 0 or len(integrations) > 0))
 
     penalties: list[dict[str, Any]] = []
     penalty_pts = 0
@@ -405,6 +421,8 @@ def compute_growth_score_and_health(db: Session, tenant: Tenant, snap: dict[str,
         missing_to_100.append(f"Completar Identidade, Marca & Persona ({20 - p1_brand} pts restantes).")
     if p5_gov < 20 and len(missing_to_100) < 5:
         missing_to_100.append(f"Ativar automações e registros financeiros/CS em Governança ({20 - p5_gov} pts restantes).")
+    if total_score >= 100 and not penalties:
+        missing_to_100 = []
 
     # Ajustar score de oportunidades após construir oportunidades abaixo
     growth_score = {
@@ -1006,6 +1024,7 @@ def audit_brand_consistency_service(db: Session, tenant_id: int) -> dict[str, An
 
     brand = (tenant.brand_name or tenant.name or "").strip()
     domain = (tenant.domain or "").strip()
+    brand_voice = (getattr(tenant, "brand_voice", "") or "").strip()
     forbidden_raw = getattr(tenant, "brand_forbidden_terms", "") or ""
     forbidden_terms = [t.strip().lower() for t in re.split(r"[,;\n]+", forbidden_raw) if t.strip()]
 
@@ -1020,6 +1039,13 @@ def audit_brand_consistency_service(db: Session, tenant_id: int) -> dict[str, An
             "source": "Identidade da Marca",
             "issue": "Site/domínio principal não cadastrado; CTAs ficam sem link oficial.",
             "recommendation": "Preencha o Site/Domínio Principal na Central de Marca.",
+        })
+    if not brand_voice:
+        inconsistencies.append({
+            "severity": "LOW",
+            "source": "Tom de Voz da Marca",
+            "issue": "Tom de Voz da marca não selecionado (Executivo, Consultivo ou Dinâmico).",
+            "recommendation": "Selecione o Tom de Voz na aba Empresa & Marca em Configurações.",
         })
     if not (getattr(tenant, "brand_differentials", "") or "").strip():
         inconsistencies.append({
@@ -1076,6 +1102,7 @@ def audit_brand_consistency_service(db: Session, tenant_id: int) -> dict[str, An
     score = max(10, min(100, 100 - penalty))
     return {
         "consistency_score": score,
+        "brand_voice": brand_voice or "Consultivo",
         "checked_items": checked,
         "inconsistencies": inconsistencies[:15],
     }

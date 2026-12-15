@@ -81,11 +81,11 @@ class ForgotPasswordRequest(BaseModel):
 class TeamInviteRequest(BaseModel):
     email: str = Field(min_length=5, max_length=255, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     full_name: str = Field(min_length=2, max_length=160)
-    role: Literal["admin", "manager", "viewer"] = "manager"
+    role: Literal["owner", "admin", "manager", "viewer"] = "manager"
 
 
 class TeamMemberUpdateRequest(BaseModel):
-    role: Literal["admin", "manager", "viewer"] | None = None
+    role: Literal["owner", "admin", "manager", "viewer"] | None = None
     is_active: bool | None = None
 
 

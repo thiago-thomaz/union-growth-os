@@ -16,6 +16,9 @@ from app.agents.orchestrator import (
     AIUsageTracker,
     CentralOrchestrator,
     MultiProviderAIAdapter,
+    NON_REAL_ORIGINS,
+    _period_cutoff,
+    _within_period,
     calculate_crm_commercial_summary,
     calculate_tenant_financial_kpis,
     compute_lead_score,
@@ -77,6 +80,7 @@ from app.models.entities import (
     IntegrationConnection,
     MarketingCampaign,
     MarketingPersona,
+    OperationalAlert,
     SEOArticle,
     SEOAuditReport,
     SEOKeywordCluster,
@@ -432,6 +436,22 @@ def change_password(
     prefs["password_changed_at"] = datetime.now(timezone.utc).isoformat()
     prefs["password_rotated_after_v251"] = True
     user.preferences_json = json.dumps(prefs, ensure_ascii=False)
+
+    sec_alerts = (
+        db.query(OperationalAlert)
+        .filter(
+            OperationalAlert.tenant_id == user.tenant_id,
+            OperationalAlert.is_resolved == False,  # noqa: E712
+        )
+        .all()
+    )
+    now_utc = datetime.now(timezone.utc)
+    for al in sec_alerts:
+        tlow = (al.title or "").lower()
+        if "p0" in tlow or "senha" in tlow or "seguran" in tlow:
+            al.is_resolved = True
+            al.resolved_at = now_utc
+
     db.commit()
     record_audit_log(
         db,
@@ -884,6 +904,21 @@ def update_current_tenant(
     elif ob_changed:
         tenant.onboarding_state_json = json.dumps(cur_ob_state, ensure_ascii=False)
 
+    if cur_ob_state.get("social_assisted_mode_confirmed"):
+        social_alerts = (
+            db.query(OperationalAlert)
+            .filter(
+                OperationalAlert.tenant_id == tid,
+                OperationalAlert.is_resolved == False,  # noqa: E712
+            )
+            .all()
+        )
+        now_utc = datetime.now(timezone.utc)
+        for al in social_alerts:
+            if (al.category or "").upper() == "SOCIAL_API" or "credencia" in (al.title or "").lower():
+                al.is_resolved = True
+                al.resolved_at = now_utc
+
     db.commit()
     record_audit_log(db, tenant_id=tid, user_id=user.id, actor=user.email, action="TENANT_SETTINGS_UPDATED")
     return {
@@ -898,10 +933,15 @@ def update_current_tenant(
 # 2. EXECUTIVE DASHBOARD & OVERVIEW (VISÃO GERAL)
 # ==============================================================================
 @router.get("/dashboard/overview")
-def get_dashboard_overview(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def get_dashboard_overview(
+    period: str = "ALL",
+    data_mode: str = "PRODUCTION",
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     tid = get_active_tenant_id(user)
     tenant = _get_tenant_or_404(db, tid)
-    kpis = calculate_tenant_financial_kpis(db, tid)
+    kpis = calculate_tenant_financial_kpis(db, tid, period=period, data_mode=data_mode)
 
     campaigns = db.query(MarketingCampaign).filter(MarketingCampaign.tenant_id == tid).all()
     calendar_items = db.query(EditorialCalendarItem).filter(EditorialCalendarItem.tenant_id == tid).all()
@@ -940,7 +980,10 @@ def get_dashboard_overview(user: User = Depends(get_current_user), db: Session =
 
     return {
         "data_scope": kpis.get("data_scope", "REAL_ONLY"),
+        "data_mode": kpis.get("data_mode", "PRODUCTION"),
+        "period": kpis.get("period", "ALL"),
         "calculated_at": kpis.get("calculated_at"),
+        "kpis": kpis,
         "integrations_summary": {
             "authenticated_connected_count": authenticated_connected_count,
             "partial_count": partial_connectors_count,
@@ -1895,18 +1938,47 @@ def record_growth_experiment_result(
 def get_crm_overview(
     origin: str | None = None,
     include_test: bool = False,
+    period: str | None = None,
+    data_mode: str | None = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     tid = get_active_tenant_id(user)
-    all_leads = db.query(CRMLead).filter(CRMLead.tenant_id == tid).order_by(CRMLead.lead_score.desc()).all()
-    all_deals = db.query(CRMDeal).filter(CRMDeal.tenant_id == tid).order_by(CRMDeal.id.desc()).all()
+    effective_mode = (data_mode or "PRODUCTION").strip().upper()
+    if effective_mode not in ("PRODUCTION", "SIMULATION"):
+        effective_mode = "PRODUCTION"
+    cutoff = _period_cutoff(period)
+
+    all_leads = [
+        l
+        for l in db.query(CRMLead).filter(CRMLead.tenant_id == tid).order_by(CRMLead.lead_score.desc()).all()
+        if _within_period(l, cutoff)
+    ]
+    all_deals = [
+        d
+        for d in db.query(CRMDeal).filter(CRMDeal.tenant_id == tid).order_by(CRMDeal.id.desc()).all()
+        if _within_period(d, cutoff)
+    ]
     activities = db.query(CRMActivity).filter(CRMActivity.tenant_id == tid).order_by(CRMActivity.id.desc()).all()
 
-    summary = calculate_crm_commercial_summary(db, tid, origin_filter=origin, include_test=include_test)
+    summary = calculate_crm_commercial_summary(
+        db,
+        tid,
+        origin_filter=origin,
+        include_test=include_test,
+        period=period,
+        data_mode=effective_mode,
+    )
     if origin:
         leads = [l for l in all_leads if (l.data_origin or "REAL").upper() == origin.upper()]
         deals = [d for d in all_deals if (d.data_origin or "REAL").upper() == origin.upper()]
+    elif data_mode is not None and not include_test:
+        if effective_mode == "SIMULATION":
+            leads = [l for l in all_leads if (l.data_origin or "REAL").upper() in NON_REAL_ORIGINS]
+            deals = [d for d in all_deals if (d.data_origin or "REAL").upper() in NON_REAL_ORIGINS]
+        else:
+            leads = [l for l in all_leads if (l.data_origin or "REAL").upper() not in NON_REAL_ORIGINS]
+            deals = [d for d in all_deals if (d.data_origin or "REAL").upper() not in NON_REAL_ORIGINS]
     else:
         leads = all_leads
         deals = all_deals
@@ -2172,11 +2244,28 @@ def add_and_analyze_competitor(payload: CompetitorCreate, user: User = Depends(g
 # 12. AGENT 10 — FINANCE & PERFORMANCE
 # ==============================================================================
 @router.get("/finance/overview")
-def get_finance_overview(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def get_finance_overview(
+    period: str | None = None,
+    data_mode: str | None = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     tid = get_active_tenant_id(user)
-    kpis = calculate_tenant_financial_kpis(db, tid)
-    records = db.query(FinancialRecord).filter(FinancialRecord.tenant_id == tid).order_by(FinancialRecord.period_date.desc()).all()
+    effective_mode = (data_mode or "PRODUCTION").strip().upper()
+    if effective_mode not in ("PRODUCTION", "SIMULATION"):
+        effective_mode = "PRODUCTION"
+    kpis = calculate_tenant_financial_kpis(db, tid, period=period, data_mode=effective_mode)
+    cutoff = _period_cutoff(period)
+    raw_records = db.query(FinancialRecord).filter(FinancialRecord.tenant_id == tid).order_by(FinancialRecord.period_date.desc()).all()
+    records = [r for r in raw_records if _within_period(r, cutoff, prefer_period_date=True)]
+    if data_mode is not None:
+        if effective_mode == "SIMULATION":
+            records = [r for r in records if (r.data_origin or "REAL").upper() in NON_REAL_ORIGINS]
+        else:
+            records = [r for r in records if (r.data_origin or "REAL").upper() not in NON_REAL_ORIGINS]
     return {
+        "data_mode": effective_mode,
+        "period": (period or "ALL").strip().upper(),
         "kpis": kpis,
         "records": [
             {
@@ -2652,11 +2741,39 @@ def generate_executive_report(user: User = Depends(get_current_user), db: Sessio
 
 
 @router.get("/audit-logs")
-def get_audit_and_agent_logs(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def get_audit_and_agent_logs(
+    data_mode: str | None = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     tid = get_active_tenant_id(user)
-    audits = db.query(AuditLog).filter(AuditLog.tenant_id == tid).order_by(AuditLog.id.desc()).limit(50).all()
-    agent_logs = db.query(AgentExecutionLog).filter(AgentExecutionLog.tenant_id == tid).order_by(AgentExecutionLog.id.desc()).limit(50).all()
+    norm_mode = (data_mode or "PRODUCTION").strip().upper()
+    if norm_mode not in ("PRODUCTION", "SIMULATION"):
+        norm_mode = "PRODUCTION"
+    audits_raw = db.query(AuditLog).filter(AuditLog.tenant_id == tid).order_by(AuditLog.id.desc()).limit(100).all()
+    agent_logs_raw = db.query(AgentExecutionLog).filter(AgentExecutionLog.tenant_id == tid).order_by(AgentExecutionLog.id.desc()).limit(100).all()
+
+    def _is_sim_audit(a: AuditLog) -> bool:
+        hay = f"{a.action} {a.resource_type} {a.details_json}".upper()
+        return any(tok in hay for tok in ("SIMUL", "SANDBOX", "DRY_RUN", "PILOT_7D", "TEST_"))
+
+    def _is_sim_agent(l: AgentExecutionLog) -> bool:
+        hay = f"{l.workflow_run_id} {l.task_name} {l.provider_used}".upper()
+        return any(tok in hay for tok in ("SIMUL", "SANDBOX", "DRY_RUN", "TEST_"))
+
+    if data_mode is not None:
+        if norm_mode == "SIMULATION":
+            audits = [a for a in audits_raw if _is_sim_audit(a)][:50]
+            agent_logs = [l for l in agent_logs_raw if _is_sim_agent(l)][:50]
+        else:
+            audits = [a for a in audits_raw if not _is_sim_audit(a)][:50]
+            agent_logs = [l for l in agent_logs_raw if not _is_sim_agent(l)][:50]
+    else:
+        audits = audits_raw[:50]
+        agent_logs = agent_logs_raw[:50]
+
     return {
+        "data_mode": norm_mode,
         "audit_logs": [
             {
                 "id": a.id,

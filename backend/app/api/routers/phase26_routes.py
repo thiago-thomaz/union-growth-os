@@ -57,6 +57,8 @@ def _tenant_or_404(db: Session, tid: int) -> Tenant:
 
 @phase26_router.get("/growth-os/bootstrap")
 def growth_os_fast_bootstrap(
+    period: str = "ALL",
+    data_mode: str = "PRODUCTION",
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -66,7 +68,7 @@ def growth_os_fast_bootstrap(
     tid = get_active_tenant_id(user)
     return {
         "me": get_me(user=user, db=db),
-        "overview": get_dashboard_overview(user=user, db=db),
+        "overview": get_dashboard_overview(period=period, data_mode=data_mode, user=user, db=db),
         "command_center": get_growth_command_center_service(db, tenant_id=tid),
         "activation_retention": get_activation_and_retention_service(db, tenant_id=tid),
         "ceo_daily_plan": get_ceo_daily_plan_service(db, tenant_id=tid),

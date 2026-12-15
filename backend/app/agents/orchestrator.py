@@ -687,7 +687,48 @@ def compute_lead_score(lead: CRMLead) -> tuple[int, str]:
     return final_score, qual
 
 
-NON_REAL_ORIGINS = {"TEST", "SIMULATION", "DEMO"}
+NON_REAL_ORIGINS = {"TEST", "SIMULATION", "DEMO", "SANDBOX"}
+
+
+def _period_cutoff(period: str | None) -> datetime | None:
+    """Converte janela temporal ('7D', '30D', '90D', 'TODAY', 'ALL') em corte UTC."""
+    norm = (period or "ALL").strip().upper()
+    now = datetime.now(timezone.utc)
+    if norm == "TODAY":
+        return now.replace(hour=0, minute=0, second=0, microsecond=0)
+    if norm == "7D":
+        return now - timedelta(days=7)
+    if norm == "30D":
+        return now - timedelta(days=30)
+    if norm == "90D":
+        return now - timedelta(days=90)
+    return None
+
+
+def _parse_any_dt(raw: Any) -> datetime | None:
+    if raw is None:
+        return None
+    if isinstance(raw, datetime):
+        return raw.replace(tzinfo=timezone.utc) if raw.tzinfo is None else raw.astimezone(timezone.utc)
+    txt = str(raw).strip()
+    if not txt:
+        return None
+    try:
+        dt = datetime.fromisoformat(txt.replace("Z", "+00:00"))
+        return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+    except Exception:
+        return None
+
+
+def _within_period(obj: Any, cutoff: datetime | None, prefer_period_date: bool = False) -> bool:
+    if cutoff is None:
+        return True
+    dt = None
+    if prefer_period_date:
+        dt = _parse_any_dt(getattr(obj, "period_date", None))
+    if dt is None:
+        dt = _parse_any_dt(getattr(obj, "created_at", None)) or _parse_any_dt(getattr(obj, "updated_at", None))
+    return dt is not None and dt >= cutoff
 
 
 def format_brl_ptbr(value: float | int | None, decimals: int = 2) -> str:
@@ -704,14 +745,25 @@ def calculate_crm_commercial_summary(
     tenant_id: int,
     origin_filter: str | None = None,
     include_test: bool = False,
+    period: str | None = None,
+    data_mode: str = "PRODUCTION",
 ) -> dict[str, Any]:
     """
     Fonte única da verdade comercial do CRM e Pipeline:
-    - Separa estritamente registros REAL/IMPORTED de TEST/SIMULATION/DEMO.
+    - Separa estritamente registros REAL/IMPORTED de TEST/SIMULATION/DEMO/SANDBOX.
+    - Aplica janela temporal real ('7D', '30D', 'ALL') e modo ('PRODUCTION' vs 'SIMULATION').
     - Calcula win_rate_pct de forma única entre CRM, Pipeline e Revenue Intelligence.
     """
-    all_leads = db.query(CRMLead).filter(CRMLead.tenant_id == tenant_id).order_by(CRMLead.lead_score.desc()).all()
-    all_deals = db.query(CRMDeal).filter(CRMDeal.tenant_id == tenant_id).order_by(CRMDeal.id.desc()).all()
+    cutoff = _period_cutoff(period)
+    norm_mode = (data_mode or "PRODUCTION").strip().upper()
+    if norm_mode not in ("PRODUCTION", "SIMULATION"):
+        norm_mode = "PRODUCTION"
+
+    all_leads_raw = db.query(CRMLead).filter(CRMLead.tenant_id == tenant_id).order_by(CRMLead.lead_score.desc()).all()
+    all_deals_raw = db.query(CRMDeal).filter(CRMDeal.tenant_id == tenant_id).order_by(CRMDeal.id.desc()).all()
+
+    all_leads = [l for l in all_leads_raw if _within_period(l, cutoff)]
+    all_deals = [d for d in all_deals_raw if _within_period(d, cutoff)]
 
     origin_breakdown = {
         "REAL": sum(1 for l in all_leads if (l.data_origin or "REAL").upper() == "REAL"),
@@ -726,10 +778,18 @@ def calculate_crm_commercial_summary(
     test_leads = [l for l in all_leads if (getattr(l, "data_origin", "REAL") or "REAL").upper() in NON_REAL_ORIGINS]
     test_deals = [d for d in all_deals if (getattr(d, "data_origin", "REAL") or "REAL").upper() in NON_REAL_ORIGINS]
 
-    scoped_leads = all_leads if include_test else real_leads
-    scoped_deals = all_deals if include_test else real_deals
     if origin_filter:
         scoped_leads = [l for l in all_leads if (l.data_origin or "REAL").upper() == origin_filter.upper()]
+        scoped_deals = [d for d in all_deals if (d.data_origin or "REAL").upper() == origin_filter.upper()]
+    elif include_test:
+        scoped_leads = all_leads
+        scoped_deals = all_deals
+    elif norm_mode == "SIMULATION":
+        scoped_leads = test_leads
+        scoped_deals = test_deals
+    else:
+        scoped_leads = real_leads
+        scoped_deals = real_deals
 
     def _is_won(d: CRMDeal) -> bool:
         return (d.status or "").upper() == "WON" or (d.stage or "").upper() == "CLOSED_WON"
@@ -752,7 +812,9 @@ def calculate_crm_commercial_summary(
     test_won_deals = [d for d in test_deals if _is_won(d)]
 
     return {
-        "data_scope": "ALL_ORIGINS" if include_test else "REAL_ONLY",
+        "data_scope": "ALL_ORIGINS" if include_test else ("SIMULATION_ONLY" if norm_mode == "SIMULATION" else "REAL_ONLY"),
+        "data_mode": norm_mode,
+        "period": (period or "ALL").strip().upper(),
         "calculated_at": datetime.now(timezone.utc).isoformat(),
         "total_leads": len(scoped_leads),
         "total_leads_real": len(real_leads),
@@ -772,24 +834,47 @@ def calculate_crm_commercial_summary(
     }
 
 
-def calculate_tenant_financial_kpis(db: Session, tenant_id: int) -> dict[str, Any]:
+def calculate_tenant_financial_kpis(
+    db: Session,
+    tenant_id: int,
+    period: str | None = None,
+    data_mode: str = "PRODUCTION",
+) -> dict[str, Any]:
     """
     Agent 10 — AI Finance & Performance:
-    Strictly separates REAL/IMPORTED records from ESTIMATED/GOAL/TEST values.
-    Never invents financial numbers.
+    Strictly separates REAL/IMPORTED records from ESTIMATED/GOAL/TEST/SIMULATION values,
+    with real backend recalculation by period ('7D', '30D', 'ALL') and data_mode.
     """
-    records = db.query(FinancialRecord).filter(FinancialRecord.tenant_id == tenant_id).all()
-    all_leads = db.query(CRMLead).filter(CRMLead.tenant_id == tenant_id).all()
-    all_deals = db.query(CRMDeal).filter(CRMDeal.tenant_id == tenant_id).all()
+    cutoff = _period_cutoff(period)
+    norm_mode = (data_mode or "PRODUCTION").strip().upper()
+    if norm_mode not in ("PRODUCTION", "SIMULATION"):
+        norm_mode = "PRODUCTION"
+
+    records_raw = db.query(FinancialRecord).filter(FinancialRecord.tenant_id == tenant_id).all()
+    all_leads_raw = db.query(CRMLead).filter(CRMLead.tenant_id == tenant_id).all()
+    all_deals_raw = db.query(CRMDeal).filter(CRMDeal.tenant_id == tenant_id).all()
     feedbacks = db.query(CustomerFeedback).filter(CustomerFeedback.tenant_id == tenant_id).all()
 
-    leads = [l for l in all_leads if (getattr(l, "data_origin", "REAL") or "REAL").upper() not in NON_REAL_ORIGINS]
-    deals = [d for d in all_deals if (getattr(d, "data_origin", "REAL") or "REAL").upper() not in NON_REAL_ORIGINS]
-    excluded_test_leads_count = len(all_leads) - len(leads)
+    records = [r for r in records_raw if _within_period(r, cutoff, prefer_period_date=True)]
+    all_leads = [l for l in all_leads_raw if _within_period(l, cutoff)]
+    all_deals = [d for d in all_deals_raw if _within_period(d, cutoff)]
 
-    real_revenue = sum(r.amount for r in records if r.record_type == "REVENUE" and r.data_origin in ("REAL", "IMPORTED"))
-    real_expenses = sum(r.amount for r in records if r.record_type == "EXPENSE" and r.data_origin in ("REAL", "IMPORTED"))
-    real_ad_spend = sum(r.amount for r in records if r.record_type == "AD_SPEND" and r.data_origin in ("REAL", "IMPORTED"))
+    if norm_mode == "SIMULATION":
+        leads = [l for l in all_leads if (getattr(l, "data_origin", "REAL") or "REAL").upper() in NON_REAL_ORIGINS]
+        deals = [d for d in all_deals if (getattr(d, "data_origin", "REAL") or "REAL").upper() in NON_REAL_ORIGINS]
+        scoped_records = [r for r in records if (getattr(r, "data_origin", "REAL") or "REAL").upper() in NON_REAL_ORIGINS]
+        excluded_test_leads_count = len(all_leads) - len(leads)
+        real_revenue = sum(r.amount for r in scoped_records if r.record_type == "REVENUE")
+        real_expenses = sum(r.amount for r in scoped_records if r.record_type == "EXPENSE")
+        real_ad_spend = sum(r.amount for r in scoped_records if r.record_type == "AD_SPEND")
+    else:
+        leads = [l for l in all_leads if (getattr(l, "data_origin", "REAL") or "REAL").upper() not in NON_REAL_ORIGINS]
+        deals = [d for d in all_deals if (getattr(d, "data_origin", "REAL") or "REAL").upper() not in NON_REAL_ORIGINS]
+        excluded_test_leads_count = len(all_leads) - len(leads)
+        scoped_records = [r for r in records if (getattr(r, "data_origin", "REAL") or "REAL").upper() not in NON_REAL_ORIGINS]
+        real_revenue = sum(r.amount for r in scoped_records if r.record_type == "REVENUE" and r.data_origin in ("REAL", "IMPORTED"))
+        real_expenses = sum(r.amount for r in scoped_records if r.record_type == "EXPENSE" and r.data_origin in ("REAL", "IMPORTED"))
+        real_ad_spend = sum(r.amount for r in scoped_records if r.record_type == "AD_SPEND" and r.data_origin in ("REAL", "IMPORTED"))
 
     estimated_revenue = sum(r.amount for r in records if r.record_type == "REVENUE" and r.data_origin in ("ESTIMATED", "GOAL"))
 
@@ -825,15 +910,13 @@ def calculate_tenant_financial_kpis(db: Session, tenant_id: int) -> dict[str, An
     retention_pct = round(100.0 - churn_risk_pct, 2) if total_fb > 0 else 100.0
 
     channel_breakdown: dict[str, dict[str, float]] = {}
-    for r in records:
-        if (r.data_origin or "REAL").upper() in NON_REAL_ORIGINS:
-            continue
+    for r in scoped_records:
         ch = r.channel or "Direct"
         if ch not in channel_breakdown:
             channel_breakdown[ch] = {"revenue": 0.0, "spend": 0.0}
-        if r.record_type == "REVENUE" and r.data_origin in ("REAL", "IMPORTED"):
+        if r.record_type == "REVENUE" and (norm_mode == "SIMULATION" or r.data_origin in ("REAL", "IMPORTED")):
             channel_breakdown[ch]["revenue"] += r.amount
-        elif r.record_type in ("AD_SPEND", "EXPENSE") and r.data_origin in ("REAL", "IMPORTED"):
+        elif r.record_type in ("AD_SPEND", "EXPENSE") and (norm_mode == "SIMULATION" or r.data_origin in ("REAL", "IMPORTED")):
             channel_breakdown[ch]["spend"] += r.amount
 
     return {
@@ -847,6 +930,7 @@ def calculate_tenant_financial_kpis(db: Session, tenant_id: int) -> dict[str, An
         "leads_total": leads_count,
         "excluded_test_leads_count": excluded_test_leads_count,
         "open_deals_count": len(open_deals),
+        "pipeline_value_brl": round(sum(float(d.value or 0.0) for d in open_deals), 2),
         "conversions_total": conversions_count,
         "conversion_rate_pct": conversion_rate_pct,
         "win_rate_pct": win_rate_pct,
@@ -858,8 +942,14 @@ def calculate_tenant_financial_kpis(db: Session, tenant_id: int) -> dict[str, An
         "retention_rate_pct": retention_pct,
         "churn_risk_pct": churn_risk_pct,
         "channel_performance": channel_breakdown,
-        "data_origin": "REAL" if records else "REAL_EMPTY",
-        "data_scope": "REAL_ONLY",
+        "data_origin": (
+            "SIMULATION"
+            if norm_mode == "SIMULATION" and scoped_records
+            else ("SIMULATION_EMPTY" if norm_mode == "SIMULATION" else ("REAL" if scoped_records else "REAL_EMPTY"))
+        ),
+        "data_scope": "SIMULATION_ONLY" if norm_mode == "SIMULATION" else "REAL_ONLY",
+        "data_mode": norm_mode,
+        "period": (period or "ALL").strip().upper(),
         "calculated_at": datetime.now(timezone.utc).isoformat(),
     }
 

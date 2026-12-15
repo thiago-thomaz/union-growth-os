@@ -276,6 +276,13 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
   const [versionInfo, setVersionInfo] = useState<any>(null);
   const [releaseDrawerOpen, setReleaseDrawerOpen] = useState<boolean>(false);
 
+  // FASE 29 — Controles Globais Reais (Modo Produção vs Simulação, Período Backend, Deep-Link Configurações)
+  const [dataMode, setDataMode] = useState<"PRODUCTION" | "SIMULATION">("PRODUCTION");
+  const [homePeriod, setHomePeriod] = useState<"7D" | "30D" | "ALL">("ALL");
+  const [settingsInitialTab, setSettingsInitialTab] = useState<"workspace" | "connections" | "ai_costs" | "team_security">("workspace");
+  const [settingsFocusProvider, setSettingsFocusProvider] = useState<string>("");
+  const [settingsFocusSeq, setSettingsFocusSeq] = useState<number>(0);
+
   // FASE 17 Multi-Business State Stores
   const [mbDashboard, setMbDashboard] = useState<any>(null);
   const [selectedUnit, setSelectedUnit] = useState<string>("ALL");
@@ -498,9 +505,10 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
     setLoading(true);
     try {
       // Fase 26: Carrega Bootstrap Executivo Consolidado em 1 única chamada rápida (< 1s)
-      const boot = await apiFetch("/api/v1/growth-os/bootstrap").catch(() => null);
+      const qp = `period=${encodeURIComponent(homePeriod)}&data_mode=${encodeURIComponent(dataMode)}`;
+      const boot = await apiFetch(`/api/v1/growth-os/bootstrap?${qp}`).catch(() => null);
       const me = boot?.me ?? (await apiFetch("/api/v1/auth/me"));
-      const ov = boot?.overview ?? (await apiFetch("/api/v1/dashboard/overview"));
+      const ov = boot?.overview ?? (await apiFetch(`/api/v1/dashboard/overview?${qp}`));
       const cPlan = boot?.ceo_daily_plan ?? (await apiFetch("/api/v1/ceo/daily-plan").catch(() => null));
       const cmdRes = boot?.command_center ?? (await apiFetch("/api/v1/growth-os/command-center").catch(() => null));
       const actRes = boot?.activation_retention ?? (await apiFetch("/api/v1/growth-os/activation-retention").catch(() => null));
@@ -545,15 +553,15 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
         apiFetch("/api/v1/creative/assets"),
         apiFetch("/api/v1/copywriter/items"),
         apiFetch("/api/v1/growth/experiments"),
-        apiFetch("/api/v1/crm/overview"),
+        apiFetch(`/api/v1/crm/overview?${qp}`),
         apiFetch("/api/v1/competitors"),
-        apiFetch("/api/v1/finance/overview"),
+        apiFetch(`/api/v1/finance/overview?${qp}`),
         apiFetch("/api/v1/customer-success/overview"),
         apiFetch("/api/v1/automations"),
         apiFetch("/api/v1/approvals"),
         apiFetch("/api/v1/reports/executive"),
         apiFetch("/api/v1/integrations"),
-        apiFetch("/api/v1/audit-logs"),
+        apiFetch(`/api/v1/audit-logs?data_mode=${encodeURIComponent(dataMode)}`),
         apiFetch("/api/v1/content-factory/items"),
         apiFetch("/api/v1/system/operational-dashboard"),
         apiFetch("/api/v1/system/alerts"),
@@ -639,7 +647,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
         setLoading(false);
       }
     }
-  }, [token, apiFetch, selectedUnit]);
+  }, [token, apiFetch, selectedUnit, homePeriod, dataMode]);
 
   const reloadDomains = useCallback(
     async (domains: string[]) => {
@@ -650,11 +658,12 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
       }
       const wanted = new Set(domains);
       const tasks: Array<Promise<void>> = [];
+      const qp = `period=${encodeURIComponent(homePeriod)}&data_mode=${encodeURIComponent(dataMode)}`;
       const queue = (key: string, fn: () => Promise<void>) => {
         if (wanted.has(key)) tasks.push(fn());
       };
       tasks.push(
-        apiFetch("/api/v1/growth-os/bootstrap")
+        apiFetch(`/api/v1/growth-os/bootstrap?${qp}`)
           .then((boot) => {
             if (boot?.me) setMeData(boot.me);
             if (boot?.overview) setOverviewData(boot.overview);
@@ -665,7 +674,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
           })
           .catch(() => undefined)
       );
-      queue("crm", async () => setCrmData(await apiFetch("/api/v1/crm/overview")));
+      queue("crm", async () => setCrmData(await apiFetch(`/api/v1/crm/overview?${qp}`)));
       queue("revenue", async () => setRevenueIntel(await apiFetch("/api/v1/growth-os/revenue-intelligence")));
       queue("marketing", async () => setMarketingData(await apiFetch("/api/v1/marketing/overview")));
       queue("seo", async () => setSeoData(await apiFetch("/api/v1/seo/overview")));
@@ -674,17 +683,17 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
       queue("creative", async () => setCreativeData(await apiFetch("/api/v1/creative/assets")));
       queue("copywriter", async () => setCopyData(await apiFetch("/api/v1/copywriter/items")));
       queue("growth", async () => setGrowthData(await apiFetch("/api/v1/growth/experiments")));
-      queue("finance", async () => setFinanceData(await apiFetch("/api/v1/finance/overview")));
+      queue("finance", async () => setFinanceData(await apiFetch(`/api/v1/finance/overview?${qp}`)));
       queue("reports", async () => setReportsData(await apiFetch("/api/v1/reports/executive")));
       queue("integrations", async () => setIntegrationsData(await apiFetch("/api/v1/integrations")));
-      queue("audit", async () => setAuditData(await apiFetch("/api/v1/audit-logs")));
+      queue("audit", async () => setAuditData(await apiFetch(`/api/v1/audit-logs?data_mode=${encodeURIComponent(dataMode)}`)));
       queue("approvals", async () => setApprovalsData(await apiFetch("/api/v1/approvals")));
       queue("automations", async () => setAutomationsData(await apiFetch("/api/v1/automations")));
       queue("ceo", async () => setCeoData(await apiFetch("/api/v1/ceo/briefings")));
       queue("plans", async () => setPlansOverview(await apiFetch("/api/v1/plans/overview")));
       await Promise.allSettled(tasks);
     },
-    [token, apiFetch, loadAllActiveData]
+    [token, apiFetch, loadAllActiveData, homePeriod, dataMode]
   );
 
   const closeAllOverlays = useCallback(
@@ -740,6 +749,10 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
     setThemeReady(true);
     const savedOb = localStorage.getItem("ug_onboarding_dismissed");
     if (savedOb === "1") setOnboardingDismissed(true);
+    const savedDataMode = localStorage.getItem("ug_data_mode");
+    if (savedDataMode === "SIMULATION" || savedDataMode === "PRODUCTION") {
+      setDataMode(savedDataMode);
+    }
     const curPath = window.location.pathname.replace(/\/+$/, "") || "/";
     if (!initialView && curPath === "/configuracoes") {
       setActiveMenu("settings");
@@ -861,6 +874,16 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
       return next;
     });
   }, []);
+
+  const openSettingsAt = useCallback(
+    (tab: "workspace" | "connections" | "ai_costs" | "team_security", focusProvider = "") => {
+      setSettingsInitialTab(tab);
+      setSettingsFocusProvider(focusProvider);
+      setSettingsFocusSeq((s) => s + 1);
+      navigateTo("settings");
+    },
+    [navigateTo]
+  );
 
   const toggleFavorite = useCallback((id: LegacyMenuId) => {
     setFavoriteIds((prev) => {
@@ -1022,12 +1045,12 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
         authMode === "login"
           ? { email, password }
           : {
-              email,
-              password,
-              full_name: fullName,
-              company_name: companyName,
-              lgpd_consent: registerLgpdAccepted,
-            };
+            email,
+            password,
+            full_name: fullName,
+            company_name: companyName,
+            lgpd_consent: registerLgpdAccepted,
+          };
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1062,7 +1085,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
       if (!res.ok) throw new Error(data?.detail || "Informe um e-mail válido.");
       setForgotFeedback(
         data?.message ||
-          "Se o e-mail estiver cadastrado em nossa base, as instruções de redefinição foram encaminhadas com segurança."
+        "Se o e-mail estiver cadastrado em nossa base, as instruções de redefinição foram encaminhadas com segurança."
       );
     } catch (err: any) {
       setForgotFeedback(formatFriendlyAuthError(err?.message));
@@ -1141,7 +1164,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
               <div className="text-sm font-semibold tracking-tight text-[var(--ug-text-primary)]">
                 UNION GROWTH OS
               </div>
-              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.13.0"} • Central Executiva</div>
+              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.14.0"} • Central Executiva</div>
             </div>
           </div>
           <button
@@ -1345,9 +1368,8 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                         {[1, 2, 3, 4].map((step) => (
                           <div
                             key={step}
-                            className={`h-1.5 flex-1 rounded-full transition-colors ${
-                              passwordStrength.score >= step ? passwordStrength.barClass : "bg-[var(--ug-surface-2)]"
-                            }`}
+                            className={`h-1.5 flex-1 rounded-full transition-colors ${passwordStrength.score >= step ? passwordStrength.barClass : "bg-[var(--ug-surface-2)]"
+                              }`}
                           />
                         ))}
                       </div>
@@ -1457,19 +1479,21 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
     );
   }
 
-  const isSimulationEnv = (() => {
-    const env = String(versionInfo?.environment || versionInfo?.environment_label || "").toUpperCase();
-    if (["SIMULATION", "SANDBOX", "DEMO", "STAGING"].includes(env)) return true;
-    const finRecs = Array.isArray(financeData?.records) ? financeData.records : [];
-    const dealRecs = Array.isArray(crmData?.deals) ? crmData.deals : [];
-    const hasOnlySimFin =
-      finRecs.length > 0 &&
-      finRecs.every((r: any) => ["SIMULATION", "SANDBOX", "DEMO", "TEST"].includes(String(r.data_origin || "REAL").toUpperCase()));
-    const hasOnlySimDeals =
-      dealRecs.length > 0 &&
-      dealRecs.every((d: any) => ["SIMULATION", "SANDBOX", "DEMO", "TEST"].includes(String(d.data_origin || "REAL").toUpperCase()));
-    return hasOnlySimFin && hasOnlySimDeals;
-  })();
+  const isSimulationEnv = dataMode === "SIMULATION";
+
+  const handleToggleDataMode = () => {
+    const next: "PRODUCTION" | "SIMULATION" = dataMode === "SIMULATION" ? "PRODUCTION" : "SIMULATION";
+    setDataMode(next);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("ug_data_mode", next);
+    }
+    showNotice(
+      next === "SIMULATION"
+        ? "Modo Simulação ativo: filtrando apenas dados de teste/simulação no backend."
+        : "Modo Produção ativo: exibindo apenas registros reais e auditados.",
+      next === "SIMULATION" ? "warning" : "success"
+    );
+  };
 
   return (
     <div className="min-h-screen flex ug-bg text-[var(--ug-text-primary)]">
@@ -1697,10 +1721,9 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
             type="button"
             onClick={() => navigateTo("settings")}
             title="Abrir Configurações do Workspace"
-            aria-label={`Configurações do workspace — ${cleanFullName} • v${versionInfo?.version || "2.13.0"}`}
-            className={`w-full rounded-lg hover:bg-[var(--ug-surface-hover)] text-left transition flex items-center ${
-              sidebarCollapsed ? "justify-center p-1.5" : "justify-between gap-2 px-2.5 py-2"
-            }`}
+            aria-label={`Configurações do workspace — ${cleanFullName} • v${versionInfo?.version || "2.14.0"}`}
+            className={`w-full rounded-lg hover:bg-[var(--ug-surface-hover)] text-left transition flex items-center ${sidebarCollapsed ? "justify-center p-1.5" : "justify-between gap-2 px-2.5 py-2"
+              }`}
           >
             {sidebarCollapsed ? (
               <span className="h-7 w-7 rounded-full bg-indigo-600/20 text-[var(--ug-accent-fg)] font-semibold text-xs flex items-center justify-center">
@@ -1717,7 +1740,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                       meData?.user?.role,
                       meData?.user?.role === "owner" ? "Proprietário" : meData?.user?.role
                     )}{" "}
-                    • <span className="font-mono">v{versionInfo?.version || "2.13.0"}</span>
+                    • <span className="font-mono">v{versionInfo?.version || "2.14.0"}</span>
                   </div>
                 </div>
                 <Settings className="w-3.5 h-3.5 text-[var(--ug-text-muted)] shrink-0" aria-hidden="true" />
@@ -1767,26 +1790,28 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              {/* Badge discreto de ambiente Real vs. Simulação (evita duplicação no /dashboard que possui seletor próprio) */}
-              <span
+              {/* Toggle interativo real de Modo Produção vs. Modo Simulação */}
+              <button
                 id="ug-env-mode-badge"
+                type="button"
+                aria-pressed={isSimulationEnv}
+                onClick={handleToggleDataMode}
                 title={
                   isSimulationEnv
-                    ? "Ambiente exibindo exclusivamente dados simulados"
-                    : "Ambiente em operação comercial com separação de dados simulados"
+                    ? "Clique para voltar ao Modo Produção (dados reais)"
+                    : "Clique para alternar para Modo Simulação (filtrar apenas testes/simulações)"
                 }
-                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] sm:text-xs font-medium whitespace-nowrap ${
-                  isSimulationEnv
-                    ? "bg-amber-500/12 border-amber-500/35 text-[var(--ug-warning-fg)]"
-                    : "bg-emerald-500/10 border-emerald-500/30 text-[var(--ug-success-fg)]"
-                }`}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] sm:text-xs font-medium whitespace-nowrap transition cursor-pointer ${isSimulationEnv
+                  ? "bg-amber-500/12 border-amber-500/35 hover:bg-amber-500/20 text-[var(--ug-warning-fg)]"
+                  : "bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/20 text-[var(--ug-success-fg)]"
+                  }`}
               >
                 <span
                   aria-hidden="true"
                   className={`w-1.5 h-1.5 rounded-full ${isSimulationEnv ? "bg-amber-400" : "bg-emerald-400"}`}
                 />
                 <span>{isSimulationEnv ? "Modo Simulação" : "Modo Produção"}</span>
-              </span>
+              </button>
 
               {/* 1. Busca Global (Ctrl+K) */}
               <button
@@ -1929,7 +1954,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                         {cleanFullName}
                       </div>
                       <div className="text-xs text-[var(--ug-text-muted)] truncate">
-                        {meData?.active_tenant?.brand_name || "Workspace"} • v{versionInfo?.version || "2.13.0"}
+                        {meData?.active_tenant?.brand_name || "Workspace"} • v{versionInfo?.version || "2.14.0"}
                       </div>
                     </div>
 
@@ -2038,7 +2063,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                         <History className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" />
                         <span>Notas de versão</span>
                       </span>
-                      <span className="font-mono text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.13.0"}</span>
+                      <span className="font-mono text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.14.0"}</span>
                     </button>
 
                     <div className="my-1 border-t border-[var(--ug-border-subtle)]" />
@@ -2145,6 +2170,9 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                 automationsData={automationsData}
                 aiEnginesConfig={aiEnginesConfig}
                 uiMode={uiMode}
+                dataMode={dataMode}
+                period={homePeriod}
+                onPeriodChange={setHomePeriod}
                 showOnboardingWizard={showOnboardingWizard}
                 setShowOnboardingWizard={setShowOnboardingWizard}
                 favoriteIds={favoriteIds}
@@ -2159,6 +2187,11 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                   if (typeof window !== "undefined") localStorage.removeItem("ug_onboarding_dismissed");
                 }}
                 onNavigate={navigateTo}
+                onOpenSettingsTab={openSettingsAt}
+                onOpenPasswordModal={() => {
+                  closeAllOverlays("password");
+                  setPasswordModalOpen(true);
+                }}
                 onRunOrchestrator={async () => {
                   showNotice("Executando análise coordenada...");
                   const res = await apiFetch("/api/v1/orchestrator/diagnose", {
@@ -2566,6 +2599,13 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                 setShowOnboardingWizard(true);
                 navigateTo("overview");
               }}
+              settingsInitialTab={settingsInitialTab}
+              settingsFocusProvider={settingsFocusProvider}
+              settingsFocusSeq={settingsFocusSeq}
+              onOpenPasswordModal={() => {
+                closeAllOverlays("password");
+                setPasswordModalOpen(true);
+              }}
               showNotice={showNotice}
             />
           )}
@@ -2707,13 +2747,12 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                 <div className="mt-1.5 flex items-center gap-2 text-[11px] text-[var(--ug-text-muted)]">
                   <div className="flex-1 h-1 rounded-full bg-[var(--ug-surface-2)] overflow-hidden">
                     <div
-                      className={`h-full transition-all ${
-                        newPwdInput.length >= 12 && /[A-Z]/.test(newPwdInput) && /\d/.test(newPwdInput) && /[^A-Za-z0-9]/.test(newPwdInput)
-                          ? "w-full bg-emerald-500"
-                          : newPwdInput.length >= 10
-                            ? "w-2/3 bg-sky-500"
-                            : "w-1/3 bg-amber-500"
-                      }`}
+                      className={`h-full transition-all ${newPwdInput.length >= 12 && /[A-Z]/.test(newPwdInput) && /\d/.test(newPwdInput) && /[^A-Za-z0-9]/.test(newPwdInput)
+                        ? "w-full bg-emerald-500"
+                        : newPwdInput.length >= 10
+                          ? "w-2/3 bg-sky-500"
+                          : "w-1/3 bg-amber-500"
+                        }`}
                     />
                   </div>
                   <span>{newPwdInput.length >= 10 ? "Segura" : "Mín. 10 caract."}</span>

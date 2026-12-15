@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   Bot,
@@ -8,15 +8,17 @@ import {
   Compass,
   Cpu,
   Download,
+  ExternalLink,
   Eye,
   EyeOff,
   History,
   KeyRound,
   Layers,
+  Link2,
   Loader2,
   Lock,
+  MessageSquare,
   Palette,
-  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Sliders,
@@ -42,7 +44,15 @@ import { LegacyMenuId } from "@/lib/navigation";
 import { formatDateBR } from "@/lib/formatters";
 import { translateAgentLabel, translateEnumLabel } from "@/lib/plainLanguage";
 
-type SettingsTabId = "workspace" | "ai_integrations" | "agents" | "team_security";
+export type SettingsTabId = "workspace" | "connections" | "ai_costs" | "team_security";
+
+type BrandToneOption = "Executivo" | "Consultivo" | "Dinâmico";
+
+const BRAND_TONE_PRESETS: Array<{ id: BrandToneOption; desc: string }> = [
+  { id: "Executivo", desc: "Direto, estratégico e focado em retorno." },
+  { id: "Consultivo", desc: "Claro, educativo e orientado a resultados." },
+  { id: "Dinâmico", desc: "Ágil, moderno e próximo do mercado." },
+];
 
 const TIMEZONE_OPTIONS = [
   { value: "America/Sao_Paulo", label: "Brasília (America/Sao_Paulo — UTC-3)" },
@@ -55,11 +65,18 @@ const TIMEZONE_OPTIONS = [
 
 const ROLE_LABELS: Record<string, string> = {
   owner: "Proprietário",
-  admin: "Administrador",
+  admin: "Operador (Admin)",
   manager: "Operador",
-  analyst: "Analista",
-  viewer: "Leitura",
+  analyst: "Operador",
+  viewer: "Visualizador",
 };
+
+function normalizeBrandTone(raw?: string): BrandToneOption {
+  const txt = String(raw || "").toLowerCase();
+  if (txt.includes("exec")) return "Executivo";
+  if (txt.includes("din")) return "Dinâmico";
+  return "Consultivo";
+}
 
 function computePasswordStrength(pwd: string): { score: number; label: string; color: string } {
   let score = 0;
@@ -74,6 +91,156 @@ function computePasswordStrength(pwd: string): { score: number; label: string; c
   return { score, label: "Forte", color: "bg-emerald-500" };
 }
 
+interface ConnectionCardProps {
+  id: string;
+  groupLabel: string;
+  title: string;
+  whereToGet: string;
+  statusKind: "CONNECTED" | "AUTHENTICATED" | "ERROR" | "PENDING";
+  statusText: string;
+  primaryFieldLabel: string;
+  primaryValue: string;
+  onPrimaryChange: (v: string) => void;
+  primaryPlaceholder: string;
+  primaryIsSecret?: boolean;
+  secondaryFieldLabel?: string;
+  secondaryValue?: string;
+  onSecondaryChange?: (v: string) => void;
+  secondaryPlaceholder?: string;
+  secondaryIsUrl?: boolean;
+  busy: boolean;
+  highlighted?: boolean;
+  testFeedback?: { ok: boolean; msg: string } | null;
+  onTestAndSave: () => void;
+  extraAction?: { label: string; onClick: () => void };
+}
+
+function EasyConnectionCard({
+  id,
+  groupLabel,
+  title,
+  whereToGet,
+  statusKind,
+  statusText,
+  primaryFieldLabel,
+  primaryValue,
+  onPrimaryChange,
+  primaryPlaceholder,
+  primaryIsSecret = true,
+  secondaryFieldLabel,
+  secondaryValue = "",
+  onSecondaryChange,
+  secondaryPlaceholder = "",
+  secondaryIsUrl = false,
+  busy,
+  highlighted = false,
+  testFeedback,
+  onTestAndSave,
+  extraAction,
+}: ConnectionCardProps) {
+  const [reveal, setReveal] = useState(false);
+
+  const pillStatus =
+    statusKind === "CONNECTED"
+      ? "EXECUTED"
+      : statusKind === "ERROR"
+        ? "FAILED"
+        : "PENDING";
+
+  return (
+    <div
+      id={id}
+      className={`ug-card rounded-xl p-4 flex flex-col justify-between gap-3 transition ${
+        highlighted ? "ring-2 ring-indigo-500 border-indigo-500/60" : ""
+      }`}
+    >
+      <div className="space-y-2.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[11px] font-medium text-[var(--ug-accent-fg)]">{groupLabel}</div>
+            <h3 className="text-sm font-semibold text-[var(--ug-text-primary)] truncate">{title}</h3>
+          </div>
+          <StatusPill status={pillStatus} label={statusText} />
+        </div>
+
+        <p className="text-[11px] text-[var(--ug-text-muted)] leading-snug">{whereToGet}</p>
+
+        {secondaryFieldLabel && onSecondaryChange && (
+          <div>
+            <label htmlFor={`${id}-sec`} className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+              {secondaryFieldLabel}
+            </label>
+            <input
+              id={`${id}-sec`}
+              type={secondaryIsUrl ? "url" : "text"}
+              value={secondaryValue}
+              onChange={(e) => onSecondaryChange(e.target.value)}
+              placeholder={secondaryPlaceholder}
+              className="ug-input"
+            />
+          </div>
+        )}
+
+        <div>
+          <label htmlFor={`${id}-pri`} className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+            {primaryFieldLabel}
+          </label>
+          <div className="relative">
+            <input
+              id={`${id}-pri`}
+              type={primaryIsSecret && !reveal ? "password" : "text"}
+              autoComplete="new-password"
+              data-lpignore="true"
+              value={primaryValue}
+              onChange={(e) => onPrimaryChange(e.target.value)}
+              placeholder={primaryPlaceholder}
+              className={`ug-input ${primaryIsSecret ? "pr-9" : ""}`}
+            />
+            {primaryIsSecret && (
+              <button
+                type="button"
+                onClick={() => setReveal((v) => !v)}
+                aria-label={reveal ? "Ocultar credencial" : "Mostrar credencial"}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
+              >
+                {reveal ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {testFeedback && (
+          <div className={`text-[11px] leading-snug ${testFeedback.ok ? "text-[var(--ug-success-fg)]" : "text-[var(--ug-warning-fg)]"}`}>
+            {testFeedback.msg}
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onTestAndSave}
+          className="flex-1 min-h-[36px] px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+        >
+          {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+          <span>{busy ? "Validando..." : "Testar e Salvar"}</span>
+        </button>
+        {extraAction && (
+          <button
+            type="button"
+            onClick={extraAction.onClick}
+            className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] text-xs font-medium inline-flex items-center gap-1"
+          >
+            <span>{extraAction.label}</span>
+            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function UnifiedSettingsWorkspace({
   meData,
   integrationsData,
@@ -85,6 +252,10 @@ export function UnifiedSettingsWorkspace({
   onReload,
   onNavigate,
   onOpenWizard,
+  initialTab,
+  focusProvider,
+  focusSeq,
+  onOpenPasswordModal,
   showNotice,
 }: {
   meData: any;
@@ -97,18 +268,29 @@ export function UnifiedSettingsWorkspace({
   onReload: () => Promise<void>;
   onNavigate: (view: LegacyMenuId) => void;
   onOpenWizard?: () => void;
+  initialTab?: SettingsTabId;
+  focusProvider?: string;
+  focusSeq?: number;
+  onOpenPasswordModal?: () => void;
   showNotice: (msg: string, tone?: ToastTone) => void;
 }) {
   const tenant = meData?.active_tenant || {};
   const user = meData?.user || {};
 
-  const [activeTab, setActiveTab] = useState<SettingsTabId>("workspace");
+  const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab || "workspace");
 
-  // ABA 1 — Workspace & Empresa
+  useEffect(() => {
+    if (focusSeq && initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [focusSeq, initialTab]);
+
+  // ABA 1 — Empresa & Marca
   const [companyName, setCompanyName] = useState(tenant.name || "");
   const [brandName, setBrandName] = useState(tenant.brand_name || "");
   const [domainUrl, setDomainUrl] = useState(tenant.domain || "");
   const [niche, setNiche] = useState(tenant.niche || "");
+  const [brandTone, setBrandTone] = useState<BrandToneOption>(normalizeBrandTone(tenant.brand_voice));
   const [audience, setAudience] = useState(tenant.target_audience || "");
   const [primaryColor, setPrimaryColor] = useState(tenant.primary_color || "#6366F1");
   const [secondaryColor, setSecondaryColor] = useState(tenant.secondary_color || "#10B981");
@@ -121,21 +303,27 @@ export function UnifiedSettingsWorkspace({
   const [newTenantName, setNewTenantName] = useState("");
   const [wsBusy, setWsBusy] = useState(false);
 
-  // ABA 2 — Motores de IA & Integrações
+  // ABA 2 — Conexões & Redes Sociais (1 Clique)
+  const [gscSiteUrl, setGscSiteUrl] = useState(tenant.domain || "");
+  const [gscToken, setGscToken] = useState("");
+  const [igAccountId, setIgAccountId] = useState("");
+  const [igToken, setIgToken] = useState("");
+  const [liUrn, setLiUrn] = useState("");
+  const [liToken, setLiToken] = useState("");
+  const [webhookUrlDraft, setWebhookUrlDraft] = useState(tenant.onboarding_state?.crm_webhook_url || "");
+  const [aiKeyDraft, setAiKeyDraft] = useState<Record<string, string>>({});
+  const [cardBusy, setCardBusy] = useState<string>("");
+  const [cardTestStatus, setCardTestStatus] = useState<Record<string, { ok: boolean; msg: string }>>({});
+
+  // ABA 3 — Inteligência Artificial & Custos
   const [costPreset, setCostPreset] = useState<CostPresetId>(
     (aiEnginesConfig?.configuration?.cost_preset as CostPresetId) ||
       (tenant.cost_preset as CostPresetId) ||
       "ECONOMIC_FREE"
   );
-  const [aiKeyDraft, setAiKeyDraft] = useState<Record<string, string>>({});
-  const [aiKeyVisible, setAiKeyVisible] = useState<Record<string, boolean>>({});
-  const [gscSiteUrl, setGscSiteUrl] = useState(tenant.domain || "");
-  const [gscToken, setGscToken] = useState("");
-  const [webhookUrlDraft, setWebhookUrlDraft] = useState(tenant.onboarding_state?.crm_webhook_url || "");
-  const [cardBusy, setCardBusy] = useState<string>("");
-  const [cardTestStatus, setCardTestStatus] = useState<Record<string, { ok: boolean; msg: string }>>({});
-
-  // ABA 3 — Agentes & Automações
+  const [requireHumanApproval, setRequireHumanApproval] = useState<boolean>(
+    Number(tenant.autonomy_default_level ?? 2) <= 2
+  );
   const [agentBusyId, setAgentBusyId] = useState<string>("");
   const [logsDrawerAgent, setLogsDrawerAgent] = useState<any>(null);
   const [agentLogsList, setAgentLogsList] = useState<any[]>([]);
@@ -153,7 +341,7 @@ export function UnifiedSettingsWorkspace({
   const [teamForbidden, setTeamForbidden] = useState(false);
   const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<"admin" | "manager" | "viewer">("manager");
+  const [inviteRole, setInviteRole] = useState<"owner" | "manager" | "viewer">("manager");
   const [secBusy, setSecBusy] = useState(false);
   const [curPwd, setCurPwd] = useState("");
   const [newPwd, setNewPwd] = useState("");
@@ -167,6 +355,7 @@ export function UnifiedSettingsWorkspace({
     setBrandName(tenant.brand_name || "");
     setDomainUrl(tenant.domain || "");
     setNiche(tenant.niche || "");
+    setBrandTone(normalizeBrandTone(tenant.brand_voice));
     setAudience(tenant.target_audience || "");
     setPrimaryColor(tenant.primary_color || "#6366F1");
     setSecondaryColor(tenant.secondary_color || "#10B981");
@@ -176,9 +365,10 @@ export function UnifiedSettingsWorkspace({
     setModCrm(tenant.enabled_modules?.crm !== false);
     setModSeo(tenant.enabled_modules?.seo !== false);
     setModEditorial(tenant.enabled_modules?.editorial !== false);
+    setRequireHumanApproval(Number(tenant.autonomy_default_level ?? 2) <= 2);
     if (tenant.domain && !gscSiteUrl) setGscSiteUrl(tenant.domain);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenant?.id, tenant?.name, tenant?.brand_name]);
+  }, [tenant?.id, tenant?.name, tenant?.brand_name, tenant?.brand_voice, tenant?.autonomy_default_level]);
 
   useEffect(() => {
     const preset = aiEnginesConfig?.configuration?.cost_preset || tenant?.cost_preset;
@@ -211,21 +401,91 @@ export function UnifiedSettingsWorkspace({
     }
   }, [activeTab, loadTeamAndSecurity]);
 
+  const aiProvidersMap = useMemo(() => {
+    const m: Record<string, any> = {};
+    for (const p of aiEnginesConfig?.providers || []) m[p.provider_key] = p;
+    return m;
+  }, [aiEnginesConfig?.providers]);
+
+  const intgMap = useMemo(() => {
+    const m: Record<string, any> = {};
+    for (const it of integrationsData || []) m[it.provider_key] = it;
+    return m;
+  }, [integrationsData]);
+
+  // Setup Rápido do Workspace (4 Passos Objetivos)
+  const setupProgress = useMemo(() => {
+    const ob = tenant?.onboarding_state || {};
+    const step1Brand = Boolean(
+      String(tenant?.name || "").trim() &&
+        String(tenant?.domain || "").trim() &&
+        String(tenant?.niche || "").trim() &&
+        String(tenant?.brand_voice || "").trim()
+    );
+    const hasConnectedIntg = (integrationsData || []).some(
+      (i: any) =>
+        i?.provider_key !== "google_pagespeed_insights" &&
+        ["CONNECTED", "AUTHENTICATED"].includes(String(i?.status || "").toUpperCase())
+    );
+    const hasConnectedAi = Object.values(aiProvidersMap).some(
+      (p: any) => p?.has_credential || p?.status === "CONNECTED"
+    );
+    const step2Conn = hasConnectedIntg || Boolean(ob.social_assisted_mode_confirmed);
+    const step3Ai = Boolean(ob.ai_preset_confirmed || hasConnectedAi || costPreset !== "ECONOMIC_FREE" || Number(tenant?.autonomy_default_level ?? 2) > 0);
+    const step4Sec = !user?.must_change_password;
+
+    const steps = [
+      {
+        id: "brand",
+        label: "Empresa & Marca",
+        done: step1Brand,
+        cta: "Completar Marca →",
+        onClick: () => setActiveTab("workspace"),
+      },
+      {
+        id: "conn",
+        label: "Conexões & Redes",
+        done: step2Conn,
+        cta: "Conectar Redes →",
+        onClick: () => setActiveTab("connections"),
+      },
+      {
+        id: "ai",
+        label: "Perfil de IA & Regras",
+        done: step3Ai,
+        cta: "Escolher Perfil →",
+        onClick: () => setActiveTab("ai_costs"),
+      },
+      {
+        id: "sec",
+        label: "Segurança P0",
+        done: step4Sec,
+        cta: "Trocar Senha →",
+        onClick: () => (onOpenPasswordModal ? onOpenPasswordModal() : setActiveTab("team_security")),
+      },
+    ];
+    const doneCount = steps.filter((s) => s.done).length;
+    const pct = Math.round((doneCount / steps.length) * 100);
+    return { steps, doneCount, total: steps.length, pct };
+  }, [tenant, integrationsData, aiProvidersMap, costPreset, user?.must_change_password, onOpenPasswordModal]);
+
   const handleSaveWorkspace = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!companyName.trim() || !brandName.trim()) {
-      showNotice("Preencha o Nome Oficial e o Nome da Marca.", "warning");
+    if (!companyName.trim()) {
+      showNotice("Informe o Nome da Empresa.", "warning");
       return;
     }
     setWsBusy(true);
     try {
+      const effectiveBrand = (brandName || companyName).trim();
       await apiFetch("/api/v1/tenants/current", {
         method: "PUT",
         body: JSON.stringify({
           name: companyName.trim(),
-          brand_name: brandName.trim(),
+          brand_name: effectiveBrand,
           domain: domainUrl.trim(),
           niche: niche.trim(),
+          brand_voice: brandTone,
           target_audience: audience.trim(),
           primary_color: primaryColor,
           secondary_color: secondaryColor,
@@ -236,38 +496,75 @@ export function UnifiedSettingsWorkspace({
         }),
       });
       await onReload();
-      showNotice("Configurações do workspace salvas com sucesso!", "success");
+      showNotice(`Empresa & Tom de Voz (${brandTone}) salvos com sucesso!`, "success");
     } catch (err: any) {
-      showNotice(err?.message || "Erro ao salvar configurações do workspace.", "error");
+      showNotice(err?.message || "Erro ao salvar Empresa & Marca.", "error");
     } finally {
       setWsBusy(false);
     }
   };
 
-  const handleApplyCostPreset = async (presetId: CostPresetId) => {
-    setCostPreset(presetId);
-    setCardBusy(`preset_${presetId}`);
+  const handleConfirmAssistedSocial = async () => {
+    setCardBusy("assisted_social");
     try {
       await apiFetch("/api/v1/tenants/current", {
         method: "PUT",
-        body: JSON.stringify({ cost_preset: presetId }),
+        body: JSON.stringify({ onboarding_state: { social_assisted_mode_confirmed: true } }),
       });
       await onReload();
-      const labels: Record<CostPresetId, string> = {
-        ECONOMIC_FREE: "Econômico / Free-Tier",
-        BALANCED: "Equilibrado",
-        HIGH_PERFORMANCE: "Alta Performance",
-      };
-      showNotice(`Preset global de custos alterado para "${labels[presetId]}".`, "success");
+      showNotice("Modo Assistido de Redes Sociais confirmado! Pendência de credenciais resolvida.", "success");
     } catch (err: any) {
-      showNotice(err?.message || "Não foi possível alterar o preset de custos.", "error");
+      showNotice(err?.message || "Não foi possível confirmar Modo Assistido.", "error");
     } finally {
       setCardBusy("");
     }
   };
 
-  const handleSaveAndTestAIProvider = async (providerKey: string, runTest: boolean) => {
+  const handleConnectIntegrationCard = async (
+    providerKey: string,
+    credentials: Record<string, string>,
+    emptyWarning: string,
+    clearFn?: () => void
+  ) => {
+    const existing = intgMap[providerKey];
+    const hasDraft = Object.values(credentials).some((v) => String(v || "").trim().length > 0);
+    if (!hasDraft && !existing?.masked_credentials_preview) {
+      showNotice(emptyWarning, "warning");
+      return;
+    }
+    setCardBusy(`intg_${providerKey}`);
+    try {
+      let res: any;
+      if (hasDraft) {
+        res = await apiFetch("/api/v1/integrations/connect", {
+          method: "POST",
+          body: JSON.stringify({ provider_key: providerKey, credentials }),
+        });
+        clearFn?.();
+      } else {
+        res = await apiFetch(`/api/v1/integrations/${providerKey}/test`, { method: "POST" });
+      }
+      const ok = Boolean(res?.connected || res?.status === "CONNECTED");
+      const msg = res?.message || (ok ? "Conexão validada!" : "Credencial salva; aguardando validação ao vivo.");
+      setCardTestStatus((prev) => ({ ...prev, [providerKey]: { ok, msg } }));
+      await onReload();
+      showNotice(msg, ok ? "success" : res?.status === "ERROR" ? "error" : "warning");
+    } catch (err: any) {
+      const msg = err?.message || `Falha ao validar ${providerKey}.`;
+      setCardTestStatus((prev) => ({ ...prev, [providerKey]: { ok: false, msg } }));
+      showNotice(msg, "error");
+    } finally {
+      setCardBusy("");
+    }
+  };
+
+  const handleSaveAndTestAIProvider = async (providerKey: string) => {
     const keyVal = (aiKeyDraft[providerKey] || "").trim();
+    const prov = aiProvidersMap[providerKey];
+    if (!keyVal && !prov?.has_credential) {
+      showNotice(`Cole sua API Key de ${providerKey.toUpperCase()} antes de testar e salvar.`, "warning");
+      return;
+    }
     setCardBusy(`ai_${providerKey}`);
     try {
       if (keyVal) {
@@ -277,19 +574,15 @@ export function UnifiedSettingsWorkspace({
         });
         setAiKeyDraft((prev) => ({ ...prev, [providerKey]: "" }));
       }
-      if (runTest) {
-        const res = await apiFetch("/api/v1/ai-engine-hub/test-connection", {
-          method: "POST",
-          body: JSON.stringify({ provider_key: providerKey }),
-        });
-        const ok = Boolean(res?.ok);
-        const msg = res?.message || (ok ? "Conexão validada!" : "Falha na validação.");
-        setCardTestStatus((prev) => ({ ...prev, [providerKey]: { ok, msg } }));
-        showNotice(msg, ok ? "success" : "error");
-      } else {
-        showNotice(`Credencial ${providerKey.toUpperCase()} criptografada e salva!`, "success");
-      }
+      const res = await apiFetch("/api/v1/ai-engine-hub/test-connection", {
+        method: "POST",
+        body: JSON.stringify({ provider_key: providerKey }),
+      });
+      const ok = Boolean(res?.ok);
+      const msg = res?.message || (ok ? "Motor de IA validado com sucesso!" : res?.error || "Falha na validação da chave.");
+      setCardTestStatus((prev) => ({ ...prev, [providerKey]: { ok, msg } }));
       await onReload();
+      showNotice(msg, ok ? "success" : "error");
     } catch (err: any) {
       const msg = err?.message || `Erro ao testar ${providerKey.toUpperCase()}.`;
       setCardTestStatus((prev) => ({ ...prev, [providerKey]: { ok: false, msg } }));
@@ -299,69 +592,82 @@ export function UnifiedSettingsWorkspace({
     }
   };
 
-  const handleSaveAndTestGSC = async (runTest: boolean) => {
-    setCardBusy("intg_gsc");
+  const handleSaveAndTestWebhookCRM = async () => {
+    setCardBusy("intg_webhooks");
     try {
-      if (gscToken.trim() || gscSiteUrl.trim()) {
-        await apiFetch("/api/v1/integrations/connect", {
-          method: "POST",
-          body: JSON.stringify({
-            provider_key: "google_search_console",
-            credentials: {
-              site_url: gscSiteUrl.trim() || domainUrl.trim(),
-              oauth_access_token: gscToken.trim(),
-            },
-          }),
+      if (webhookUrlDraft.trim()) {
+        await apiFetch("/api/v1/tenants/current", {
+          method: "PUT",
+          body: JSON.stringify({ onboarding_state: { crm_webhook_url: webhookUrlDraft.trim() } }),
         });
-        if (gscToken.trim()) setGscToken("");
       }
-      if (runTest) {
-        const res = await apiFetch("/api/v1/integrations/google_search_console/test", { method: "POST" });
-        const ok = Boolean(res?.ok || res?.connected || res?.status === "CONNECTED");
-        const msg = res?.message || (ok ? "Google Search Console validado!" : "Credenciais pendentes no Search Console.");
-        setCardTestStatus((prev) => ({ ...prev, google_search_console: { ok, msg } }));
-        showNotice(msg, ok ? "success" : "warning");
-      } else {
-        showNotice("Configuração do Google Search Console salva.", "success");
-      }
+      const res = await apiFetch("/api/v1/integrations/free-connectors/test", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      const ok = (res?.operational_count || 0) > 0;
+      const msg = webhookUrlDraft.trim()
+        ? `Webhook CRM salvo e conectores testados (${res?.operational_count || 0}/${res?.total_tested || 5} ativos).`
+        : `Conectores CRM nativos verificados (${res?.operational_count || 0}/${res?.total_tested || 5} operacionais).`;
+      setCardTestStatus((prev) => ({ ...prev, webhooks_crm: { ok, msg } }));
       await onReload();
+      showNotice(msg, ok ? "success" : "warning");
     } catch (err: any) {
-      const msg = err?.message || "Erro ao validar Google Search Console.";
-      setCardTestStatus((prev) => ({ ...prev, google_search_console: { ok: false, msg } }));
+      const msg = err?.message || "Erro ao validar Webhook CRM.";
+      setCardTestStatus((prev) => ({ ...prev, webhooks_crm: { ok: false, msg } }));
       showNotice(msg, "error");
     } finally {
       setCardBusy("");
     }
   };
 
-  const handleSaveAndTestWebhooksCRM = async (runTest: boolean) => {
-    setCardBusy("intg_webhooks");
+  const handleApplyCostPreset = async (presetId: CostPresetId) => {
+    setCostPreset(presetId);
+    setCardBusy(`preset_${presetId}`);
     try {
-      if (webhookUrlDraft.trim()) {
-        await apiFetch("/api/v1/tenants/current", {
-          method: "PUT",
-          body: JSON.stringify({
-            onboarding_state: { crm_webhook_url: webhookUrlDraft.trim() },
-          }),
-        });
-      }
-      if (runTest) {
-        const res = await apiFetch("/api/v1/integrations/free-connectors/test", {
-          method: "POST",
-          body: JSON.stringify({}),
-        });
-        const ok = (res?.operational_count || 0) > 0;
-        const msg = `Webhooks & Conectores CRM verificados (${res?.operational_count || 0}/${res?.total_tested || 5} operacionais).`;
-        setCardTestStatus((prev) => ({ ...prev, webhooks_crm: { ok, msg } }));
-        showNotice(msg, ok ? "success" : "warning");
-      } else {
-        showNotice("URL de Webhook CRM salva com segurança.", "success");
-      }
+      await apiFetch("/api/v1/tenants/current", {
+        method: "PUT",
+        body: JSON.stringify({
+          cost_preset: presetId,
+          onboarding_state: { ai_preset_confirmed: true },
+        }),
+      });
       await onReload();
+      const labels: Record<CostPresetId, string> = {
+        ECONOMIC_FREE: "Econômico / Trava Gratuita Ativa",
+        BALANCED: "Equilibrado",
+        HIGH_PERFORMANCE: "Máxima Performance",
+      };
+      showNotice(`Perfil de IA alterado para "${labels[presetId]}".`, "success");
     } catch (err: any) {
-      const msg = err?.message || "Erro ao testar Webhooks / CRM.";
-      setCardTestStatus((prev) => ({ ...prev, webhooks_crm: { ok: false, msg } }));
-      showNotice(msg, "error");
+      showNotice(err?.message || "Erro ao salvar perfil de IA.", "error");
+    } finally {
+      setCardBusy("");
+    }
+  };
+
+  const handleToggleApprovalGate = async () => {
+    const nextRequire = !requireHumanApproval;
+    setRequireHumanApproval(nextRequire);
+    setCardBusy("approval_gate");
+    try {
+      await apiFetch("/api/v1/tenants/current", {
+        method: "PUT",
+        body: JSON.stringify({
+          autonomy_default_level: nextRequire ? 2 : 3,
+          onboarding_state: { ai_preset_confirmed: true },
+        }),
+      });
+      await onReload();
+      showNotice(
+        nextRequire
+          ? "Aprovação humana exigida antes de enviar propostas ou publicar conteúdos."
+          : "Modo autônomo direto ativado dentro dos tetos de segurança.",
+        "success"
+      );
+    } catch (err: any) {
+      setRequireHumanApproval(!nextRequire);
+      showNotice(err?.message || "Erro ao atualizar regra de aprovação.", "error");
     } finally {
       setCardBusy("");
     }
@@ -377,7 +683,7 @@ export function UnifiedSettingsWorkspace({
       await onReload();
       showNotice(feedbackLabel, "success");
     } catch (err: any) {
-      showNotice(err?.message || "Não foi possível atualizar a configuração do agente.", "error");
+      showNotice(err?.message || "Não foi possível atualizar o agente.", "error");
     } finally {
       setAgentBusyId("");
     }
@@ -424,7 +730,7 @@ export function UnifiedSettingsWorkspace({
   const handleInviteUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inviteName.trim() || !inviteEmail.trim()) {
-      showNotice("Informe o nome completo e o e-mail corporativo do colaborador.", "warning");
+      showNotice("Informe o nome completo e o e-mail corporativo.", "warning");
       return;
     }
     setSecBusy(true);
@@ -440,9 +746,9 @@ export function UnifiedSettingsWorkspace({
       setInviteName("");
       setInviteEmail("");
       await loadTeamAndSecurity();
-      showNotice(res?.message || "Colaborador convidado com sucesso!", "success");
+      showNotice(res?.message || "Membro convidado com sucesso!", "success");
     } catch (err: any) {
-      showNotice(err?.message || "Erro ao convidar usuário.", "error");
+      showNotice(err?.message || "Erro ao convidar membro.", "error");
     } finally {
       setSecBusy(false);
     }
@@ -451,17 +757,14 @@ export function UnifiedSettingsWorkspace({
   const handleExportAuditCsv = async () => {
     setSecBusy(true);
     try {
-      const token = typeof window !== "undefined" ? localStorage.getItem("ug_token") || "" : "";
+      const tok = typeof window !== "undefined" ? localStorage.getItem("ug_token") || "" : "";
       const res = await fetch("/api/v1/audit-logs/export", {
         headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(tok ? { Authorization: `Bearer ${tok}` } : {}),
           ...(tenant?.id ? { "X-Tenant-Id": String(tenant.id) } : {}),
         },
       });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ detail: "Falha ao exportar auditoria." }));
-        throw new Error(err.detail || "Falha ao exportar auditoria.");
-      }
+      if (!res.ok) throw new Error("Falha ao exportar auditoria.");
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -471,34 +774,37 @@ export function UnifiedSettingsWorkspace({
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
-      showNotice("Log de auditoria exportado em CSV com sucesso!", "success");
+      showNotice("Logs de auditoria exportados em CSV!", "success");
     } catch (err: any) {
-      showNotice(err?.message || "Não foi possível exportar o log de auditoria.", "error");
+      showNotice(err?.message || "Erro ao exportar auditoria.", "error");
     } finally {
       setSecBusy(false);
     }
   };
-
-  const aiProvidersMap: Record<string, any> = {};
-  for (const p of aiEnginesConfig?.providers || []) {
-    aiProvidersMap[p.provider_key] = p;
-  }
-  const intgMap: Record<string, any> = {};
-  for (const it of integrationsData || []) {
-    intgMap[it.provider_key] = it;
-  }
 
   const agentsList: any[] = (Array.isArray(agentsData) ? agentsData : agentsData?.agents || []).map(
     (ag: any) => ({ ...ag, agent_id: ag.agent_id || ag.id })
   );
   const pwdStrength = computePasswordStrength(newPwd);
 
+  const resolveConnBadge = (providerKey: string): { kind: ConnectionCardProps["statusKind"]; label: string } => {
+    const c = intgMap[providerKey];
+    const st = String(c?.unified_status || c?.status || "").toUpperCase();
+    if (st === "CONNECTED") return { kind: "CONNECTED", label: "Conectado" };
+    if (st === "AUTHENTICATED") return { kind: "AUTHENTICATED", label: "Salvo (validar ao vivo)" };
+    if (cardTestStatus[providerKey]?.ok === false || st === "ERROR") return { kind: "ERROR", label: "Erro" };
+    return { kind: "PENDING", label: "Pendente" };
+  };
+
+  const socialAssistedDone = Boolean(tenant?.onboarding_state?.social_assisted_mode_confirmed);
+  const waConn = intgMap.whatsapp_evolution?.status === "CONNECTED" || intgMap.whatsapp_business?.status === "CONNECTED";
+
   return (
-    <div className="space-y-5 max-w-7xl mx-auto ug-fade-in">
+    <div className="space-y-5 max-w-6xl mx-auto ug-fade-in">
       <PageHeaderShell
         kicker="Gestão • /configuracoes"
-        title="Configurações do Sistema"
-        subtitle="Central consolidada da sua empresa, motores de IA, equipe de agentes, colaboradores e segurança."
+        title="Configuração Fácil"
+        subtitle="Configure sua empresa, conexões, perfil de IA e equipe em menos de 2 minutos."
         actions={
           onOpenWizard && (
             <button
@@ -507,68 +813,133 @@ export function UnifiedSettingsWorkspace({
               className="min-h-[34px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-text-primary)] inline-flex items-center gap-1.5"
             >
               <Compass className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
-              <span>Wizard Inicial</span>
+              <span>Assistente Inicial</span>
             </button>
           )
         }
       />
 
+      {/* BARRA DE PROGRESSO — SETUP RÁPIDO DO WORKSPACE */}
+      <section
+        id="ug-setup-progress-bar"
+        aria-label="Setup Rápido do Workspace"
+        className="ug-card rounded-xl p-4 space-y-3 text-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-0.5">
+            <div className="text-sm font-semibold text-[var(--ug-text-primary)]">
+              Setup Rápido do Workspace
+            </div>
+            <div className="text-[var(--ug-text-muted)]">
+              <strong className="text-[var(--ug-text-primary)] tabular-nums">
+                {setupProgress.doneCount} de {setupProgress.total} passos concluídos
+              </strong>
+              {setupProgress.doneCount === setupProgress.total
+                ? " • Ambiente 100% configurado."
+                : " • Conclua os itens pendentes abaixo em 1 clique."}
+            </div>
+          </div>
+          <span
+            className={`px-2.5 py-1 rounded-full font-semibold tabular-nums ${
+              setupProgress.doneCount === setupProgress.total
+                ? "bg-emerald-500/15 text-[var(--ug-success-fg)]"
+                : "bg-indigo-500/15 text-[var(--ug-accent-fg)]"
+            }`}
+          >
+            {setupProgress.pct}% concluído
+          </span>
+        </div>
+
+        <div className="w-full h-2 rounded-full bg-[var(--ug-surface-2)] overflow-hidden" role="progressbar" aria-valuenow={setupProgress.pct} aria-valuemin={0} aria-valuemax={100}>
+          <div
+            className={`h-full transition-all duration-300 ${
+              setupProgress.doneCount === setupProgress.total ? "bg-emerald-500" : "bg-indigo-500"
+            }`}
+            style={{ width: `${setupProgress.pct}%` }}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          {setupProgress.steps.map((st) => (
+            <div
+              key={st.id}
+              className={`px-3 py-2 rounded-lg border flex items-center justify-between gap-2 ${
+                st.done
+                  ? "bg-emerald-500/5 border-emerald-500/25 text-[var(--ug-text-secondary)]"
+                  : "bg-[var(--ug-surface-2)] border-amber-500/35 text-[var(--ug-text-primary)]"
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5 truncate font-medium">
+                {st.done ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[var(--ug-success-fg)] shrink-0" aria-hidden="true" />
+                ) : (
+                  <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" aria-hidden="true" />
+                )}
+                <span className="truncate">{st.label}</span>
+              </span>
+              {st.done ? (
+                <span className="text-[11px] text-[var(--ug-success-fg)] font-medium shrink-0">OK</span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={st.onClick}
+                  className="text-[11px] font-semibold text-[var(--ug-accent-fg)] hover:underline whitespace-nowrap shrink-0"
+                >
+                  {st.cta}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+
       <FilterTabBar
-        ariaLabel="Abas de Configurações"
+        ariaLabel="Abas da Configuração Fácil"
         activeId={activeTab}
         onChange={(id) => setActiveTab(id as SettingsTabId)}
         tabs={[
-          { id: "workspace", label: "Workspace & Empresa", icon: <Palette className="w-3.5 h-3.5" aria-hidden="true" /> },
-          { id: "ai_integrations", label: "Motores de IA & Integrações", icon: <Cpu className="w-3.5 h-3.5" aria-hidden="true" /> },
-          { id: "agents", label: "Agentes & Automações", count: agentsList.length, icon: <Bot className="w-3.5 h-3.5" aria-hidden="true" /> },
+          { id: "workspace", label: "Empresa & Marca", icon: <Palette className="w-3.5 h-3.5" aria-hidden="true" /> },
+          { id: "connections", label: "Conexões & Redes Sociais", icon: <Link2 className="w-3.5 h-3.5" aria-hidden="true" /> },
+          { id: "ai_costs", label: "Inteligência Artificial & Custos", icon: <Cpu className="w-3.5 h-3.5" aria-hidden="true" /> },
           { id: "team_security", label: "Equipe & Segurança", icon: <Users className="w-3.5 h-3.5" aria-hidden="true" /> },
         ]}
       />
 
       {/* ===================================================================== */}
-      {/* ABA 1: WORKSPACE & EMPRESA                                            */}
+      {/* ABA 1: EMPRESA & MARCA                                                */}
       {/* ===================================================================== */}
       {activeTab === "workspace" && (
         <div className="space-y-5">
           <SectionCard
-            title="Dados da Empresa, Identidade Visual & LGPD"
-            subtitle="As configurações abaixo isolam seu workspace e orientam propostas, campanhas e políticas de dados."
+            title="Empresa & Tom de Voz da Marca"
+            subtitle="Preencha os dados essenciais da sua empresa. O agente de consistência de marca aplica o tom escolhido em todas as peças."
             badge={
               <StatusPill
                 status={user?.lgpd_consent !== false ? "EXECUTED" : "PENDING"}
-                label={user?.lgpd_consent !== false ? "LGPD Conforme" : "Aceite LGPD Pendente"}
+                label={user?.lgpd_consent !== false ? "LGPD Ativo" : "LGPD Pendente"}
               />
             }
           >
-            <form onSubmit={handleSaveWorkspace} className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            <form onSubmit={handleSaveWorkspace} className="space-y-5 text-xs">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                   <label htmlFor="ug-edit-company-input" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                    Nome Oficial da Empresa *
+                    Nome da Empresa *
                   </label>
                   <input
                     id="ug-edit-company-input"
                     value={companyName}
-                    onChange={(e) => setCompanyName(e.target.value)}
-                    className="ug-input"
-                    required
-                  />
-                </div>
-                <div>
-                  <label htmlFor="ug-edit-brand-input" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                    Nome da Marca *
-                  </label>
-                  <input
-                    id="ug-edit-brand-input"
-                    value={brandName}
-                    onChange={(e) => setBrandName(e.target.value)}
+                    onChange={(e) => {
+                      setCompanyName(e.target.value);
+                      if (!brandName || brandName === companyName) setBrandName(e.target.value);
+                    }}
                     className="ug-input"
                     required
                   />
                 </div>
                 <div>
                   <label htmlFor="ug-edit-domain-input" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                    Domínio Principal
+                    Site Oficial
                   </label>
                   <input
                     id="ug-edit-domain-input"
@@ -580,124 +951,74 @@ export function UnifiedSettingsWorkspace({
                 </div>
                 <div>
                   <label htmlFor="ug-edit-niche-input" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                    Nicho / Segmento
+                    Segmento / Nicho
                   </label>
                   <input
                     id="ug-edit-niche-input"
                     value={niche}
                     onChange={(e) => setNiche(e.target.value)}
-                    className="ug-input"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="ug-edit-timezone" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                    Fuso Horário
-                  </label>
-                  <select
-                    id="ug-edit-timezone"
-                    value={timezoneVal}
-                    onChange={(e) => setTimezoneVal(e.target.value)}
-                    className="ug-input"
-                  >
-                    {TIMEZONE_OPTIONS.map((tz) => (
-                      <option key={tz.value} value={tz.value}>
-                        {tz.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="ug-edit-audience-input" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                    Público-Alvo Principal
-                  </label>
-                  <input
-                    id="ug-edit-audience-input"
-                    value={audience}
-                    onChange={(e) => setAudience(e.target.value)}
-                    className="ug-input"
-                  />
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="flex-1">
-                    <label htmlFor="ug-color-primary" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                      Cor Primária
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        id="ug-color-primary"
-                        type="color"
-                        value={primaryColor}
-                        onChange={(e) => setPrimaryColor(e.target.value)}
-                        className="h-9 w-11 rounded border border-[var(--ug-border)] bg-transparent cursor-pointer"
-                      />
-                      <span className="font-mono text-[var(--ug-text-muted)]">{primaryColor}</span>
-                    </div>
-                  </div>
-                  <div className="flex-1">
-                    <label htmlFor="ug-color-secondary" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                      Cor Secundária
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        id="ug-color-secondary"
-                        type="color"
-                        value={secondaryColor}
-                        onChange={(e) => setSecondaryColor(e.target.value)}
-                        className="h-9 w-11 rounded border border-[var(--ug-border)] bg-transparent cursor-pointer"
-                      />
-                      <span className="font-mono text-[var(--ug-text-muted)]">{secondaryColor}</span>
-                    </div>
-                  </div>
-                </div>
-                <div>
-                  <label htmlFor="ug-lgpd-dpo" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                    E-mail Encarregado LGPD (DPO)
-                  </label>
-                  <input
-                    id="ug-lgpd-dpo"
-                    type="email"
-                    value={dpoEmail}
-                    onChange={(e) => setDpoEmail(e.target.value)}
-                    className="ug-input"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="ug-lgpd-retention" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                    Retenção LGPD (dias)
-                  </label>
-                  <input
-                    id="ug-lgpd-retention"
-                    type="number"
-                    min={30}
-                    max={3650}
-                    value={retentionDays}
-                    onChange={(e) => setRetentionDays(e.target.value)}
+                    placeholder="Ex.: Automação B2B, Saúde, Engenharia"
                     className="ug-input"
                   />
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-[var(--ug-border-subtle)] flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="text-[var(--ug-text-muted)] font-medium">Módulos ativos:</span>
-                  {[
-                    { label: "CRM", checked: modCrm, toggle: () => setModCrm((v) => !v) },
-                    { label: "Auditoria SEO", checked: modSeo, toggle: () => setModSeo((v) => !v) },
-                    { label: "Produção Editorial", checked: modEditorial, toggle: () => setModEditorial((v) => !v) },
-                  ].map((m) => (
-                    <label key={m.label} className="inline-flex items-center gap-1.5 cursor-pointer text-[var(--ug-text-primary)]">
-                      <input type="checkbox" checked={m.checked} onChange={m.toggle} />
-                      <span>{m.label}</span>
-                    </label>
-                  ))}
+              <div className="space-y-2">
+                <div className="font-medium text-[var(--ug-text-secondary)]">
+                  Tom de Voz da Marca (aplicado automaticamente pelos agentes de conteúdo e marca)
                 </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {BRAND_TONE_PRESETS.map((tone) => {
+                    const selected = brandTone === tone.id;
+                    return (
+                      <button
+                        key={tone.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setBrandTone(tone.id)}
+                        className={`p-3.5 rounded-xl border text-left transition space-y-1 ${
+                          selected
+                            ? "bg-[var(--ug-accent-soft)] border-[var(--ug-accent)] text-[var(--ug-text-primary)]"
+                            : "bg-[var(--ug-bg)] border-[var(--ug-border)] hover:border-[var(--ug-border-strong)] text-[var(--ug-text-secondary)]"
+                        }`}
+                      >
+                        <div className="font-semibold text-sm flex items-center justify-between gap-2">
+                          <span>{tone.id}</span>
+                          {selected && <CheckCircle2 className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />}
+                        </div>
+                        <p className="text-[11px] text-[var(--ug-text-muted)]">{tone.desc}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--ug-border-subtle)]">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const res = await apiFetch("/api/v1/growth-os/actions/decide", {
+                        method: "POST",
+                        body: JSON.stringify({ action_id: "act-brand-audit", decision: "EXECUTE" }),
+                      });
+                      await onReload();
+                      showNotice(res?.message || "Consistência de marca auditada!", "success");
+                    } catch (err: any) {
+                      showNotice(err?.message || "Erro ao auditar marca.", "error");
+                    }
+                  }}
+                  className="min-h-[36px] px-3.5 py-2 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] font-medium"
+                >
+                  Auditar Consistência com &ldquo;{brandTone}&rdquo;
+                </button>
                 <button
                   type="submit"
                   disabled={wsBusy}
-                  className="min-h-[38px] px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-semibold inline-flex items-center gap-1.5 transition"
+                  className="min-h-[38px] px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-semibold inline-flex items-center gap-1.5 transition"
                 >
                   {wsBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
-                  <span>Salvar Configurações do Workspace</span>
+                  <span>Salvar Empresa &amp; Marca</span>
                 </button>
               </div>
             </form>
@@ -706,19 +1027,78 @@ export function UnifiedSettingsWorkspace({
           <details className="ug-card rounded-xl p-4 space-y-4 text-xs">
             <summary className="cursor-pointer font-semibold text-sm text-[var(--ug-text-primary)] flex items-center gap-2">
               <Layers className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
-              <span>Configurações Avançadas (Nova Empresa, Planos &amp; Identidade Detalhada)</span>
+              <span>Modo Avançado (Fuso Horário, LGPD, Módulos &amp; Nova Empresa)</span>
             </summary>
             <div className="space-y-5 pt-4 border-t border-[var(--ug-border-subtle)]">
-              <div className="p-4 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] space-y-3">
-                <div className="font-semibold text-[var(--ug-text-primary)]">
-                  Adicionar Nova Empresa / Unidade (Isolamento Multi-Tenant)
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                <div>
+                  <label htmlFor="ug-edit-brand-input" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
+                    Nome Fantasia / Marca
+                  </label>
+                  <input id="ug-edit-brand-input" value={brandName} onChange={(e) => setBrandName(e.target.value)} className="ug-input" />
                 </div>
+                <div>
+                  <label htmlFor="ug-edit-audience-input" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
+                    Público-Alvo Principal
+                  </label>
+                  <input id="ug-edit-audience-input" value={audience} onChange={(e) => setAudience(e.target.value)} className="ug-input" />
+                </div>
+                <div>
+                  <label htmlFor="ug-edit-timezone" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
+                    Fuso Horário
+                  </label>
+                  <select id="ug-edit-timezone" value={timezoneVal} onChange={(e) => setTimezoneVal(e.target.value)} className="ug-input">
+                    {TIMEZONE_OPTIONS.map((tz) => (
+                      <option key={tz.value} value={tz.value}>{tz.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="ug-lgpd-dpo" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
+                    E-mail Encarregado LGPD (DPO)
+                  </label>
+                  <input id="ug-lgpd-dpo" type="email" value={dpoEmail} onChange={(e) => setDpoEmail(e.target.value)} className="ug-input" />
+                </div>
+                <div>
+                  <label htmlFor="ug-lgpd-retention" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
+                    Retenção LGPD (dias)
+                  </label>
+                  <input id="ug-lgpd-retention" type="number" min={30} max={3650} value={retentionDays} onChange={(e) => setRetentionDays(e.target.value)} className="ug-input" />
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="flex-1">
+                    <label htmlFor="ug-color-primary" className="block font-medium text-[var(--ug-text-secondary)] mb-1">Cor Primária</label>
+                    <input id="ug-color-primary" type="color" value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} className="h-9 w-12 rounded border border-[var(--ug-border)] bg-transparent cursor-pointer" />
+                  </div>
+                  <div className="flex-1">
+                    <label htmlFor="ug-color-secondary" className="block font-medium text-[var(--ug-text-secondary)] mb-1">Cor Secundária</label>
+                    <input id="ug-color-secondary" type="color" value={secondaryColor} onChange={(e) => setSecondaryColor(e.target.value)} className="h-9 w-12 rounded border border-[var(--ug-border)] bg-transparent cursor-pointer" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4">
+                <span className="font-medium text-[var(--ug-text-muted)]">Módulos ativos:</span>
+                {[
+                  { label: "CRM", checked: modCrm, toggle: () => setModCrm((v) => !v) },
+                  { label: "Auditoria SEO", checked: modSeo, toggle: () => setModSeo((v) => !v) },
+                  { label: "Produção Editorial", checked: modEditorial, toggle: () => setModEditorial((v) => !v) },
+                ].map((m) => (
+                  <label key={m.label} className="inline-flex items-center gap-1.5 cursor-pointer text-[var(--ug-text-primary)]">
+                    <input type="checkbox" checked={m.checked} onChange={m.toggle} />
+                    <span>{m.label}</span>
+                  </label>
+                ))}
+              </div>
+
+              <div className="p-4 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] space-y-3">
+                <div className="font-semibold text-[var(--ug-text-primary)]">Adicionar Nova Empresa (Isolamento Multi-Tenant)</div>
                 <div className="flex flex-wrap gap-2.5">
                   <input
                     value={newTenantName}
                     onChange={(e) => setNewTenantName(e.target.value)}
                     placeholder="Ex.: Nova Unidade Comercial Ltda"
-                    aria-label="Nome da Nova Empresa ou Filial"
+                    aria-label="Nome da Nova Empresa"
                     className="flex-1 min-w-[220px] ug-input"
                   />
                   <button
@@ -747,13 +1127,7 @@ export function UnifiedSettingsWorkspace({
                 </div>
               </div>
 
-              <PlansAndUsagePanel
-                meData={meData}
-                plansOverview={plansOverview}
-                apiFetch={apiFetch}
-                onReload={onReload}
-                showNotice={showNotice}
-              />
+              <PlansAndUsagePanel meData={meData} plansOverview={plansOverview} apiFetch={apiFetch} onReload={onReload} showNotice={showNotice} />
               <BrandIntelligenceCenter apiFetch={apiFetch} onReload={onReload} showNotice={showNotice} />
             </div>
           </details>
@@ -761,299 +1135,253 @@ export function UnifiedSettingsWorkspace({
       )}
 
       {/* ===================================================================== */}
-      {/* ABA 2: MOTORES DE IA & INTEGRAÇÕES                                    */}
+      {/* ABA 2: CONEXÕES & REDES SOCIAIS (1 CLIQUE)                            */}
       {/* ===================================================================== */}
-      {activeTab === "ai_integrations" && (
+      {activeTab === "connections" && (
         <div className="space-y-5">
-          {/* Preset Global de Custos */}
-          <SectionCard
-            title="Preset Global de Custos & Governança de IA"
-            subtitle="Define automaticamente os limites diários, fallback entre motores e proteção contra gastos não autorizados."
-            badge={
-              <StatusPill
-                status={costPreset === "HIGH_PERFORMANCE" ? "PENDING" : "EXECUTED"}
-                label={
-                  costPreset === "HIGH_PERFORMANCE"
-                    ? "Alta Performance (Aprovado)"
-                    : costPreset === "BALANCED"
-                      ? "Equilibrado (Cota Gratuita)"
-                      : "Econômico / Free-Tier"
-                }
-              />
-            }
-          >
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-              {[
-                {
-                  id: "ECONOMIC_FREE" as CostPresetId,
-                  title: "Econômico / Free-Tier",
-                  desc: "Prioriza cotas gratuitas (Gemini/Groq) com bloqueio de modelos pagos.",
-                },
-                {
-                  id: "BALANCED" as CostPresetId,
-                  title: "Equilibrado",
-                  desc: "Alterna entre motores gratuitos disponíveis garantindo alta disponibilidade.",
-                },
-                {
-                  id: "HIGH_PERFORMANCE" as CostPresetId,
-                  title: "Alta Performance",
-                  desc: "Autoriza modelos avançados conectados quando houver chave configurada.",
-                },
-              ].map((pr) => {
-                const active = costPreset === pr.id;
-                return (
-                  <button
-                    key={pr.id}
-                    type="button"
-                    disabled={cardBusy === `preset_${pr.id}`}
-                    onClick={() => handleApplyCostPreset(pr.id)}
-                    className={`p-4 rounded-xl border text-left transition space-y-1 ${
-                      active
-                        ? "bg-[var(--ug-accent-soft)] border-[var(--ug-accent)] text-[var(--ug-text-primary)]"
-                        : "bg-[var(--ug-bg)] border-[var(--ug-border)] hover:border-[var(--ug-border-strong)] text-[var(--ug-text-secondary)]"
-                    }`}
-                  >
-                    <div className="font-semibold flex items-center justify-between gap-2">
-                      <span>{pr.title}</span>
-                      {active && <CheckCircle2 className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />}
-                    </div>
-                    <p className="text-[var(--ug-text-muted)] leading-snug">{pr.desc}</p>
-                  </button>
-                );
-              })}
+          {/* Opção 1 Clique para Modo Assistido sem token pago */}
+          <div className="ug-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs border-indigo-500/25">
+            <div className="space-y-0.5 min-w-0">
+              <div className="font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
+                <span>Publicação &amp; Redes Sociais em Modo Assistido</span>
+                {socialAssistedDone && <StatusPill status="EXECUTED" label="Modo Assistido Ativo" />}
+              </div>
+              <p className="text-[var(--ug-text-muted)]">
+                Não possui token oficial da Meta ou LinkedIn neste momento? Confirme o Modo Assistido para gerar conteúdo e copiar posts em 1 clique sem custo.
+              </p>
             </div>
-          </SectionCard>
+            {!socialAssistedDone && (
+              <button
+                type="button"
+                id="ug-confirm-assisted-social-btn"
+                disabled={cardBusy === "assisted_social"}
+                onClick={() => void handleConfirmAssistedSocial()}
+                className="min-h-[36px] px-4 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-60 text-white font-semibold whitespace-nowrap transition"
+              >
+                {cardBusy === "assisted_social" ? "Confirmando..." : "Usar Modo Assistido (1 Clique)"}
+              </button>
+            )}
+          </div>
 
-          {/* Cards de Integração Prioritária (Gemini, OpenAI, Groq, Webhooks/CRM, Google Search Console) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
-            {[
-              {
-                key: "gemini",
-                title: "Google Gemini",
-                subtitle: "Motor prioritário (Gemini 2.5 Flash — Free Tier)",
-                connected: Boolean(aiProvidersMap.gemini?.has_credential),
-                statusLabel: aiProvidersMap.gemini?.has_credential ? "Conectado" : "Pendente",
-                masked: aiProvidersMap.gemini?.masked_credential || "",
-                placeholder: "AIza... (Chave Google AI Studio)",
-                testResult: cardTestStatus.gemini,
-              },
-              {
-                key: "openai",
-                title: "OpenAI",
-                subtitle: "Modelos GPT-4o / GPT-4o mini sob sua própria chave",
-                connected: Boolean(aiProvidersMap.openai?.has_credential),
-                statusLabel: aiProvidersMap.openai?.has_credential ? "Conectado" : "Pendente",
-                masked: aiProvidersMap.openai?.masked_credential || "",
-                placeholder: "sk-... (API Key OpenAI)",
-                testResult: cardTestStatus.openai,
-              },
-              {
-                key: "groq",
-                title: "Groq",
-                subtitle: "Inferência ultrarrápida Llama com cota gratuita",
-                connected: Boolean(aiProvidersMap.groq?.has_credential),
-                statusLabel: aiProvidersMap.groq?.has_credential ? "Conectado" : "Pendente",
-                masked: aiProvidersMap.groq?.masked_credential || "",
-                placeholder: "gsk_... (API Key Groq)",
-                testResult: cardTestStatus.groq,
-              },
-            ].map((card) => {
-              const hasErr = card.testResult && !card.testResult.ok;
+          <div id="ug-social-connections-grid" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+            {/* 1. Google / SEO */}
+            {(() => {
+              const b = resolveConnBadge("google_search_console");
               return (
-                <div key={card.key} className="ug-card rounded-xl p-4 flex flex-col justify-between gap-3">
-                  <div className="space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">{card.title}</h3>
-                        <p className="text-[11px] text-[var(--ug-text-muted)]">{card.subtitle}</p>
-                      </div>
-                      <StatusPill
-                        status={hasErr ? "FAILED" : card.connected ? "EXECUTED" : "PENDING"}
-                        label={hasErr ? "Erro" : card.statusLabel}
-                      />
-                    </div>
-
-                    <div className="relative">
-                      <input
-                        type={aiKeyVisible[card.key] ? "text" : "password"}
-                        autoComplete="new-password"
-                        data-lpignore="true"
-                        value={aiKeyDraft[card.key] || ""}
-                        onChange={(e) => setAiKeyDraft((p) => ({ ...p, [card.key]: e.target.value }))}
-                        placeholder={card.masked ? `Chave atual: ${card.masked}` : card.placeholder}
-                        aria-label={`Chave API ${card.title}`}
-                        className="ug-input pr-9"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setAiKeyVisible((p) => ({ ...p, [card.key]: !p[card.key] }))}
-                        aria-label={aiKeyVisible[card.key] ? "Ocultar chave" : "Mostrar chave"}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
-                      >
-                        {aiKeyVisible[card.key] ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      </button>
-                    </div>
-                    {card.testResult && (
-                      <div className={card.testResult.ok ? "text-[var(--ug-success-fg)]" : "text-[var(--ug-danger-fg)]"}>
-                        {card.testResult.msg}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      disabled={cardBusy === `ai_${card.key}` || !(aiKeyDraft[card.key] || "").trim()}
-                      onClick={() => handleSaveAndTestAIProvider(card.key, false)}
-                      className="px-3 py-1.5 min-h-[34px] rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] disabled:opacity-50 text-[var(--ug-text-primary)] font-medium"
-                    >
-                      Salvar
-                    </button>
-                    <button
-                      type="button"
-                      disabled={cardBusy === `ai_${card.key}`}
-                      onClick={() => handleSaveAndTestAIProvider(card.key, true)}
-                      className="flex-1 px-3 py-1.5 min-h-[34px] rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-semibold inline-flex items-center justify-center gap-1.5"
-                    >
-                      {cardBusy === `ai_${card.key}` && <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />}
-                      <span>Testar Conexão</span>
-                    </button>
-                  </div>
-                </div>
+                <EasyConnectionCard
+                  id="ug-conn-gsc"
+                  groupLabel="Google / SEO"
+                  title="Google Search Console"
+                  whereToGet="Onde pegar: Google Cloud Console → API Search Console → OAuth 2.0 Token."
+                  statusKind={b.kind}
+                  statusText={b.label}
+                  secondaryFieldLabel="Site verificado"
+                  secondaryValue={gscSiteUrl}
+                  onSecondaryChange={setGscSiteUrl}
+                  secondaryPlaceholder="https://seusite.com.br"
+                  secondaryIsUrl
+                  primaryFieldLabel="Token OAuth Google"
+                  primaryValue={gscToken}
+                  onPrimaryChange={setGscToken}
+                  primaryPlaceholder={intgMap.google_search_console?.masked_credentials_preview || "ya29... (cole o token OAuth)"}
+                  busy={cardBusy === "intg_google_search_console"}
+                  highlighted={focusProvider === "google_search_console"}
+                  testFeedback={cardTestStatus.google_search_console || null}
+                  onTestAndSave={() =>
+                    void handleConnectIntegrationCard(
+                      "google_search_console",
+                      { site_url: gscSiteUrl.trim() || domainUrl.trim(), oauth_access_token: gscToken.trim() },
+                      "Cole seu Token OAuth do Google Search Console.",
+                      () => setGscToken("")
+                    )
+                  }
+                />
               );
-            })}
+            })()}
 
-            {/* Card 4: Webhooks / CRM */}
+            {/* 2. Instagram Graph API */}
+            {(() => {
+              const b = resolveConnBadge("instagram");
+              return (
+                <EasyConnectionCard
+                  id="ug-conn-instagram"
+                  groupLabel="Instagram / Redes Sociais"
+                  title="Instagram Business"
+                  whereToGet="Onde pegar: Meta for Developers → App Business → Token da Página + ID da conta IG."
+                  statusKind={b.kind}
+                  statusText={b.label}
+                  secondaryFieldLabel="ID da conta Instagram (IG User ID)"
+                  secondaryValue={igAccountId}
+                  onSecondaryChange={setIgAccountId}
+                  secondaryPlaceholder="Ex.: 17841400000000000"
+                  primaryFieldLabel="Token da Página / Graph API"
+                  primaryValue={igToken}
+                  onPrimaryChange={setIgToken}
+                  primaryPlaceholder={intgMap.instagram?.masked_credentials_preview || "EAA... (Access Token Meta)"}
+                  busy={cardBusy === "intg_instagram"}
+                  highlighted={focusProvider === "instagram"}
+                  testFeedback={cardTestStatus.instagram || null}
+                  onTestAndSave={() =>
+                    void handleConnectIntegrationCard(
+                      "instagram",
+                      { ig_user_id: igAccountId.trim(), page_access_token: igToken.trim() },
+                      "Informe o ID Instagram e cole o Access Token Meta.",
+                      () => setIgToken("")
+                    )
+                  }
+                />
+              );
+            })()}
+
+            {/* 3. LinkedIn Corporativo */}
+            {(() => {
+              const b = resolveConnBadge("linkedin");
+              return (
+                <EasyConnectionCard
+                  id="ug-conn-linkedin"
+                  groupLabel="LinkedIn / B2B"
+                  title="LinkedIn Share API"
+                  whereToGet="Onde pegar: LinkedIn Developers → Auth → Token OAuth2 + URN da empresa/perfil."
+                  statusKind={b.kind}
+                  statusText={b.label}
+                  secondaryFieldLabel="URN da Página ou Perfil"
+                  secondaryValue={liUrn}
+                  onSecondaryChange={setLiUrn}
+                  secondaryPlaceholder="urn:li:organization:123456"
+                  primaryFieldLabel="Access Token LinkedIn"
+                  primaryValue={liToken}
+                  onPrimaryChange={setLiToken}
+                  primaryPlaceholder={intgMap.linkedin?.masked_credentials_preview || "AQV... (Bearer Token)"}
+                  busy={cardBusy === "intg_linkedin"}
+                  highlighted={focusProvider === "linkedin"}
+                  testFeedback={cardTestStatus.linkedin || null}
+                  onTestAndSave={() =>
+                    void handleConnectIntegrationCard(
+                      "linkedin",
+                      { organization_urn_or_person_urn: liUrn.trim(), oauth_access_token: liToken.trim() },
+                      "Informe a URN e cole o Access Token do LinkedIn.",
+                      () => setLiToken("")
+                    )
+                  }
+                />
+              );
+            })()}
+
+            {/* 4. WhatsApp / CRM */}
             <div className="ug-card rounded-xl p-4 flex flex-col justify-between gap-3">
               <div className="space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">Webhooks / CRM</h3>
-                    <p className="text-[11px] text-[var(--ug-text-muted)]">Assinatura HMAC-SHA256 &amp; endpoint CRM externo</p>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-medium text-[var(--ug-accent-fg)]">WhatsApp / CRM</div>
+                    <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">WhatsApp &amp; Webhook CRM</h3>
                   </div>
                   <StatusPill
-                    status={
-                      cardTestStatus.webhooks_crm?.ok === false
-                        ? "FAILED"
-                        : webhookUrlDraft || cardTestStatus.webhooks_crm?.ok
-                          ? "EXECUTED"
-                          : "PENDING"
-                    }
-                    label={
-                      cardTestStatus.webhooks_crm?.ok === false
-                        ? "Erro"
-                        : webhookUrlDraft || cardTestStatus.webhooks_crm?.ok
-                          ? "Conectado"
-                          : "Pendente"
-                    }
+                    status={waConn || webhookUrlDraft ? "EXECUTED" : "PENDING"}
+                    label={waConn || webhookUrlDraft ? "Conectado" : "Pronto p/ QR Code"}
                   />
                 </div>
-                <input
-                  type="url"
-                  autoComplete="off"
-                  value={webhookUrlDraft}
-                  onChange={(e) => setWebhookUrlDraft(e.target.value)}
-                  placeholder="https://seu-crm.com/webhook (opcional)"
-                  aria-label="Endpoint Webhook CRM"
-                  className="ug-input"
-                />
+                <p className="text-[11px] text-[var(--ug-text-muted)] leading-snug">
+                  Onde pegar: Abra a Central WhatsApp para ler o QR Code no celular, ou cole sua URL de Webhook CRM.
+                </p>
+                <div>
+                  <label htmlFor="ug-conn-webhook-input" className="block text-[11px] font-medium text-[var(--ug-text-secondary)] mb-1">
+                    URL de Webhook CRM (opcional)
+                  </label>
+                  <input
+                    id="ug-conn-webhook-input"
+                    type="url"
+                    value={webhookUrlDraft}
+                    onChange={(e) => setWebhookUrlDraft(e.target.value)}
+                    placeholder="https://seu-crm.com/webhook"
+                    className="ug-input"
+                  />
+                </div>
                 {cardTestStatus.webhooks_crm && (
-                  <div className={cardTestStatus.webhooks_crm.ok ? "text-[var(--ug-success-fg)]" : "text-[var(--ug-danger-fg)]"}>
+                  <div className={`text-[11px] ${cardTestStatus.webhooks_crm.ok ? "text-[var(--ug-success-fg)]" : "text-[var(--ug-warning-fg)]"}`}>
                     {cardTestStatus.webhooks_crm.msg}
                   </div>
                 )}
               </div>
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={cardBusy === "intg_webhooks" || !webhookUrlDraft.trim()}
-                  onClick={() => handleSaveAndTestWebhooksCRM(false)}
-                  className="px-3 py-1.5 min-h-[34px] rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] disabled:opacity-50 text-[var(--ug-text-primary)] font-medium"
-                >
-                  Salvar
-                </button>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button
                   type="button"
                   disabled={cardBusy === "intg_webhooks"}
-                  onClick={() => handleSaveAndTestWebhooksCRM(true)}
-                  className="flex-1 px-3 py-1.5 min-h-[34px] rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-semibold inline-flex items-center justify-center gap-1.5"
+                  onClick={() => void handleSaveAndTestWebhookCRM()}
+                  className="flex-1 min-h-[36px] px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-semibold"
                 >
-                  {cardBusy === "intg_webhooks" && <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />}
-                  <span>Testar Conexão</span>
+                  {cardBusy === "intg_webhooks" ? "Validando..." : "Testar e Salvar"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate("whatsapp")}
+                  className="min-h-[36px] px-3 py-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-[var(--ug-success-fg)] hover:bg-emerald-500/20 font-semibold inline-flex items-center gap-1"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Abrir WhatsApp</span>
                 </button>
               </div>
             </div>
 
-            {/* Card 5: Google Search Console */}
-            {(() => {
-              const gscConn = intgMap.google_search_console;
-              const gscOk = gscConn?.unified_status === "CONNECTED" || gscConn?.status === "CONNECTED";
-              const gscErr = cardTestStatus.google_search_console?.ok === false || gscConn?.status === "ERROR";
+            {/* 5 & 6. Provedores de IA (Gemini, Groq, OpenAI) */}
+            {[
+              {
+                key: "gemini",
+                title: "Google Gemini",
+                where: "Onde pegar: Google AI Studio (aistudio.google.com) → Get API Key (cota gratuita).",
+                placeholder: "AIza... (API Key Gemini)",
+              },
+              {
+                key: "groq",
+                title: "Groq Cloud",
+                where: "Onde pegar: Groq Console (console.groq.com/keys) → Create API Key (cota gratuita).",
+                placeholder: "gsk_... (API Key Groq)",
+              },
+              {
+                key: "openai",
+                title: "OpenAI (Opcional)",
+                where: "Onde pegar: OpenAI Platform (platform.openai.com/api-keys) → Create new secret key.",
+                placeholder: "sk-... (API Key OpenAI)",
+              },
+            ].map((ai) => {
+              const p = aiProvidersMap[ai.key];
+              const isConnected = p?.status === "CONNECTED";
+              const isSavedOnly = Boolean(p?.has_credential) && !isConnected;
+              const errMsg = cardTestStatus[ai.key]?.ok === false;
+              const statusKind: ConnectionCardProps["statusKind"] = errMsg
+                ? "ERROR"
+                : isConnected
+                  ? "CONNECTED"
+                  : isSavedOnly
+                    ? "AUTHENTICATED"
+                    : "PENDING";
+              const statusText = errMsg ? "Erro" : isConnected ? "Conectado" : isSavedOnly ? "Chave Salva" : "Pendente";
+
               return (
-                <div className="ug-card rounded-xl p-4 flex flex-col justify-between gap-3">
-                  <div className="space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-semibold text-[var(--ug-text-primary)]">Google Search Console</h3>
-                        <p className="text-[11px] text-[var(--ug-text-muted)]">Impressões, cliques e indexação orgânica</p>
-                      </div>
-                      <StatusPill
-                        status={gscErr ? "FAILED" : gscOk ? "EXECUTED" : "PENDING"}
-                        label={gscErr ? "Erro" : gscOk ? "Conectado" : "Pendente"}
-                      />
-                    </div>
-                    <input
-                      type="url"
-                      value={gscSiteUrl}
-                      onChange={(e) => setGscSiteUrl(e.target.value)}
-                      placeholder="https://seusite.com.br"
-                      aria-label="URL do site no Search Console"
-                      className="ug-input"
-                    />
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      data-lpignore="true"
-                      value={gscToken}
-                      onChange={(e) => setGscToken(e.target.value)}
-                      placeholder={gscConn?.masked_credentials_preview || "Token OAuth Google Search Console"}
-                      aria-label="Token OAuth Search Console"
-                      className="ug-input"
-                    />
-                    {cardTestStatus.google_search_console && (
-                      <div className={cardTestStatus.google_search_console.ok ? "text-[var(--ug-success-fg)]" : "text-[var(--ug-warning-fg)]"}>
-                        {cardTestStatus.google_search_console.msg}
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      disabled={cardBusy === "intg_gsc" || (!gscToken.trim() && !gscSiteUrl.trim())}
-                      onClick={() => handleSaveAndTestGSC(false)}
-                      className="px-3 py-1.5 min-h-[34px] rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] disabled:opacity-50 text-[var(--ug-text-primary)] font-medium"
-                    >
-                      Salvar
-                    </button>
-                    <button
-                      type="button"
-                      disabled={cardBusy === "intg_gsc"}
-                      onClick={() => handleSaveAndTestGSC(true)}
-                      className="flex-1 px-3 py-1.5 min-h-[34px] rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-semibold inline-flex items-center justify-center gap-1.5"
-                    >
-                      {cardBusy === "intg_gsc" && <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />}
-                      <span>Testar Conexão</span>
-                    </button>
-                  </div>
-                </div>
+                <EasyConnectionCard
+                  key={ai.key}
+                  id={`ug-conn-ai-${ai.key}`}
+                  groupLabel="Provedor de IA"
+                  title={ai.title}
+                  whereToGet={ai.where}
+                  statusKind={statusKind}
+                  statusText={statusText}
+                  primaryFieldLabel="Chave da API"
+                  primaryValue={aiKeyDraft[ai.key] || ""}
+                  onPrimaryChange={(v) => setAiKeyDraft((prev) => ({ ...prev, [ai.key]: v }))}
+                  primaryPlaceholder={p?.masked_credential ? `Atual: ${p.masked_credential}` : ai.placeholder}
+                  busy={cardBusy === `ai_${ai.key}`}
+                  testFeedback={cardTestStatus[ai.key] || null}
+                  onTestAndSave={() => void handleSaveAndTestAIProvider(ai.key)}
+                />
               );
-            })()}
+            })}
           </div>
 
           <details className="ug-card rounded-xl p-4 text-xs space-y-3">
             <summary className="cursor-pointer font-semibold text-sm text-[var(--ug-text-primary)] flex items-center gap-2">
               <Sliders className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
-              <span>Configurações Avançadas (Catálogo Completo de Integrações &amp; Roteamento de Modelos)</span>
+              <span>Modo Avançado (Catálogo Completo de {(integrationsData || []).length} Integrações &amp; Estúdios IA)</span>
             </summary>
             <div className="pt-3 border-t border-[var(--ug-border-subtle)] flex flex-wrap gap-2.5">
               <button
@@ -1061,21 +1389,14 @@ export function UnifiedSettingsWorkspace({
                 onClick={() => onNavigate("integrations")}
                 className="px-3.5 py-2 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
               >
-                Abrir Catálogo Completo de Integrações ({(integrationsData || []).length}) →
+                Abrir Catálogo Completo de Integrações →
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate("ai_engines")}
                 className="px-3.5 py-2 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
               >
-                Abrir Roteamento Avançado de Modelos &amp; Estúdios →
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate("whatsapp")}
-                className="px-3.5 py-2 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
-              >
-                Abrir Central WhatsApp (QR Code / Meta) →
+                Abrir Central Avançada de Motores IA →
               </button>
             </div>
           </details>
@@ -1083,174 +1404,214 @@ export function UnifiedSettingsWorkspace({
       )}
 
       {/* ===================================================================== */}
-      {/* ABA 3: AGENTES & AUTOMAÇÕES                                           */}
+      {/* ABA 3: INTELIGÊNCIA ARTIFICIAL & CUSTOS (ZERO TERMOS TÉCNICOS)        */}
       {/* ===================================================================== */}
-      {activeTab === "agents" && (
+      {activeTab === "ai_costs" && (
         <div className="space-y-5">
           <SectionCard
-            title={`Gestão Simplificada dos ${agentsList.length || 12} Agentes`}
-            subtitle="Ative, ajuste a autonomia (Automático, Aprovação Humana ou Pausado) ou inspecione logs de cada especialista."
-            action={
-              <button
-                type="button"
-                onClick={() => onNavigate("automations")}
-                className="min-h-[34px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-text-primary)]"
-              >
-                Ver Rotinas 24/7 →
-              </button>
+            title="Perfil de Custos & Governança Simples"
+            subtitle="Escolha como os assistentes operam no seu dia a dia sem precisar ajustar modelos ou parâmetros técnicos."
+            badge={
+              <StatusPill
+                status={costPreset === "HIGH_PERFORMANCE" ? "PENDING" : "EXECUTED"}
+                label={
+                  costPreset === "HIGH_PERFORMANCE"
+                    ? "Máxima Performance"
+                    : costPreset === "BALANCED"
+                      ? "Equilibrado"
+                      : "Trava Gratuita Ativa"
+                }
+              />
             }
           >
-            {!agentsData ? (
-              <SkeletonTable rows={6} cols={4} />
-            ) : agentsList.length === 0 ? (
-              <EmptyState
-                icon={<Bot className="w-5 h-5" />}
-                title="Nenhum agente carregado neste workspace"
-                description="Recarregue os dados do sistema para sincronizar os 12 especialistas disponíveis."
-                actionLabel="Atualizar Agentes"
-                onAction={() => void onReload()}
-              />
-            ) : (
-              <div className="divide-y divide-[var(--ug-border-subtle)] text-xs">
-                {agentsList.map((ag: any) => {
-                  const enabled = ag.enabled !== false && ag.autonomy_mode !== "PAUSED";
-                  const mode: "AUTO" | "APPROVAL" | "PAUSED" =
-                    ag.autonomy_mode === "AUTO" || ag.autonomy_mode === "PAUSED"
-                      ? ag.autonomy_mode
-                      : ag.effective_autonomy_level >= 3
-                        ? "AUTO"
-                        : "APPROVAL";
-                  const busyThis = agentBusyId === ag.agent_id;
+            <div className="space-y-5 text-xs">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {[
+                  {
+                    id: "ECONOMIC_FREE" as CostPresetId,
+                    title: "Econômico / Trava Gratuita Ativa",
+                    desc: "Prioriza cotas 100% gratuitas e impede cobranças sem sua autorização.",
+                  },
+                  {
+                    id: "BALANCED" as CostPresetId,
+                    title: "Equilibrado",
+                    desc: "Combina velocidade e qualidade alternando entre motores gratuitos disponíveis.",
+                  },
+                  {
+                    id: "HIGH_PERFORMANCE" as CostPresetId,
+                    title: "Máxima Performance",
+                    desc: "Libera modelos avançados quando você conectar uma chave própria na aba Conexões.",
+                  },
+                ].map((pr) => {
+                  const active = costPreset === pr.id;
                   return (
-                    <div
-                      key={ag.agent_id}
-                      className="py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                    <button
+                      key={pr.id}
+                      type="button"
+                      disabled={cardBusy === `preset_${pr.id}`}
+                      onClick={() => void handleApplyCostPreset(pr.id)}
+                      className={`p-4 rounded-xl border text-left transition space-y-1.5 ${
+                        active
+                          ? "bg-[var(--ug-accent-soft)] border-[var(--ug-accent)] text-[var(--ug-text-primary)]"
+                          : "bg-[var(--ug-bg)] border-[var(--ug-border)] hover:border-[var(--ug-border-strong)] text-[var(--ug-text-secondary)]"
+                      }`}
                     >
-                      <div className="flex items-start gap-3 min-w-0">
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={enabled}
-                          disabled={busyThis}
-                          aria-label={`${enabled ? "Desativar" : "Ativar"} agente ${translateAgentLabel(ag.agent_id)}`}
-                          onClick={() =>
-                            handlePatchAgent(
-                              ag.agent_id,
-                              { enabled: !enabled, autonomy_mode: !enabled ? "APPROVAL" : "PAUSED" },
-                              `${translateAgentLabel(ag.agent_id)} ${!enabled ? "ativado" : "pausado"}!`
-                            )
-                          }
-                          className={`mt-0.5 relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                            enabled ? "bg-emerald-600" : "bg-[var(--ug-surface-hover)]"
-                          }`}
-                        >
-                          <span
-                            className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
-                              enabled ? "translate-x-4" : "translate-x-0"
-                            }`}
-                          />
-                        </button>
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="font-semibold text-[var(--ug-text-primary)] flex flex-wrap items-center gap-2">
-                            <span>{translateAgentLabel(ag.agent_id)}</span>
-                            <span className="text-[11px] font-normal text-[var(--ug-text-muted)] tabular-nums">
-                              {ag.executions_count || 0} execuções
-                            </span>
-                          </div>
-                          <p className="text-[var(--ug-text-muted)] line-clamp-1">{ag.role || ag.description}</p>
-                        </div>
+                      <div className="font-semibold text-sm flex items-center justify-between gap-2">
+                        <span>{pr.title}</span>
+                        {active && <CheckCircle2 className="w-4 h-4 text-[var(--ug-accent-fg)] shrink-0" aria-hidden="true" />}
                       </div>
-
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <div
-                          role="group"
-                          aria-label={`Autonomia de ${translateAgentLabel(ag.agent_id)}`}
-                          className="inline-flex rounded-lg border border-[var(--ug-border)] bg-[var(--ug-bg)] p-0.5"
-                        >
-                          {[
-                            { id: "AUTO", label: "Automático" },
-                            { id: "APPROVAL", label: "Aprovação Humana" },
-                            { id: "PAUSED", label: "Pausado" },
-                          ].map((opt) => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              disabled={busyThis}
-                              onClick={() =>
-                                handlePatchAgent(
-                                  ag.agent_id,
-                                  { autonomy_mode: opt.id, enabled: opt.id !== "PAUSED" },
-                                  `${translateAgentLabel(ag.agent_id)} definido para "${opt.label}".`
-                                )
-                              }
-                              className={`min-h-[30px] px-2.5 py-1 rounded-md text-[11px] font-medium transition ${
-                                mode === opt.id
-                                  ? "bg-indigo-600 text-white"
-                                  : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => void handleOpenAgentLogs(ag)}
-                          className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] font-medium inline-flex items-center gap-1"
-                        >
-                          <History className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Ver Logs</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleOpenAdvancedAgent(ag)}
-                          className="min-h-[32px] px-2.5 py-1 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] inline-flex items-center gap-1"
-                        >
-                          <Sliders className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span className="hidden sm:inline">Avançado</span>
-                        </button>
-                      </div>
-                    </div>
+                      <p className="text-[var(--ug-text-muted)] leading-snug">{pr.desc}</p>
+                    </button>
                   );
                 })}
               </div>
-            )}
-          </SectionCard>
 
-          <details className="ug-card rounded-xl p-4 text-xs space-y-3">
-            <summary className="cursor-pointer font-semibold text-sm text-[var(--ug-text-primary)] flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
-              <span>Configurações Avançadas (Autonomia Global &amp; Limites de Segurança)</span>
-            </summary>
-            <div className="pt-3 border-t border-[var(--ug-border-subtle)] grid grid-cols-1 md:grid-cols-3 gap-3">
-              {[
-                { level: 1, title: "Nível 1 — Assistido", desc: "Analisa e sugere; operador executa." },
-                { level: 2, title: "Nível 2 — Aprovação Humana", desc: "Prepara ações e pede aprovação antes de envios." },
-                { level: 3, title: "Nível 3 — Autônomo", desc: "Executa dentro dos tetos de segurança e orçamento." },
-              ].map((lvl) => (
+              <div className="p-4 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] flex items-center justify-between gap-4">
+                <div className="space-y-0.5">
+                  <div className="text-sm font-semibold text-[var(--ug-text-primary)]">
+                    Exigir minha aprovação antes de enviar propostas ou publicar conteúdos
+                  </div>
+                  <p className="text-[var(--ug-text-muted)]">
+                    Quando ativado, nada sai para clientes ou redes sociais sem seu clique em &ldquo;Aprovar&rdquo;.
+                  </p>
+                </div>
                 <button
-                  key={lvl.level}
+                  id="ug-approval-switch"
                   type="button"
-                  onClick={async () => {
-                    await apiFetch("/api/v1/tenants/current", {
-                      method: "PUT",
-                      body: JSON.stringify({ autonomy_default_level: lvl.level }),
-                    });
-                    await onReload();
-                    showNotice(`Autonomia padrão atualizada para ${lvl.title}!`, "success");
-                  }}
-                  className={`p-3.5 rounded-xl border text-left transition ${
-                    tenant.autonomy_default_level === lvl.level
-                      ? "bg-[var(--ug-accent-soft)] border-[var(--ug-accent)] text-[var(--ug-text-primary)]"
-                      : "bg-[var(--ug-bg)] border-[var(--ug-border)] text-[var(--ug-text-secondary)]"
+                  role="switch"
+                  aria-checked={requireHumanApproval}
+                  aria-label="Exigir minha aprovação antes de enviar propostas ou publicar conteúdos"
+                  disabled={cardBusy === "approval_gate"}
+                  onClick={() => void handleToggleApprovalGate()}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                    requireHumanApproval ? "bg-emerald-600" : "bg-[var(--ug-surface-hover)]"
                   }`}
                 >
-                  <div className="font-semibold mb-0.5">{lvl.title}</div>
-                  <div className="text-[var(--ug-text-muted)]">{lvl.desc}</div>
+                  <span
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                      requireHumanApproval ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
                 </button>
-              ))}
+              </div>
+            </div>
+          </SectionCard>
+
+          <details id="ug-ai-advanced-accordion" className="ug-card rounded-xl p-4 space-y-4 text-xs">
+            <summary className="cursor-pointer font-semibold text-sm text-[var(--ug-text-primary)] flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2">
+                <Sliders className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
+                <span>Modo Avançado (12 Agentes, Temperatura, Tokens e Cron)</span>
+              </span>
+              <span className="text-xs font-normal text-[var(--ug-text-muted)]">{agentsList.length || 12} especialistas</span>
+            </summary>
+
+            <div className="space-y-4 pt-3 border-t border-[var(--ug-border-subtle)]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[var(--ug-text-muted)]">
+                  Controle individual de autonomia, temperatura de geração e intervalos de rotina Python.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onNavigate("automations")}
+                  className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
+                >
+                  Ver Rotinas 24/7 →
+                </button>
+              </div>
+
+              {!agentsData ? (
+                <SkeletonTable rows={4} cols={3} />
+              ) : (
+                <div className="divide-y divide-[var(--ug-border-subtle)]">
+                  {agentsList.map((ag: any) => {
+                    const enabled = ag.enabled !== false && ag.autonomy_mode !== "PAUSED";
+                    const mode: "AUTO" | "APPROVAL" | "PAUSED" =
+                      ag.autonomy_mode === "AUTO" || ag.autonomy_mode === "PAUSED"
+                        ? ag.autonomy_mode
+                        : ag.effective_autonomy_level >= 3
+                          ? "AUTO"
+                          : "APPROVAL";
+                    const busyThis = agentBusyId === ag.agent_id;
+                    return (
+                      <div key={ag.agent_id} className="py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={enabled}
+                            disabled={busyThis}
+                            aria-label={`${enabled ? "Desativar" : "Ativar"} agente ${translateAgentLabel(ag.agent_id)}`}
+                            onClick={() =>
+                              handlePatchAgent(
+                                ag.agent_id,
+                                { enabled: !enabled, autonomy_mode: !enabled ? "APPROVAL" : "PAUSED" },
+                                `${translateAgentLabel(ag.agent_id)} ${!enabled ? "ativado" : "pausado"}!`
+                              )
+                            }
+                            className={`mt-0.5 relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                              enabled ? "bg-emerald-600" : "bg-[var(--ug-surface-hover)]"
+                            }`}
+                          >
+                            <span className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${enabled ? "translate-x-4" : "translate-x-0"}`} />
+                          </button>
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[var(--ug-text-primary)] flex items-center gap-2">
+                              <span>{translateAgentLabel(ag.agent_id)}</span>
+                              <span className="text-[11px] font-normal text-[var(--ug-text-muted)] tabular-nums">{ag.executions_count || 0} execuções</span>
+                            </div>
+                            <p className="text-[var(--ug-text-muted)] line-clamp-1">{ag.role || ag.description}</p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <div className="inline-flex rounded-lg border border-[var(--ug-border)] bg-[var(--ug-bg)] p-0.5">
+                            {[
+                              { id: "AUTO", label: "Automático" },
+                              { id: "APPROVAL", label: "Aprovação" },
+                              { id: "PAUSED", label: "Pausado" },
+                            ].map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                disabled={busyThis}
+                                onClick={() =>
+                                  handlePatchAgent(
+                                    ag.agent_id,
+                                    { autonomy_mode: opt.id, enabled: opt.id !== "PAUSED" },
+                                    `${translateAgentLabel(ag.agent_id)} em "${opt.label}".`
+                                  )
+                                }
+                                className={`min-h-[28px] px-2.5 py-1 rounded-md text-[11px] font-medium transition ${
+                                  mode === opt.id ? "bg-indigo-600 text-white" : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleOpenAgentLogs(ag)}
+                            className="min-h-[30px] px-2.5 py-1 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] inline-flex items-center gap-1"
+                          >
+                            <History className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Logs</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenAdvancedAgent(ag)}
+                            className="min-h-[30px] px-2.5 py-1 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] inline-flex items-center gap-1"
+                          >
+                            <Sliders className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Parâmetros</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </details>
         </div>
@@ -1261,180 +1622,10 @@ export function UnifiedSettingsWorkspace({
       {/* ===================================================================== */}
       {activeTab === "team_security" && (
         <div className="space-y-5">
-          {/* Convite & Membros da Equipe */}
+          {/* Troca Rápida de Senha */}
           <SectionCard
-            title="Equipe & Permissões por Empresa"
-            subtitle="Convide colaboradores com 3 papéis objetivos: Administrador, Operador ou Leitura."
-            action={
-              <button
-                type="button"
-                onClick={handleExportAuditCsv}
-                disabled={secBusy}
-                className="min-h-[34px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-text-primary)] inline-flex items-center gap-1.5"
-              >
-                <Download className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
-                <span>Exportar Auditoria (CSV)</span>
-              </button>
-            }
-          >
-            {teamForbidden ? (
-              <EmptyState
-                icon={<Lock className="w-5 h-5" />}
-                title="Gerenciamento de equipe restrito a Administradores"
-                description="Seu perfil atual possui permissão operacional ou de leitura. Solicite ao proprietário do workspace para convidar membros."
-              />
-            ) : (
-              <div className="space-y-4 text-xs">
-                <form onSubmit={handleInviteUser} className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end p-3.5 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)]">
-                  <div className="md:col-span-4">
-                    <label htmlFor="ug-invite-name" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                      Nome do Colaborador *
-                    </label>
-                    <input
-                      id="ug-invite-name"
-                      required
-                      value={inviteName}
-                      onChange={(e) => setInviteName(e.target.value)}
-                      placeholder="Ex.: Mariana Silva"
-                      className="ug-input"
-                    />
-                  </div>
-                  <div className="md:col-span-4">
-                    <label htmlFor="ug-invite-email" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                      E-mail Corporativo *
-                    </label>
-                    <input
-                      id="ug-invite-email"
-                      type="email"
-                      required
-                      value={inviteEmail}
-                      onChange={(e) => setInviteEmail(e.target.value)}
-                      placeholder="mariana@empresa.com.br"
-                      className="ug-input"
-                    />
-                  </div>
-                  <div className="md:col-span-2">
-                    <label htmlFor="ug-invite-role" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                      Papel
-                    </label>
-                    <select
-                      id="ug-invite-role"
-                      value={inviteRole}
-                      onChange={(e) => setInviteRole(e.target.value as any)}
-                      className="ug-input"
-                    >
-                      <option value="admin">Administrador</option>
-                      <option value="manager">Operador</option>
-                      <option value="viewer">Leitura</option>
-                    </select>
-                  </div>
-                  <div className="md:col-span-2">
-                    <button
-                      type="submit"
-                      disabled={secBusy}
-                      className="w-full min-h-[38px] px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-semibold inline-flex items-center justify-center gap-1.5"
-                    >
-                      <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Convidar</span>
-                    </button>
-                  </div>
-                </form>
-
-                {teamLoading ? (
-                  <SkeletonTable rows={3} cols={4} />
-                ) : teamMembers.length === 0 ? (
-                  <EmptyState
-                    icon={<Users className="w-5 h-5" />}
-                    title="Nenhum colaborador adicional cadastrado"
-                    description="Use o formulário acima para convidar administradores, operadores ou usuários de leitura."
-                  />
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="border-b border-[var(--ug-border)] text-[var(--ug-text-muted)]">
-                          <th className="py-2 pr-3 font-medium">Usuário</th>
-                          <th className="py-2 px-3 font-medium">Papel</th>
-                          <th className="py-2 px-3 font-medium">Último acesso</th>
-                          <th className="py-2 pl-3 text-right font-medium">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[var(--ug-border-subtle)]">
-                        {teamMembers.map((m: any) => (
-                          <tr key={m.id}>
-                            <td className="py-2.5 pr-3">
-                              <div className="font-semibold text-[var(--ug-text-primary)]">{m.full_name}</div>
-                              <div className="text-[var(--ug-text-muted)]">{m.email}</div>
-                            </td>
-                            <td className="py-2.5 px-3">
-                              {m.role === "owner" ? (
-                                <span className="font-medium text-[var(--ug-accent-fg)]">Proprietário</span>
-                              ) : (
-                                <select
-                                  aria-label={`Papel de ${m.full_name}`}
-                                  value={m.role === "admin" || m.role === "manager" || m.role === "viewer" ? m.role : "manager"}
-                                  onChange={async (e) => {
-                                    const nextRole = e.target.value;
-                                    try {
-                                      await apiFetch(`/api/v1/team/users/${m.id}`, {
-                                        method: "PATCH",
-                                        body: JSON.stringify({ role: nextRole }),
-                                      });
-                                      await loadTeamAndSecurity();
-                                      showNotice(`Papel de ${m.full_name} atualizado para ${ROLE_LABELS[nextRole] || nextRole}.`, "success");
-                                    } catch (err: any) {
-                                      showNotice(err?.message || "Erro ao alterar papel.", "error");
-                                    }
-                                  }}
-                                  className="min-h-[32px] px-2 py-1 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
-                                >
-                                  <option value="admin">Administrador</option>
-                                  <option value="manager">Operador</option>
-                                  <option value="viewer">Leitura</option>
-                                </select>
-                              )}
-                            </td>
-                            <td className="py-2.5 px-3 text-[var(--ug-text-muted)]">
-                              {m.last_login_at ? formatDateBR(m.last_login_at, true) : "Aguardando primeiro acesso"}
-                            </td>
-                            <td className="py-2.5 pl-3 text-right">
-                              {m.role === "owner" ? (
-                                <StatusPill status="EXECUTED" label="Ativo" />
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    try {
-                                      await apiFetch(`/api/v1/team/users/${m.id}`, {
-                                        method: "PATCH",
-                                        body: JSON.stringify({ is_active: !m.is_active }),
-                                      });
-                                      await loadTeamAndSecurity();
-                                      showNotice(`${m.full_name} ${!m.is_active ? "reativado" : "desativado"}.`, "success");
-                                    } catch (err: any) {
-                                      showNotice(err?.message || "Erro ao atualizar membro.", "error");
-                                    }
-                                  }}
-                                  className="inline-flex items-center"
-                                >
-                                  <StatusPill status={m.is_active ? "EXECUTED" : "BLOCKED"} label={m.is_active ? "Ativo" : "Inativo"} />
-                                </button>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            )}
-          </SectionCard>
-
-          {/* Rotação de Senha + Gestão de Sessões Ativas */}
-          <SectionCard
-            title="Segurança da Conta, Rotação de Senha & Sessões Ativas"
-            subtitle={`Ao atualizar sua senha, todos os dispositivos anteriores são desconectados (Versão de Sessão: ${user?.token_version ?? 1}).`}
+            title="Troca Rápida de Senha & Sessões"
+            subtitle={`Atualizar a senha revoga sessões antigas em outros dispositivos (Sessão atual v${user?.token_version ?? 1}).`}
             action={
               <button
                 type="button"
@@ -1449,9 +1640,9 @@ export function UnifiedSettingsWorkspace({
                     }
                     await onReload();
                     await loadTeamAndSecurity();
-                    showNotice(res?.message || "Todas as outras sessões foram encerradas!", "success");
+                    showNotice(res?.message || "Outras sessões encerradas!", "success");
                   } catch (err: any) {
-                    showNotice(err?.message || "Erro ao revogar sessões.", "error");
+                    showNotice(err?.message || "Erro ao encerrar sessões.", "error");
                   } finally {
                     setSecBusy(false);
                   }
@@ -1459,11 +1650,11 @@ export function UnifiedSettingsWorkspace({
                 className="min-h-[34px] px-3 py-1.5 rounded-lg border border-red-500/35 text-[var(--ug-danger-fg)] hover:bg-red-500/10 text-xs font-medium inline-flex items-center gap-1.5"
               >
                 <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Encerrar Outras Sessões Ativas</span>
+                <span>Encerrar Outras Sessões</span>
               </button>
             }
           >
-            <div className="space-y-4 text-xs">
+            <div className="space-y-3 text-xs">
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
@@ -1490,7 +1681,7 @@ export function UnifiedSettingsWorkspace({
                     setConfPwd("");
                     await onReload();
                     await loadTeamAndSecurity();
-                    showNotice("Senha atualizada e sessões antigas revogadas!", "success");
+                    showNotice("Senha atualizada e pendência de segurança resolvida!", "success");
                   } catch (err: any) {
                     showNotice(err?.message || "Não foi possível atualizar a senha.", "error");
                   } finally {
@@ -1500,37 +1691,17 @@ export function UnifiedSettingsWorkspace({
                 className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
               >
                 <div>
-                  <label htmlFor="ug-sec-cur-pwd" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                    Senha Atual
-                  </label>
-                  <input
-                    id="ug-sec-cur-pwd"
-                    type={showPwdFields ? "text" : "password"}
-                    autoComplete="current-password"
-                    required
-                    value={curPwd}
-                    onChange={(e) => setCurPwd(e.target.value)}
-                    className="ug-input"
-                  />
+                  <label htmlFor="ug-sec-cur-pwd" className="block font-medium text-[var(--ug-text-secondary)] mb-1">Senha Atual</label>
+                  <input id="ug-sec-cur-pwd" type={showPwdFields ? "text" : "password"} autoComplete="current-password" required value={curPwd} onChange={(e) => setCurPwd(e.target.value)} className="ug-input" />
                 </div>
                 <div>
-                  <label htmlFor="ug-sec-new-pwd" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                    Nova Senha Forte (mín. 10)
-                  </label>
+                  <label htmlFor="ug-sec-new-pwd" className="block font-medium text-[var(--ug-text-secondary)] mb-1">Nova Senha (mín. 10)</label>
                   <div className="relative">
-                    <input
-                      id="ug-sec-new-pwd"
-                      type={showPwdFields ? "text" : "password"}
-                      autoComplete="new-password"
-                      required
-                      value={newPwd}
-                      onChange={(e) => setNewPwd(e.target.value)}
-                      className="ug-input pr-9"
-                    />
+                    <input id="ug-sec-new-pwd" type={showPwdFields ? "text" : "password"} autoComplete="new-password" required value={newPwd} onChange={(e) => setNewPwd(e.target.value)} className="ug-input pr-9" />
                     <button
                       type="button"
                       onClick={() => setShowPwdFields((v) => !v)}
-                      aria-label={showPwdFields ? "Ocultar senhas" : "Visualizar senhas"}
+                      aria-label={showPwdFields ? "Ocultar senhas" : "Mostrar senhas"}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--ug-text-muted)]"
                     >
                       {showPwdFields ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -1538,84 +1709,203 @@ export function UnifiedSettingsWorkspace({
                   </div>
                 </div>
                 <div>
-                  <label htmlFor="ug-sec-conf-pwd" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                    Confirmar Nova Senha
-                  </label>
-                  <input
-                    id="ug-sec-conf-pwd"
-                    type={showPwdFields ? "text" : "password"}
-                    autoComplete="new-password"
-                    required
-                    value={confPwd}
-                    onChange={(e) => setConfPwd(e.target.value)}
-                    className="ug-input"
-                  />
+                  <label htmlFor="ug-sec-conf-pwd" className="block font-medium text-[var(--ug-text-secondary)] mb-1">Confirmar Nova Senha</label>
+                  <input id="ug-sec-conf-pwd" type={showPwdFields ? "text" : "password"} autoComplete="new-password" required value={confPwd} onChange={(e) => setConfPwd(e.target.value)} className="ug-input" />
                 </div>
-                <button
-                  type="submit"
-                  disabled={secBusy}
-                  className="min-h-[38px] px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-semibold"
-                >
-                  {secBusy ? "Atualizando..." : "Atualizar Senha"}
+                <button type="submit" disabled={secBusy} className="min-h-[38px] px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-semibold">
+                  {secBusy ? "Salvando..." : "Atualizar Senha"}
                 </button>
               </form>
 
               {newPwd.length > 0 && (
                 <div className="flex items-center gap-3 text-[11px]">
                   <div className="w-32 h-1.5 rounded-full bg-[var(--ug-surface-2)] overflow-hidden">
-                    <div
-                      className={`h-full transition-all ${pwdStrength.color}`}
-                      style={{ width: `${Math.round((pwdStrength.score / 5) * 100)}%` }}
-                    />
+                    <div className={`h-full transition-all ${pwdStrength.color}`} style={{ width: `${Math.round((pwdStrength.score / 5) * 100)}%` }} />
                   </div>
                   <span className="text-[var(--ug-text-muted)]">
-                    Força da senha: <strong className="text-[var(--ug-text-primary)]">{pwdStrength.label}</strong>
+                    Força: <strong className="text-[var(--ug-text-primary)]">{pwdStrength.label}</strong>
                   </span>
-                </div>
-              )}
-
-              {recentSessions.length > 0 && (
-                <div className="pt-3 border-t border-[var(--ug-border-subtle)] space-y-2">
-                  <div className="font-semibold text-[var(--ug-text-primary)]">Eventos Recentes de Acesso &amp; Sessão</div>
-                  <div className="divide-y divide-[var(--ug-border-subtle)]">
-                    {recentSessions.slice(0, 5).map((ev: any) => (
-                      <div key={ev.id} className="py-1.5 flex flex-wrap justify-between gap-2 text-[11px]">
-                        <span className="text-[var(--ug-text-secondary)]">
-                          <strong>{ev.actor}</strong> — {translateEnumLabel(ev.action)}
-                        </span>
-                        <span className="text-[var(--ug-text-muted)] tabular-nums">
-                          {ev.ip_address} • {formatDateBR(ev.created_at, true)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
                 </div>
               )}
             </div>
           </SectionCard>
 
-          <details className="ug-card rounded-xl p-4 text-xs space-y-3">
-            <summary className="cursor-pointer font-semibold text-sm text-[var(--ug-text-primary)] flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />
-              <span>Configurações Avançadas (Auditoria Completa &amp; Políticas de Segurança)</span>
-            </summary>
-            <div className="pt-3 border-t border-[var(--ug-border-subtle)] space-y-3">
+          {/* Equipe & Convites com 3 Papéis Simples (Proprietário, Operador, Visualizador) */}
+          <SectionCard
+            title="Equipe da Empresa"
+            subtitle="Convide membros por e-mail escolhendo entre Proprietário, Operador ou Visualizador."
+          >
+            {teamForbidden ? (
+              <EmptyState
+                icon={<Lock className="w-5 h-5" />}
+                title="Gerenciamento de equipe restrito a Administradores"
+                description="Solicite ao proprietário do workspace para convidar membros."
+              />
+            ) : (
+              <div className="space-y-4 text-xs">
+                <form onSubmit={handleInviteUser} className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end p-3.5 rounded-xl bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)]">
+                  <div className="md:col-span-4">
+                    <label htmlFor="ug-invite-name" className="block font-medium text-[var(--ug-text-secondary)] mb-1">Nome Completo *</label>
+                    <input id="ug-invite-name" required value={inviteName} onChange={(e) => setInviteName(e.target.value)} placeholder="Ex.: Mariana Silva" className="ug-input" />
+                  </div>
+                  <div className="md:col-span-4">
+                    <label htmlFor="ug-invite-email" className="block font-medium text-[var(--ug-text-secondary)] mb-1">E-mail Corporativo *</label>
+                    <input id="ug-invite-email" type="email" required value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="mariana@empresa.com.br" className="ug-input" />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label htmlFor="ug-invite-role" className="block font-medium text-[var(--ug-text-secondary)] mb-1">Papel</label>
+                    <select id="ug-invite-role" value={inviteRole} onChange={(e) => setInviteRole(e.target.value as any)} className="ug-input">
+                      <option value="owner">Proprietário</option>
+                      <option value="manager">Operador</option>
+                      <option value="viewer">Visualizador</option>
+                    </select>
+                  </div>
+                  <div className="md:col-span-2">
+                    <button type="submit" disabled={secBusy} className="w-full min-h-[38px] px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-semibold inline-flex items-center justify-center gap-1.5">
+                      <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Convidar</span>
+                    </button>
+                  </div>
+                </form>
+
+                {teamLoading ? (
+                  <SkeletonTable rows={3} cols={4} />
+                ) : teamMembers.length === 0 ? (
+                  <EmptyState icon={<Users className="w-5 h-5" />} title="Nenhum colaborador cadastrado" description="Use o formulário acima para convidar sua equipe." />
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-[var(--ug-border)] text-[var(--ug-text-muted)]">
+                          <th className="py-2 pr-3 font-medium">Usuário</th>
+                          <th className="py-2 px-3 font-medium">Papel</th>
+                          <th className="py-2 px-3 font-medium">Último acesso</th>
+                          <th className="py-2 pl-3 text-right font-medium">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--ug-border-subtle)]">
+                        {teamMembers.map((m: any) => (
+                          <tr key={m.id}>
+                            <td className="py-2.5 pr-3">
+                              <div className="font-semibold text-[var(--ug-text-primary)]">{m.full_name}</div>
+                              <div className="text-[var(--ug-text-muted)]">{m.email}</div>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {m.role === "owner" ? (
+                                <span className="font-medium text-[var(--ug-accent-fg)]">Proprietário</span>
+                              ) : (
+                                <select
+                                  aria-label={`Papel de ${m.full_name}`}
+                                  value={m.role === "viewer" ? "viewer" : "manager"}
+                                  onChange={async (e) => {
+                                    const nextRole = e.target.value;
+                                    try {
+                                      await apiFetch(`/api/v1/team/users/${m.id}`, {
+                                        method: "PATCH",
+                                        body: JSON.stringify({ role: nextRole }),
+                                      });
+                                      await loadTeamAndSecurity();
+                                      showNotice(`Papel de ${m.full_name} atualizado para ${ROLE_LABELS[nextRole] || nextRole}.`, "success");
+                                    } catch (err: any) {
+                                      showNotice(err?.message || "Erro ao alterar papel.", "error");
+                                    }
+                                  }}
+                                  className="min-h-[32px] px-2 py-1 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-xs text-[var(--ug-text-primary)]"
+                                >
+                                  <option value="owner">Proprietário</option>
+                                  <option value="manager">Operador</option>
+                                  <option value="viewer">Visualizador</option>
+                                </select>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-[var(--ug-text-muted)]">
+                              {m.last_login_at ? formatDateBR(m.last_login_at, true) : "Aguardando primeiro acesso"}
+                            </td>
+                            <td className="py-2.5 pl-3 text-right">
+                              {m.role === "owner" ? (
+                                <StatusPill status="EXECUTED" label="Ativo" />
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      await apiFetch(`/api/v1/team/users/${m.id}`, {
+                                        method: "PATCH",
+                                        body: JSON.stringify({ is_active: !m.is_active }),
+                                      });
+                                      await loadTeamAndSecurity();
+                                      showNotice(`${m.full_name} ${!m.is_active ? "reativado" : "desativado"}.`, "success");
+                                    } catch (err: any) {
+                                      showNotice(err?.message || "Erro ao atualizar status.", "error");
+                                    }
+                                  }}
+                                >
+                                  <StatusPill status={m.is_active ? "EXECUTED" : "BLOCKED"} label={m.is_active ? "Ativo" : "Inativo"} />
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </SectionCard>
+
+          {/* Logs de Auditoria & Segurança Multi-Tenant */}
+          <SectionCard
+            title="Logs de Auditoria do Workspace"
+            subtitle="Histórico isolado de alterações, conexões, convites e segurança da empresa."
+            action={
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleExportAuditCsv}
+                  disabled={secBusy}
+                  className="min-h-[34px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-text-primary)] inline-flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" aria-hidden="true" />
+                  <span>Exportar CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate("audit")}
+                  className="min-h-[34px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-xs font-medium text-[var(--ug-text-secondary)]"
+                >
+                  Auditoria Completa →
+                </button>
+              </div>
+            }
+          >
+            <div className="space-y-3 text-xs">
               {securityAuditData && (
-                <div className="flex flex-wrap gap-3 text-[var(--ug-text-secondary)]">
+                <div className="flex flex-wrap gap-3 text-[var(--ug-text-secondary)] p-2.5 rounded-lg bg-[var(--ug-surface-2)]">
                   <span>Controles verificados: <strong>{securityAuditData.security_score ?? 100}%</strong></span>
-                  <span>Multi-tenant: <strong>Estrito</strong></span>
-                  <span>Criptografia em repouso: <strong>AES-128 Fernet + bcrypt</strong></span>
+                  <span>Isolamento: <strong>Multi-Tenant Estrito</strong></span>
+                  <span>Criptografia: <strong>AES-128 Fernet + bcrypt</strong></span>
                 </div>
               )}
-              <button
-                type="button"
-                onClick={() => onNavigate("audit")}
-                className="px-3.5 py-2 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
-              >
-                Abrir Central Completa de Auditoria &amp; Logs →
-              </button>
+
+              {((auditData?.audit_logs || []).length === 0 && recentSessions.length === 0) ? (
+                <EmptyState icon={<ShieldAlert className="w-5 h-5" />} title="Nenhum log de auditoria recente" description="Ações administrativas e logins aparecem aqui automaticamente." />
+              ) : (
+                <div className="divide-y divide-[var(--ug-border-subtle)] max-h-[280px] overflow-y-auto">
+                  {(auditData?.audit_logs || recentSessions).slice(0, 12).map((ev: any) => (
+                    <div key={ev.id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="text-[var(--ug-text-secondary)]">
+                        <strong className="text-[var(--ug-text-primary)]">{ev.actor}</strong> • {translateEnumLabel(ev.action)}
+                      </span>
+                      <span className="text-[var(--ug-text-muted)] tabular-nums">
+                        {ev.ip_address ? `IP ${ev.ip_address} • ` : ""}{formatDateBR(ev.created_at, true)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-          </details>
+          </SectionCard>
         </div>
       )}
 
@@ -1632,7 +1922,7 @@ export function UnifiedSettingsWorkspace({
           <EmptyState
             icon={<Activity className="w-5 h-5" />}
             title="Nenhuma execução registrada para este agente"
-            description="Execute o especialista pelo módulo correspondente ou acione uma rotina para gerar o primeiro registro."
+            description="Execute o especialista agora para registrar o primeiro log."
             actionLabel="Executar Agente Agora"
             onAction={async () => {
               if (!logsDrawerAgent) return;
@@ -1643,7 +1933,7 @@ export function UnifiedSettingsWorkspace({
                 });
                 await handleOpenAgentLogs(logsDrawerAgent);
                 await onReload();
-                showNotice("Execução concluída e registrada nos logs!", "success");
+                showNotice("Execução concluída!", "success");
               } catch (err: any) {
                 showNotice(err?.message || "Erro ao executar agente.", "error");
               }
@@ -1666,90 +1956,40 @@ export function UnifiedSettingsWorkspace({
         )}
       </Drawer>
 
-      {/* Modal Ajustes Avançados do Agente (Oculta parâmetros técnicos do fluxo normal) */}
+      {/* Modal Ajustes Avançados do Agente */}
       <ModalShell
         open={Boolean(advancedAgent)}
         onClose={() => setAdvancedAgent(null)}
-        title={advancedAgent ? `Ajustes Avançados — ${translateAgentLabel(advancedAgent.agent_id)}` : "Ajustes Avançados do Agente"}
+        title={advancedAgent ? `Ajustes Avançados — ${translateAgentLabel(advancedAgent.agent_id)}` : "Ajustes Avançados"}
         subtitle="Parâmetros técnicos de geração e frequência do agendador Python"
-        icon={<Sparkles className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />}
+        icon={<Bot className="w-4 h-4 text-[var(--ug-accent-fg)]" aria-hidden="true" />}
         maxWidthClass="max-w-md"
       >
         <form onSubmit={handleSaveAdvancedAgent} className="space-y-4 text-xs">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="ug-adv-temp" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                Temperatura (0.0 – 2.0)
-              </label>
-              <input
-                id="ug-adv-temp"
-                type="number"
-                step="0.1"
-                min={0}
-                max={2}
-                value={advTemp}
-                onChange={(e) => setAdvTemp(e.target.value)}
-                className="ug-input"
-              />
+              <label htmlFor="ug-adv-temp" className="block font-medium text-[var(--ug-text-secondary)] mb-1">Temperatura (0.0 – 2.0)</label>
+              <input id="ug-adv-temp" type="number" step="0.1" min={0} max={2} value={advTemp} onChange={(e) => setAdvTemp(e.target.value)} className="ug-input" />
             </div>
             <div>
-              <label htmlFor="ug-adv-topp" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                Top P (0.0 – 1.0)
-              </label>
-              <input
-                id="ug-adv-topp"
-                type="number"
-                step="0.05"
-                min={0}
-                max={1}
-                value={advTopP}
-                onChange={(e) => setAdvTopP(e.target.value)}
-                className="ug-input"
-              />
+              <label htmlFor="ug-adv-topp" className="block font-medium text-[var(--ug-text-secondary)] mb-1">Top-P (0.0 – 1.0)</label>
+              <input id="ug-adv-topp" type="number" step="0.05" min={0} max={1} value={advTopP} onChange={(e) => setAdvTopP(e.target.value)} className="ug-input" />
             </div>
             <div>
-              <label htmlFor="ug-adv-cron" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                Intervalo Cron (segundos)
-              </label>
-              <input
-                id="ug-adv-cron"
-                type="number"
-                min={60}
-                max={604800}
-                value={advCronSec}
-                onChange={(e) => setAdvCronSec(e.target.value)}
-                className="ug-input"
-              />
+              <label htmlFor="ug-adv-cron" className="block font-medium text-[var(--ug-text-secondary)] mb-1">Intervalo Cron (seg)</label>
+              <input id="ug-adv-cron" type="number" min={60} max={604800} value={advCronSec} onChange={(e) => setAdvCronSec(e.target.value)} className="ug-input" />
             </div>
             <div>
-              <label htmlFor="ug-adv-retries" className="block font-medium text-[var(--ug-text-secondary)] mb-1">
-                Retentativas (retries)
-              </label>
-              <input
-                id="ug-adv-retries"
-                type="number"
-                min={0}
-                max={10}
-                value={advRetries}
-                onChange={(e) => setAdvRetries(e.target.value)}
-                className="ug-input"
-              />
+              <label htmlFor="ug-adv-retries" className="block font-medium text-[var(--ug-text-secondary)] mb-1">Máx. Retentativas</label>
+              <input id="ug-adv-retries" type="number" min={0} max={10} value={advRetries} onChange={(e) => setAdvRetries(e.target.value)} className="ug-input" />
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setAdvancedAgent(null)}
-              className="px-3 py-1.5 rounded-lg border border-[var(--ug-border)] text-[var(--ug-text-secondary)]"
-            >
+            <button type="button" onClick={() => setAdvancedAgent(null)} className="px-3.5 py-2 rounded-lg border border-[var(--ug-border)] text-[var(--ug-text-secondary)]">
               Cancelar
             </button>
-            <button
-              type="submit"
-              disabled={Boolean(agentBusyId)}
-              className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
-            >
-              Salvar Ajustes Avançados
+            <button type="submit" disabled={Boolean(agentBusyId)} className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">
+              Salvar Parâmetros
             </button>
           </div>
         </form>

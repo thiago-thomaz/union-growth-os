@@ -28,6 +28,7 @@ from app.models.entities import (
     EditorialCalendarItem,
     IntegrationAuditEvent,
     IntegrationConnection,
+    OperationalAlert,
     Tenant,
 )
 
@@ -612,6 +613,64 @@ def test_integration_connection(db: Session, conn: IntegrationConnection) -> dic
             db.commit()
             return {"provider_key": pkey, "status": "ERROR", "connected": False, "message": conn.last_error}
 
+    # LinkedIn OAuth live probe
+    if pkey == "linkedin":
+        token = str(creds.get("oauth_access_token") or creds.get("access_token") or "").strip()
+        if not token:
+            conn.status = "PENDING_CREDENTIALS"
+            conn.last_error = "OAuth Access Token do LinkedIn ausente."
+            db.commit()
+            return {"provider_key": pkey, "status": conn.status, "connected": False, "message": conn.last_error}
+        try:
+            with httpx.Client(timeout=6.0) as client:
+                resp = client.get("https://api.linkedin.com/v2/userinfo", headers={"Authorization": f"Bearer {token}"})
+                if resp.status_code == 200:
+                    conn.status = "CONNECTED"
+                    conn.last_error = ""
+                    db.commit()
+                    return {"provider_key": pkey, "status": "CONNECTED", "connected": True, "message": "Token LinkedIn validado na API oficial."}
+                conn.status = "ERROR"
+                conn.last_error = f"LinkedIn API retornou HTTP {resp.status_code}"
+                db.commit()
+                return {"provider_key": pkey, "status": "ERROR", "connected": False, "message": conn.last_error}
+        except Exception as exc:
+            conn.status = "ERROR"
+            conn.last_error = f"Erro de rede ao validar LinkedIn: {exc}"
+            db.commit()
+            return {"provider_key": pkey, "status": "ERROR", "connected": False, "message": conn.last_error}
+
+    # Google Search Console / GA4 live token probe when oauth_access_token supplied
+    if pkey in ("google_search_console", "google_analytics_4"):
+        token = str(creds.get("oauth_access_token") or creds.get("service_account_json_or_oauth_token") or "").strip()
+        if not token:
+            conn.status = "PENDING_CREDENTIALS"
+            conn.last_error = f"Credencial OAuth de {conn.provider_name} ausente."
+            db.commit()
+            return {"provider_key": pkey, "status": conn.status, "connected": False, "message": conn.last_error}
+        if not token.startswith("{"):
+            probe_url = (
+                "https://www.googleapis.com/webmasters/v3/sites"
+                if pkey == "google_search_console"
+                else "https://analyticsadmin.googleapis.com/v1beta/accountSummaries"
+            )
+            try:
+                with httpx.Client(timeout=6.0) as client:
+                    resp = client.get(probe_url, headers={"Authorization": f"Bearer {token}"})
+                    if resp.status_code == 200:
+                        conn.status = "CONNECTED"
+                        conn.last_error = ""
+                        db.commit()
+                        return {"provider_key": pkey, "status": "CONNECTED", "connected": True, "message": f"{conn.provider_name} conectado e validado no Google."}
+                    conn.status = "ERROR"
+                    conn.last_error = f"Google API retornou HTTP {resp.status_code}"
+                    db.commit()
+                    return {"provider_key": pkey, "status": "ERROR", "connected": False, "message": conn.last_error}
+            except Exception as exc:
+                conn.status = "ERROR"
+                conn.last_error = f"Erro de rede ao validar Google API: {exc}"
+                db.commit()
+                return {"provider_key": pkey, "status": "ERROR", "connected": False, "message": conn.last_error}
+
     # For OAuth/API providers where user saved non-empty structured credentials
     meta = INTEGRATION_CATALOG.get(pkey, {})
     req_keys = meta.get("required_credentials", [])
@@ -682,7 +741,26 @@ def save_integration_credentials(
     conn.updated_at = datetime.now(timezone.utc)
     db.commit()
 
-    return test_integration_connection(db, conn)
+    res = test_integration_connection(db, conn)
+    if res.get("status") in ("CONNECTED", "AUTHENTICATED"):
+        social_alerts = (
+            db.query(OperationalAlert)
+            .filter(
+                OperationalAlert.tenant_id == tenant_id,
+                OperationalAlert.is_resolved == False,  # noqa: E712
+            )
+            .all()
+        )
+        now_utc = datetime.now(timezone.utc)
+        resolved_any = False
+        for al in social_alerts:
+            if (al.category or "").upper() == "SOCIAL_API" or "credencia" in (al.title or "").lower():
+                al.is_resolved = True
+                al.resolved_at = now_utc
+                resolved_any = True
+        if resolved_any:
+            db.commit()
+    return res
 
 
 def validate_and_publish_social_item(

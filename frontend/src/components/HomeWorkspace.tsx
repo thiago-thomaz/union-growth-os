@@ -52,6 +52,9 @@ export function HomeWorkspace({
   automationsData: _automationsData,
   aiEnginesConfig,
   uiMode,
+  dataMode = "PRODUCTION",
+  period: periodProp,
+  onPeriodChange,
   showOnboardingWizard,
   setShowOnboardingWizard,
   favoriteIds: _favoriteIds,
@@ -60,6 +63,8 @@ export function HomeWorkspace({
   onDismissOnboarding: _onDismissOnboarding,
   onRestoreOnboarding: _onRestoreOnboarding,
   onNavigate,
+  onOpenSettingsTab,
+  onOpenPasswordModal,
   onRunOrchestrator: _onRunOrchestrator,
   apiFetch,
   onReload,
@@ -80,6 +85,9 @@ export function HomeWorkspace({
   automationsData?: any;
   aiEnginesConfig?: any;
   uiMode: UIMode;
+  dataMode?: "PRODUCTION" | "SIMULATION";
+  period?: PeriodWindow;
+  onPeriodChange?: (p: PeriodWindow) => void;
   showOnboardingWizard: boolean;
   setShowOnboardingWizard: React.Dispatch<React.SetStateAction<boolean>>;
   favoriteIds: LegacyMenuId[];
@@ -88,12 +96,19 @@ export function HomeWorkspace({
   onDismissOnboarding: () => void;
   onRestoreOnboarding: () => void;
   onNavigate: (view: LegacyMenuId) => void;
+  onOpenSettingsTab?: (tab: "workspace" | "connections" | "ai_costs" | "team_security", focusKey?: string) => void;
+  onOpenPasswordModal?: () => void;
   onRunOrchestrator: () => Promise<void>;
   apiFetch: (path: string, options?: RequestInit) => Promise<any>;
   onReload: () => Promise<void>;
   showNotice: (msg: string, tone?: ToastTone) => void;
 }) {
-  const [period, setPeriod] = useState<PeriodWindow>("ALL");
+  const [localPeriod, setLocalPeriod] = useState<PeriodWindow>("ALL");
+  const period: PeriodWindow = periodProp ?? localPeriod;
+  const setPeriod = (nextP: PeriodWindow) => {
+    setLocalPeriod(nextP);
+    onPeriodChange?.(nextP);
+  };
   const [askInput, setAskInput] = useState("");
   const [askBusy, setAskBusy] = useState(false);
   const [askResult, setAskResult] = useState<any>(null);
@@ -136,28 +151,33 @@ export function HomeWorkspace({
   const execActions: any[] = commandCenterData?.executive_actions || [];
   const opportunities: any[] = commandCenterData?.opportunity_radar || [];
 
+  const simMode = dataMode === "SIMULATION";
+
   const allRealLeads = useMemo(
     () =>
-      (crmData?.leads || []).filter(
-        (l: any) => !["TEST", "SIMULATION", "DEMO"].includes((l.data_origin || "REAL").toUpperCase())
-      ),
-    [crmData?.leads]
+      (crmData?.leads || []).filter((l: any) => {
+        const isSim = ["TEST", "SANDBOX", "SIMULATION", "DEMO"].includes((l.data_origin || "REAL").toUpperCase());
+        return simMode ? isSim : !isSim;
+      }),
+    [crmData?.leads, simMode]
   );
 
   const allRealDeals = useMemo(
     () =>
-      (crmData?.deals || []).filter(
-        (d: any) => !["TEST", "SIMULATION", "DEMO"].includes((d.data_origin || "REAL").toUpperCase())
-      ),
-    [crmData?.deals]
+      (crmData?.deals || []).filter((d: any) => {
+        const isSim = ["TEST", "SANDBOX", "SIMULATION", "DEMO"].includes((d.data_origin || "REAL").toUpperCase());
+        return simMode ? isSim : !isSim;
+      }),
+    [crmData?.deals, simMode]
   );
 
   const allRealFinRecords = useMemo(
     () =>
-      (financeData?.records || []).filter(
-        (r: any) => !["TEST", "SANDBOX", "SIMULATION", "DEMO"].includes((r.data_origin || "REAL").toUpperCase())
-      ),
-    [financeData?.records]
+      (financeData?.records || []).filter((r: any) => {
+        const isSim = ["TEST", "SANDBOX", "SIMULATION", "DEMO"].includes((r.data_origin || "REAL").toUpperCase());
+        return simMode ? isSim : !isSim;
+      }),
+    [financeData?.records, simMode]
   );
 
   // Filtragem honesta por período a partir dos timestamps reais do backend
@@ -207,21 +227,33 @@ export function HomeWorkspace({
       return { rev, cost, profit: rev - cost, hasImported };
     };
 
-    const baseRev = Number(financeData?.kpis?.real_revenue ?? financeData?.real_revenue_brl ?? overviewData?.kpis?.real_revenue ?? 0);
-    const baseCost = Number(financeData?.kpis?.real_total_costs ?? financeData?.real_cost_brl ?? overviewData?.kpis?.real_cost_brl ?? 0);
-    const baseProfit = Number(financeData?.kpis?.real_profit ?? financeData?.real_net_profit_brl ?? (baseRev - baseCost));
+    const backendSyncedFin =
+      financeData?.kpis &&
+      (!financeData?.period || financeData.period === period) &&
+      (!financeData?.data_mode || financeData.data_mode === dataMode);
+
+    const baseRev = Number(financeData?.kpis?.real_revenue ?? overviewData?.kpis?.real_revenue ?? 0);
+    const baseCost = Number(financeData?.kpis?.real_total_costs ?? overviewData?.kpis?.real_total_costs ?? 0);
+    const baseProfit = Number(financeData?.kpis?.real_profit ?? (baseRev - baseCost));
 
     const curFinTotals =
-      period === "ALL"
+      backendSyncedFin
         ? {
-          rev: baseRev > 0 ? baseRev : calcFin(curFin).rev,
-          cost: baseCost > 0 ? baseCost : calcFin(curFin).cost,
-          profit: baseRev > 0 || baseCost > 0 ? baseProfit : calcFin(curFin).profit,
-          hasImported: Boolean(financeData?.has_imported_revenue) || calcFin(curFin).hasImported || baseRev > 0,
+          rev: baseRev,
+          cost: baseCost,
+          profit: baseProfit,
+          hasImported: !simMode && (Boolean(financeData?.has_imported_revenue) || calcFin(curFin).hasImported || baseRev > 0),
         }
-        : allRealFinRecords.length === 0
-          ? { rev: 0, cost: 0, profit: 0, hasImported: false }
-          : calcFin(curFin);
+        : period === "ALL"
+          ? {
+            rev: baseRev > 0 ? baseRev : calcFin(curFin).rev,
+            cost: baseCost > 0 ? baseCost : calcFin(curFin).cost,
+            profit: baseRev > 0 || baseCost > 0 ? baseProfit : calcFin(curFin).profit,
+            hasImported: !simMode && (Boolean(financeData?.has_imported_revenue) || calcFin(curFin).hasImported || baseRev > 0),
+          }
+          : allRealFinRecords.length === 0
+            ? { rev: 0, cost: 0, profit: 0, hasImported: false }
+            : calcFin(curFin);
 
     const prevFinTotals = calcFin(prevFin);
     let revDeltaLabel: string | undefined;
@@ -253,7 +285,14 @@ export function HomeWorkspace({
       crmData?.deals !== undefined
         ? activeDeals.length
         : Number(overviewData?.kpis?.open_deals_count ?? crmData?.open_deals_count ?? 0);
-    const pipelineValue = activeDeals.reduce((sum: number, d: any) => sum + Number(d.value ?? d.value_brl ?? 0), 0);
+    const pipelineValue =
+      crmData?.deals !== undefined
+        ? activeDeals.reduce((sum: number, d: any) => sum + Number(d.value ?? d.value_brl ?? 0), 0)
+        : Number(overviewData?.kpis?.pipeline_value_brl ?? 0);
+    const leadsTotalCount =
+      crmData?.leads !== undefined
+        ? curLeads.length
+        : Number(overviewData?.kpis?.leads_total ?? 0);
 
     return {
       revenueBrl: curFinTotals.rev,
@@ -262,7 +301,7 @@ export function HomeWorkspace({
       revenueOrigin: curFinTotals.hasImported || curFinTotals.rev > 0 ? "IMPORTED" : "REAL",
       revDeltaLabel,
       revDeltaTone,
-      leadsCount: curLeads.length,
+      leadsCount: leadsTotalCount,
       leadsDeltaLabel,
       leadsDeltaTone,
       curLeads,
@@ -302,17 +341,29 @@ export function HomeWorkspace({
     const hasBackendP0 = backendPenalties.some((p) => p.code === "P0_SECURITY");
     const hasBackendCred = backendPenalties.some((p) => p.code === "PENDING_CREDENTIALS");
 
+    const obState = meData?.active_tenant?.onboarding_state || {};
+    const socialAssistedConfirmed = Boolean(obState.social_assisted_mode_confirmed);
+    const aiProvList: any[] = Array.isArray(aiEnginesConfig?.providers) ? aiEnginesConfig.providers : [];
+    const hasConnectedAi = aiProvList.some(
+      (p: any) => p?.status === "CONNECTED" && p?.provider_key !== "pollinations_free"
+    );
+
     const clientP0Active = Boolean(meData?.user?.must_change_password);
     const clientCredAlert = openAlerts.some((a: any) => /credencia/i.test(String(a?.title || "")));
+    const integrationsLoaded = Array.isArray(integrationsData) && integrationsData.length > 0;
     const hasConnectedExt = (integrationsData || []).some(
       (i: any) => String(i?.status || "").toUpperCase() === "CONNECTED" && i?.provider_key !== "google_pagespeed_insights"
     );
-    const clientCredPending = clientCredAlert || (Array.isArray(integrationsData) && integrationsData.length > 0 && !hasConnectedExt);
+    const hasVerifiedConn = hasConnectedExt || hasConnectedAi || socialAssistedConfirmed;
+    const clientCredPending = integrationsLoaded
+      ? clientCredAlert || !hasVerifiedConn
+      : hasBackendCred || clientCredAlert;
 
     let adjusted = backendScore;
     if (clientP0Active && !hasBackendP0) adjusted -= 10;
     if (!clientP0Active && hasBackendP0) adjusted += 10;
     if (clientCredPending && !hasBackendCred) adjusted -= 5;
+    if (integrationsLoaded && !clientCredPending && hasBackendCred) adjusted += 5;
     adjusted = Math.max(0, Math.min(100, adjusted));
 
     const missing: string[] = [];
@@ -346,7 +397,7 @@ export function HomeWorkspace({
       maxScore: gs.max_score || 100,
       statusWord,
       tone,
-      missing: missing.slice(0, 5),
+      missing: adjusted >= 100 ? [] : missing.slice(0, 5),
     };
   }, [gs, meData?.user?.must_change_password, openAlerts, integrationsData]);
 
@@ -375,15 +426,15 @@ export function HomeWorkspace({
   const primaryKpis: ExecutiveKpi[] = useMemo(() => {
     const kpis: ExecutiveKpi[] = [];
 
-    if (windowStats.revenueBrl > 0 || windowStats.costBrl > 0) {
+    if (windowStats.revenueBrl > 0 || windowStats.costBrl > 0 || simMode) {
       kpis.push({
         key: "revenue",
-        label: windowStats.revenueOrigin === "IMPORTED" ? "Receita importada" : "Receita real",
+        label: simMode ? "Receita simulada" : windowStats.revenueOrigin === "IMPORTED" ? "Receita importada" : "Receita real",
         value: formatBRL(windowStats.revenueBrl),
         delta: windowStats.revDeltaLabel,
         deltaTone: windowStats.revDeltaTone,
-        originLabel: windowStats.revenueOrigin === "IMPORTED" ? "Importado" : "Dado real",
-        isImported: windowStats.revenueOrigin === "IMPORTED",
+        originLabel: simMode ? "Simulação" : windowStats.revenueOrigin === "IMPORTED" ? "Importado" : "Dado real",
+        isImported: !simMode && windowStats.revenueOrigin === "IMPORTED",
         context: `Custos ${formatBRL(windowStats.costBrl)}`,
         onClick: () => onNavigate("finance"),
       });
@@ -409,6 +460,10 @@ export function HomeWorkspace({
       });
     }
 
+    const contextStr = simMode
+      ? `${pluralizePt(windowStats.leadsCount, "lead simulado", "leads simulados")} • ${pluralizePt(windowStats.openDealsCount, "simulação ativa", "simulações ativas")}`
+      : `${pluralizePt(windowStats.leadsCount, "lead real", "leads reais")} • ${pluralizePt(windowStats.openDealsCount, "negociação ativa", "negociações ativas")}`;
+
     kpis.push({
       key: "pipeline",
       label: windowStats.pipelineValue > 0 ? "Pipeline comercial" : "Leads & Negociações",
@@ -418,12 +473,8 @@ export function HomeWorkspace({
           : pluralizePt(windowStats.leadsCount, "lead", "leads"),
       delta: windowStats.leadsDeltaLabel,
       deltaTone: windowStats.leadsDeltaTone,
-      originLabel: "Dado real",
-      context: `${pluralizePt(windowStats.leadsCount, "lead real", "leads reais")} • ${pluralizePt(
-        windowStats.openDealsCount,
-        "negociação ativa",
-        "negociações ativas"
-      )}`,
+      originLabel: simMode ? "Simulação" : "Dado real",
+      context: contextStr,
       onClick: () => onNavigate("commercial"),
     });
 
@@ -472,6 +523,7 @@ export function HomeWorkspace({
     urgency: "HIGH" | "MEDIUM" | "NORMAL";
     targetView: LegacyMenuId;
     execActionId?: string;
+    onCustomAction?: () => void;
   }
 
   const topPriorities: PriorityItem[] = useMemo(() => {
@@ -489,19 +541,32 @@ export function HomeWorkspace({
     }
 
     if (openAlerts.length > 0) {
+      const topAlert = openAlerts[0];
+      const alertTitle = String(topAlert?.title || "");
+      const isCredentialAlert =
+        String(topAlert?.category || "").toUpperCase() === "SOCIAL_API" ||
+        /credencia|redes sociais|oauth/i.test(alertTitle);
+      const isSecurityAlert = /p0|senha|seguran/i.test(alertTitle);
+
       list.push({
-        id: "alerts",
+        id: isCredentialAlert ? "alerts-social-cred" : "alerts",
         what: simplifyTechnicalText(
-          openAlerts[0]?.title || `${pluralizePt(openAlerts.length, "alerta ativo", "alertas ativos")} em monitoramento`,
+          alertTitle || `${pluralizePt(openAlerts.length, "alerta ativo", "alertas ativos")} em monitoramento`,
           uiMode
         ),
-        why:
-          openAlerts.length > 1
+        why: isCredentialAlert
+          ? "Abra as Conexões para colar seu token oficial ou confirmar operação em Modo Assistido."
+          : openAlerts.length > 1
             ? `Mais ${pluralizePt(openAlerts.length - 1, "aviso operacional aberto", "avisos operacionais abertos")} em Trabalho.`
             : "Requer verificação rápida para manter a operação contínua.",
         actionLabel: "Verificar",
         urgency: "HIGH",
-        targetView: "my_work",
+        targetView: isCredentialAlert ? "settings" : "my_work",
+        onCustomAction: isCredentialAlert && onOpenSettingsTab
+          ? () => onOpenSettingsTab("connections", "instagram")
+          : isSecurityAlert && onOpenPasswordModal
+            ? onOpenPasswordModal
+            : undefined,
       });
     }
 
@@ -649,6 +714,10 @@ export function HomeWorkspace({
   };
 
   const handleOpenPriorityExecution = async (item: PriorityItem) => {
+    if (item.onCustomAction) {
+      item.onCustomAction();
+      return;
+    }
     if (!item.execActionId) {
       onNavigate(item.targetView);
       return;
@@ -742,8 +811,8 @@ export function HomeWorkspace({
                 aria-pressed={period === opt.id}
                 onClick={() => setPeriod(opt.id as PeriodWindow)}
                 className={`min-h-[30px] px-2.5 py-1 rounded-md font-medium transition ${period === opt.id
-                    ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-semibold"
-                    : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
+                  ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-semibold"
+                  : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
                   }`}
               >
                 {opt.label}
@@ -884,11 +953,39 @@ export function HomeWorkspace({
                         : "Score máximo atingido!"}
                     </div>
                     {effectiveGrowthScore.missing.length > 0 ? (
-                      <ul className="list-disc pl-4 space-y-1 text-[11px] text-[var(--ug-text-secondary)] leading-snug">
-                        {effectiveGrowthScore.missing.map((reason, idx) => (
-                          <li key={idx}>{simplifyTechnicalText(reason, uiMode)}</li>
-                        ))}
-                      </ul>
+                      <div className="space-y-2">
+                        <ul className="list-disc pl-4 space-y-1 text-[11px] text-[var(--ug-text-secondary)] leading-snug">
+                          {effectiveGrowthScore.missing.map((reason, idx) => (
+                            <li key={idx}>{simplifyTechnicalText(reason, uiMode)}</li>
+                          ))}
+                        </ul>
+                        <div className="pt-1 flex flex-wrap gap-1.5 border-t border-[var(--ug-border-subtle)]">
+                          {meData?.user?.must_change_password && onOpenPasswordModal && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setGsTooltipOpen(false);
+                                onOpenPasswordModal();
+                              }}
+                              className="px-2 py-1 rounded bg-amber-500/15 text-[var(--ug-warning-fg)] hover:bg-amber-500/25 text-[11px] font-medium"
+                            >
+                              Resolver Senha P0 →
+                            </button>
+                          )}
+                          {onOpenSettingsTab && effectiveGrowthScore.missing.some((m) => /credencia/i.test(m)) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setGsTooltipOpen(false);
+                                onOpenSettingsTab("connections", "instagram");
+                              }}
+                              className="px-2 py-1 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] hover:bg-indigo-500/25 text-[11px] font-medium"
+                            >
+                              Abrir Conexões →
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     ) : (
                       <p className="text-[11px] text-[var(--ug-success-fg)]">
                         Segurança, credenciais e todos os 5 pilares em 100%.
@@ -946,8 +1043,8 @@ export function HomeWorkspace({
                 <div
                   key={item.id}
                   className={`px-4 sm:px-5 py-3.5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${isPrimary
-                      ? "bg-[var(--ug-surface-2)] border-l-2 border-l-[var(--ug-accent)] hover:bg-[var(--ug-surface-hover)]"
-                      : "hover:bg-[var(--ug-surface-hover)]"
+                    ? "bg-[var(--ug-surface-2)] border-l-2 border-l-[var(--ug-accent)] hover:bg-[var(--ug-surface-hover)]"
+                    : "hover:bg-[var(--ug-surface-hover)]"
                     }`}
                 >
                   <div className="flex items-start gap-3 min-w-0">
@@ -978,8 +1075,8 @@ export function HomeWorkspace({
                     disabled={isBusy}
                     onClick={() => void handleOpenPriorityExecution(item)}
                     className={`self-start sm:self-auto min-h-[32px] px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 shrink-0 transition ${isPrimary
-                        ? "bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm"
-                        : "border border-[var(--ug-border-subtle)] hover:border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)]"
+                      ? "bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm"
+                      : "border border-[var(--ug-border-subtle)] hover:border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)]"
                       }`}
                   >
                     {item.execActionId && (
@@ -1028,8 +1125,8 @@ export function HomeWorkspace({
             type="submit"
             disabled={askBusy}
             className={`min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 shrink-0 transition ${askInput.trim().length > 0
-                ? "bg-indigo-600 hover:bg-indigo-500 text-white"
-                : "border border-[var(--ug-border-subtle)] bg-[var(--ug-surface-2)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)]"
+              ? "bg-indigo-600 hover:bg-indigo-500 text-white"
+              : "border border-[var(--ug-border-subtle)] bg-[var(--ug-surface-2)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)]"
               }`}
           >
             <Send className="w-3 h-3" aria-hidden="true" />
@@ -1087,8 +1184,8 @@ export function HomeWorkspace({
                   type="button"
                   onClick={() => setChartViewOverride("FUNNEL")}
                   className={`px-2.5 py-1 rounded-md font-medium transition ${activeChartMode === "FUNNEL"
-                      ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)]"
-                      : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
+                    ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)]"
+                    : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
                     }`}
                 >
                   Funil
@@ -1097,8 +1194,8 @@ export function HomeWorkspace({
                   type="button"
                   onClick={() => setChartViewOverride("FINANCE")}
                   className={`px-2.5 py-1 rounded-md font-medium transition ${activeChartMode === "FINANCE"
-                      ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)]"
-                      : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
+                    ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)]"
+                    : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
                     }`}
                 >
                   Financeiro

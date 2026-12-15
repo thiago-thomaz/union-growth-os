@@ -596,6 +596,10 @@ export function IntegrationsAndSettingsWorkspace({
   onReload,
   onNavigate,
   onOpenWizard,
+  settingsInitialTab,
+  settingsFocusProvider,
+  settingsFocusSeq,
+  onOpenPasswordModal,
   showNotice,
 }: any) {
   const [curPwd, setCurPwd] = useState("");
@@ -950,6 +954,10 @@ export function IntegrationsAndSettingsWorkspace({
       onReload={onReload}
       onNavigate={onNavigate}
       onOpenWizard={onOpenWizard}
+      initialTab={settingsInitialTab}
+      focusProvider={settingsFocusProvider}
+      focusSeq={settingsFocusSeq}
+      onOpenPasswordModal={onOpenPasswordModal}
       showNotice={showNotice}
     />
   );

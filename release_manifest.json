@@ -1,16 +1,43 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.13.0",
+  "current_version": "2.14.0",
   "semver": {
     "major": 2,
-    "minor": 13,
+    "minor": 14,
     "patch": 0
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.13.0",
-  "phase": "QA REFINEMENT, UNIFIED HOME & 3 SQUADS",
+  "git_tag": "v2.14.0",
+  "phase": "REAL QA, EASY SETTINGS & BACKEND FILTERS",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.14.0",
+      "git_tag": "v2.14.0",
+      "release_date": "2026-12-15",
+      "phase": "REAL QA, EASY SETTINGS & BACKEND FILTERS",
+      "title": "Validação 100% real (v2.14.0): Toggle Modo Produção vs Simulação, recálculo temporal no backend, Configuração Fácil em 4 abas e correções QA",
+      "environment_default": "production",
+      "deploy_status": "READY",
+      "features": [
+        "Toggle interativo Modo Produção vs. Modo Simulação no header filtrando CRM, Receita/Financeiro e Logs diretamente no backend",
+        "Filtro temporal (7 dias, 30 dias, Acumulado) conectado ao backend (/growth-os/bootstrap, /dashboard/overview, /crm/overview, /finance/overview) recalculando Receita e Pipeline em tempo real",
+        "Refatoração para Configuração Fácil (/configuracoes) com barra de progresso Setup Rápido do Workspace (X/4 passos) e 4 abas sem termos técnicos",
+        "Aba 1 Empresa & Marca com seletor de Tom de Voz (Executivo, Consultivo, Dinâmico) validado pelo agente de consistência de marca",
+        "Aba 2 Conexões & Redes Sociais em 1 Clique (Google/SEO, Instagram/LinkedIn, WhatsApp/CRM e Provedores de IA) + deep-link direto do alerta Credenciais Pendentes",
+        "Aba 3 Inteligência Artificial & Custos com 3 perfis simples + switch de aprovação humana + Modo Avançado recolhido",
+        "Aba 4 Equipe & Segurança com papéis Proprietário, Operador e Visualizador, troca rápida de senha e auditoria CSV isolada"
+      ],
+      "fixes": [
+        "Corrigido endpoint 404 em Templates Visuais de Automações (AIAutonomyAndOpsWorkspace.tsx -> POST /api/v1/automations/conversational-build)",
+        "Resolução automática do alerta de credenciais e atualização do Growth Score para 100/100 Saudável ao resolver pendência P0 e conexões/Modo Assistido",
+        "Permissão real para convidar e atualizar colaboradores com papel Proprietário (owner) no isolamento multi-tenant"
+      ],
+      "security_improvements": [
+        "Resolução automática de alertas críticos de segurança ao rotacionar senha em /auth/change-password e filtragem estrita de SIMULATION vs PRODUCTION nos logs"
+      ],
+      "tests_summary": "pytest backend/tests/ -v + npx tsc --noEmit + npm run build + suíte E2E Chrome CDP v2.14.0"
+    },
     {
       "version": "2.13.0",
       "git_tag": "v2.13.0",
