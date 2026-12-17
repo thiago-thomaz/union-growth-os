@@ -2633,7 +2633,38 @@ def get_ai_engine_hub_overview(db: Session, tenant: Tenant) -> dict[str, Any]:
                 "cost_tier": p.cost_tier,
                 "owner_permitted_free": p.owner_permitted_free,
                 "owner_approved_paid": p.owner_approved_paid,
-                "status": p.status,
+                "status": (
+                    "CIRCUIT_OPEN"
+                    if (
+                        (getattr(AIRouter, "_CIRCUIT_BREAKERS", {}) or {})
+                        .get(f"{tenant.id}:{p.provider_key}", {})
+                        .get("open_until", 0) > time.time()
+                    )
+                    else (
+                        "DEGRADED"
+                        if (p.status == "CONNECTED" and bool(p.last_error))
+                        else p.status
+                    )
+                ),
+                "credentials_status": p.status,
+                "operational_health": (
+                    "CIRCUIT_OPEN"
+                    if (
+                        (getattr(AIRouter, "_CIRCUIT_BREAKERS", {}) or {})
+                        .get(f"{tenant.id}:{p.provider_key}", {})
+                        .get("open_until", 0) > time.time()
+                    )
+                    else (
+                        "DEGRADED"
+                        if (p.status == "CONNECTED" and (bool(p.last_error) or p.last_test_status not in (None, "", "CONNECTED", "OK")))
+                        else ("HEALTHY" if p.status == "CONNECTED" else "UNCONFIGURED")
+                    )
+                ),
+                "circuit_breaker_open": bool(
+                    (getattr(AIRouter, "_CIRCUIT_BREAKERS", {}) or {})
+                    .get(f"{tenant.id}:{p.provider_key}", {})
+                    .get("open_until", 0) > time.time()
+                ),
                 "has_credential": bool(creds.get(p.provider_key) and creds[p.provider_key].encrypted_api_key and creds[p.provider_key].is_active),
                 "masked_credential": creds[p.provider_key].masked_key_preview if (creds.get(p.provider_key) and creds[p.provider_key].is_active) else "",
                 "capabilities": json.loads(p.capabilities_json or "{}"),

@@ -1,16 +1,40 @@
 {
   "product": "UNION GROWTH OS",
-  "current_version": "2.14.0",
+  "current_version": "2.15.0",
   "semver": {
     "major": 2,
-    "minor": 14,
+    "minor": 15,
     "patch": 0
   },
   "release_channel": "STABLE",
-  "git_tag": "v2.14.0",
-  "phase": "REAL QA, EASY SETTINGS & BACKEND FILTERS",
+  "git_tag": "v2.15.0",
+  "phase": "QA REMEDIATION, ISOLATION & WCAG 2.2 AA",
   "versioning_policy": "SemVer (MAJOR.MINOR.PATCH) — single source of truth via release_manifest.json + Git Tags + Docker SOURCE_COMMIT",
   "releases": [
+    {
+      "version": "2.15.0",
+      "git_tag": "v2.15.0",
+      "release_date": "2026-12-17",
+      "phase": "QA REMEDIATION, ISOLATION & WCAG 2.2 AA",
+      "title": "Remediação completa QA v2.15.0: Isolamento multi-tenant, Fonte Única de Métricas, Rotas App Router e Acessibilidade WCAG 2.2 AA",
+      "environment_default": "production",
+      "deploy_status": "READY",
+      "features": [
+        "Rotas reais no App Router para todas as 29+ telas (/comercial/leads, /marketing/campanhas, etc.), suporte pleno ao botão Voltar/Avançar e document.title dinâmico",
+        "Higiene e desduplicação idempotente na inicialização (startup_hygiene.py) + proteção cruzada de marcas em Conteúdos e Campanhas Mensais",
+        "Central Unificada de Métricas (metrics_service.py) alinhando Ticket Médio de negócios ganhos, Taxas de Conversão/Ganho e NPS oficial (-100 a +100)",
+        "Fila Unificada de Aprovações incluindo itens editoriais pendentes com seleção e decisão em lote",
+        "Persistência de preferência Produção/Simulação no backend com modal de confirmação e faixa fixa de retorno",
+        "Acessibilidade WCAG 2.2 AA: Focus Trap + inert + restauração de foco em modais/drawers/CommandCenter, Skip Link, marcos ARIA e Skeleton no Header"
+      ],
+      "fixes": [
+        "BUG-01..BUG-27 remediados integralmente no backend e frontend com carregamento lazy sob demanda por módulo"
+      ],
+      "security_improvements": [
+        "Remoção do cabeçalho 'Server: uvicorn' (--no-server-header + middleware), filtragem de tenants QA em produção e quarentena anti-vazamento cross-tenant"
+      ],
+      "tests_summary": "pytest backend/tests/ (incluindo test_qa_remediation_v2150.py) + npx tsc --noEmit + npm run build + auditoria Playwright & axe-core"
+    },
     {
       "version": "2.14.0",
       "git_tag": "v2.14.0",

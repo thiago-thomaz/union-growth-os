@@ -1988,9 +1988,26 @@ def build_multibusiness_financial_summary(
 
         projected_pipeline = round(sum(d.value * (d.probability_pct / 100.0) for d in open_deals), 2)
 
-        customers_won = max(1, len(won_deals))
-        cac = round(total_ad / customers_won, 2) if total_ad > 0 else 0.0
-        avg_ticket = round(gross_rev / customers_won, 2) if gross_rev > 0 else 0.0
+        customers_won = len(won_deals)
+        cac = round(total_ad / max(1, customers_won), 2) if (total_ad > 0 and customers_won > 0) else 0.0
+        avg_ticket = (
+            round(sum(float(d.value or 0.0) for d in won_deals) / customers_won, 2)
+            if customers_won > 0
+            else 0.0
+        )
+        direct_rev = sum(
+            r.amount for r in u_fin
+            if r.record_type == "REVENUE" and (r.data_origin or "REAL").upper() == "REAL"
+            and getattr(r, "revenue_status", "RECEIVED") in ("RECEIVED", "CONFIRMED")
+        )
+        imported_rev = sum(
+            r.amount for r in u_fin
+            if r.record_type == "REVENUE" and (r.data_origin or "").upper() == "IMPORTED"
+            and getattr(r, "revenue_status", "RECEIVED") in ("RECEIVED", "CONFIRMED")
+        )
+        fin_origin = (
+            "MIXED" if (direct_rev > 0 and imported_rev > 0) else ("IMPORTED" if imported_rev > 0 and direct_rev == 0 else "REAL")
+        )
         ltv = round(avg_ticket * 6.0, 2)
         roi_pct = round(((gross_rev - total_exp) / total_exp) * 100.0, 2) if total_exp > 0 else 0.0
         roas = round(gross_rev / total_ad, 2) if total_ad > 0 else 0.0
@@ -2002,7 +2019,11 @@ def build_multibusiness_financial_summary(
 
         return {
             "unit_code": ucode or "CONSOLIDATED",
+            "data_origin": fin_origin,
+            "direct_real_revenue_brl": round(direct_rev, 2),
+            "imported_revenue_brl": round(imported_rev, 2),
             "dado_real": {
+                "data_origin": fin_origin,
                 "gross_revenue_brl": gross_rev,
                 "received_confirmed_revenue_brl": gross_rev,
                 "monthly_recurring_revenue_mrr_brl": mrr_total,
@@ -2014,6 +2035,7 @@ def build_multibusiness_financial_summary(
                 "proposals_total": len(u_props),
                 "deals_won_count": len(won_deals),
                 "conversion_rate_pct": conv_rate,
+                "average_ticket_brl": avg_ticket,
                 "cac_brl": cac,
                 "roi_pct": roi_pct,
                 "roas": roas,
@@ -2232,7 +2254,8 @@ def build_multibusiness_executive_dashboard(
     return {
         "selected_unit": unit_filter,
         "period_reference": datetime.now(timezone.utc).strftime("%Y-%m"),
-        "data_source": "PostgreSQL 16 Real-Time Relational Engine",
+        "data_source": "PostgreSQL 18 Relational Engine",
+        "revenue_origin": fin_summary.get("consolidated", {}).get("data_origin", "REAL"),
         "seeded_summary": seeded_counts,
         "business_units": [
             {

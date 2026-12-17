@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.agents.orchestrator import (
@@ -159,6 +160,8 @@ from app.schemas.contracts import (
     AskUnionExecuteActionRequest,
     ExecutiveActionDecisionRequest,
     ConversationalAutomationRequest,
+    UserPreferencesUpdateRequest,
+    ApprovalBatchDecisionRequest,
 )
 from app.services.phase17_commercial_engine import (
     AGENCY_PLAN_LIMITS,
@@ -497,8 +500,60 @@ def logout_all_sessions(
     return {"status": "all_sessions_revoked", "token_version": new_tv}
 
 
+def _is_qa_test_tenant(t: Tenant) -> bool:
+    slug = (t.slug or "").strip().lower()
+    name = (t.name or "").strip().upper()
+    brand = (t.brand_name or "").strip().upper()
+    return (
+        "QA_AUTOMATED" in name
+        or "QA_AUTOMATED" in brand
+        or slug.startswith("qa-")
+        or slug.startswith("qa_automated")
+        or slug.startswith("demo-test-")
+    )
+
+
+def _format_available_tenants(owned_tenants: list[Tenant], active_tid: int, include_qa: bool = False) -> list[dict[str, Any]]:
+    is_prod = settings.ENVIRONMENT.lower() == "production"
+    filtered = [
+        t
+        for t in owned_tenants
+        if (include_qa or not is_prod or not _is_qa_test_tenant(t) or t.id == active_tid)
+    ]
+    if not filtered:
+        filtered = owned_tenants
+    brand_counts: dict[str, int] = {}
+    for t in filtered:
+        key = (t.brand_name or t.name or "").strip().lower()
+        brand_counts[key] = brand_counts.get(key, 0) + 1
+
+    out: list[dict[str, Any]] = []
+    for t in filtered:
+        bname = (t.brand_name or t.name or "Workspace").strip()
+        is_dup = brand_counts.get(bname.lower(), 0) > 1
+        display_brand = f"{bname} (#{t.id})" if is_dup else bname
+        out.append(
+            {
+                "id": t.id,
+                "name": t.name,
+                "brand_name": display_brand,
+                "raw_brand_name": bname,
+                "slug": t.slug,
+                "domain": t.domain,
+                "niche": t.niche,
+                "plan_tier": t.plan_tier,
+                "autonomy_default_level": t.autonomy_default_level,
+            }
+        )
+    return out
+
+
 @router.get("/auth/me")
-def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def get_me(
+    include_qa: bool = False,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     from app.services.phase25_product_engine import get_activation_and_retention_service
 
     tid = get_active_tenant_id(user)
@@ -522,6 +577,10 @@ def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)
     default_modules = {"crm": True, "seo": True, "editorial": True}
     saved_modules = ob_state.get("enabled_modules") if isinstance(ob_state.get("enabled_modules"), dict) else {}
     enabled_modules = {**default_modules, **{k: bool(v) for k, v in saved_modules.items() if k in default_modules}}
+    pref_data_mode = str(u_prefs.get("data_mode") or "PRODUCTION").strip().upper()
+    if pref_data_mode not in ("PRODUCTION", "SIMULATION"):
+        pref_data_mode = "PRODUCTION"
+    dismissed_p0_until = u_prefs.get("dismissed_p0_until")
     return {
         "user": {
             "id": user.id,
@@ -533,6 +592,8 @@ def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)
             "marketing_opt_in": user.marketing_opt_in,
             "must_change_password": user_must_change_password(user),
             "password_rotated_after_v251": bool(u_prefs.get("password_rotated_after_v251", False)),
+            "data_mode": pref_data_mode,
+            "dismissed_p0_until": dismissed_p0_until,
             "token_version": get_user_token_version(user),
         },
         "active_tenant": {
@@ -568,12 +629,56 @@ def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)
             "products": json.loads(tenant.products_json or "[]"),
             "services": json.loads(tenant.services_json or "[]"),
         },
-        "available_tenants": [
-            {"id": t.id, "name": t.name, "brand_name": t.brand_name, "plan_tier": t.plan_tier}
-            for t in owned_tenants
-        ],
+        "available_tenants": _format_available_tenants(owned_tenants, tid, include_qa=include_qa),
         "plans_catalog": SAAS_PLANS,
         "high_impact_confirmation_token": generate_high_impact_token(user.id, tid, "CRITICAL_ACTION"),
+    }
+
+
+@router.put("/auth/preferences")
+def update_user_preferences(
+    payload: UserPreferencesUpdateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Persiste preferências do usuário no banco (modo Produção/Simulação, adiamento visual de alerta, etc.)."""
+    from datetime import timedelta
+
+    tid = get_active_tenant_id(user)
+    try:
+        prefs = json.loads(user.preferences_json or "{}")
+        if not isinstance(prefs, dict):
+            prefs = {}
+    except Exception:
+        prefs = {}
+
+    if payload.data_mode is not None:
+        prefs["data_mode"] = payload.data_mode
+    if payload.dismiss_p0_hours is not None:
+        prefs["dismissed_p0_until"] = (
+            datetime.now(timezone.utc) + timedelta(hours=int(payload.dismiss_p0_hours))
+        ).isoformat()
+    if payload.ui_mode is not None:
+        tenant = _get_tenant_or_404(db, tid)
+        tenant.ui_mode = payload.ui_mode
+
+    user.preferences_json = json.dumps(prefs, ensure_ascii=False)
+    db.commit()
+    record_audit_log(
+        db,
+        tenant_id=tid,
+        user_id=user.id,
+        actor=user.email,
+        action="USER_PREFERENCES_UPDATED",
+        resource_type="user",
+        resource_id=str(user.id),
+        details={"data_mode": prefs.get("data_mode", "PRODUCTION"), "ui_mode": payload.ui_mode},
+    )
+    return {
+        "ok": True,
+        "data_mode": prefs.get("data_mode", "PRODUCTION"),
+        "dismissed_p0_until": prefs.get("dismissed_p0_until"),
+        "ui_mode": payload.ui_mode,
     }
 
 
@@ -751,23 +856,16 @@ def update_team_member(
 
 
 @router.get("/tenants")
-def list_user_tenants(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def list_user_tenants(
+    include_qa: bool = False,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
     tenants = db.query(Tenant).filter(Tenant.owner_email == user.email).all()
     if not tenants:
-        tenants = [_get_tenant_or_404(db, user.tenant_id)]
-    return [
-        {
-            "id": t.id,
-            "name": t.name,
-            "brand_name": t.brand_name,
-            "slug": t.slug,
-            "domain": t.domain,
-            "niche": t.niche,
-            "plan_tier": t.plan_tier,
-            "autonomy_default_level": t.autonomy_default_level,
-        }
-        for t in tenants
-    ]
+        tenants = [_get_tenant_or_404(db, tid)]
+    return _format_available_tenants(tenants, tid, include_qa=include_qa)
 
 
 @router.post("/tenants", status_code=status.HTTP_201_CREATED)
@@ -939,19 +1037,19 @@ def get_dashboard_overview(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    from app.services.metrics_service import get_unified_tenant_metrics
+
     tid = get_active_tenant_id(user)
     tenant = _get_tenant_or_404(db, tid)
+    unified = get_unified_tenant_metrics(db, tid, period=period, data_mode=data_mode)
     kpis = calculate_tenant_financial_kpis(db, tid, period=period, data_mode=data_mode)
 
-    campaigns = db.query(MarketingCampaign).filter(MarketingCampaign.tenant_id == tid).all()
-    calendar_items = db.query(EditorialCalendarItem).filter(EditorialCalendarItem.tenant_id == tid).all()
-    seo_articles = db.query(SEOArticle).filter(SEOArticle.tenant_id == tid).count()
-    creative_assets = db.query(CreativeAsset).filter(CreativeAsset.tenant_id == tid).count()
-    copy_items = db.query(CopyItem).filter(CopyItem.tenant_id == tid).count()
+    mkt_m = unified["marketing"]
+    app_m = unified["approvals"]
+    ops_m = unified["operations"]
     seo_audits_query = db.query(SEOAuditReport).filter(SEOAuditReport.tenant_id == tid)
-    seo_audits_total = seo_audits_query.count()
+    seo_audits_total = mkt_m["seo_audits_count"]
     seo_audits = seo_audits_query.order_by(SEOAuditReport.created_at.desc()).limit(5).all()
-    automations = db.query(AutomationRule).filter(AutomationRule.tenant_id == tid).all()
     agent_logs = (
         db.query(AgentExecutionLog)
         .filter(AgentExecutionLog.tenant_id == tid)
@@ -959,7 +1057,6 @@ def get_dashboard_overview(
         .limit(12)
         .all()
     )
-    approvals = db.query(ApprovalRequest).filter(ApprovalRequest.tenant_id == tid).all()
     integrations = ensure_tenant_integrations_seeded(db, tid)
     authenticated_connected_count = sum(
         1 for i in integrations if resolve_canonical_connector_state(i)[0] == "CONNECTED"
@@ -977,6 +1074,12 @@ def get_dashboard_overview(
         latest_briefing = generate_ceo_daily_briefing_service(db, tenant)
 
     seo_avg_score = round(sum(a.overall_score for a in seo_audits) / len(seo_audits), 1) if seo_audits else 0.0
+    rev_origin = unified["finance"]["revenue_origin"]
+    rev_label_card = (
+        "Receita Simulada"
+        if rev_origin == "SIMULATION"
+        else ("Receita Importada Consolidada" if rev_origin == "IMPORTED" else "Receita Real Consolidada")
+    )
 
     return {
         "data_scope": kpis.get("data_scope", "REAL_ONLY"),
@@ -984,6 +1087,7 @@ def get_dashboard_overview(
         "period": kpis.get("period", "ALL"),
         "calculated_at": kpis.get("calculated_at"),
         "kpis": kpis,
+        "unified_metrics": unified,
         "integrations_summary": {
             "authenticated_connected_count": authenticated_connected_count,
             "partial_count": partial_connectors_count,
@@ -1002,51 +1106,51 @@ def get_dashboard_overview(
         "metrics_cards": [
             {
                 "key": "revenue",
-                "label": "Receita Real Consolidada",
+                "label": rev_label_card,
                 "value": format_brl_ptbr(kpis["real_revenue"]),
                 "raw_value": kpis["real_revenue"],
-                "origin": "IMPORTED" if kpis["real_revenue"] > 0 else "REAL",
+                "origin": rev_origin,
                 "subtext": f"Lucro: {format_brl_ptbr(kpis['real_profit'])} ({str(kpis['margin_pct']).replace('.', ',')}% margem)",
             },
             {
                 "key": "leads",
-                "label": "Leads Reais no CRM",
+                "label": "Leads no CRM" if rev_origin == "SIMULATION" else "Leads Reais no CRM",
                 "value": str(kpis["leads_total"]),
                 "raw_value": kpis["leads_total"],
-                "origin": "REAL",
-                "subtext": f"Conversões: {kpis['conversions_total']} ({str(kpis['conversion_rate_pct']).replace('.', ',')}%)",
+                "origin": "SIMULATION" if rev_origin == "SIMULATION" else "REAL",
+                "subtext": f"Ganhos: {kpis['conversions_total']} ({str(unified['crm']['win_rate_pct']).replace('.', ',')}% vitória)",
             },
             {
                 "key": "roi",
                 "label": "ROI Comercial & Mídia",
                 "value": f"{str(kpis['roi_pct']).replace('.', ',')}%",
                 "raw_value": kpis["roi_pct"],
-                "origin": "REAL",
+                "origin": "SIMULATION" if rev_origin == "SIMULATION" else rev_origin,
                 "subtext": f"ROAS: {str(kpis['roas_multiplier']).replace('.', ',')}x | CAC: {format_brl_ptbr(kpis['cac_brl'])}",
             },
             {
                 "key": "campaigns",
                 "label": "Campanhas Ativas",
-                "value": str(sum(1 for c in campaigns if c.status == "ACTIVE")),
-                "raw_value": len(campaigns),
+                "value": str(mkt_m["campaigns_active"]),
+                "raw_value": mkt_m["campaigns_total"],
                 "origin": "REAL",
-                "subtext": f"Total estruturadas: {len(campaigns)}",
+                "subtext": f"Total únicas: {mkt_m['campaigns_total']}",
             },
             {
                 "key": "scheduled_posts",
-                "label": "Publicações Programadas",
-                "value": str(len(calendar_items)),
-                "raw_value": len(calendar_items),
+                "label": "Calendário Editorial",
+                "value": str(mkt_m["calendar_total"]),
+                "raw_value": mkt_m["calendar_total"],
                 "origin": "REAL",
-                "subtext": f"Na fila: {sum(1 for c in calendar_items if c.publish_status == 'QUEUED')}",
+                "subtext": f"Aguardando aprovação: {mkt_m['calendar_pending_approval']}",
             },
             {
                 "key": "contents_produced",
-                "label": "Conteúdos & Ativos Produzidos",
-                "value": str(seo_articles + creative_assets + copy_items),
-                "raw_value": seo_articles + creative_assets + copy_items,
+                "label": "Peças de Conteúdo",
+                "value": str(mkt_m["total_content_pieces"]),
+                "raw_value": mkt_m["total_content_pieces"],
                 "origin": "REAL",
-                "subtext": f"{seo_articles} artigos SEO | {creative_assets} criativos | {copy_items} copies",
+                "subtext": f"{mkt_m['content_factory_total']} na Fábrica • {mkt_m['calendar_total']} no Calendário • {mkt_m['seo_articles_count']} SEO",
             },
             {
                 "key": "seo_evolution",
@@ -1059,17 +1163,17 @@ def get_dashboard_overview(
             {
                 "key": "automations",
                 "label": "Automações Nativas Ativas",
-                "value": f"{sum(1 for a in automations if a.is_active)}/{len(automations)}",
-                "raw_value": len(automations),
+                "value": f"{ops_m['automations_active']}/{ops_m['automations_total']}",
+                "raw_value": ops_m["automations_total"],
                 "origin": "REAL",
-                "subtext": "Scheduler Python em execução contínua",
+                "subtext": f"Em falha: {ops_m['automations_failed_rules']} • Incidentes: {ops_m['open_incidents_count']}",
             },
         ],
         "autonomy_status_panel": {
             "executed_by_ai_count": len(agent_logs),
-            "pending_approval_count": sum(1 for a in approvals if a.status == "PENDING"),
-            "failed_count": sum(1 for a in automations if a.last_status == "FAILED"),
-            "blocked_count": sum(1 for l in agent_logs if l.status == "BLOCKED"),
+            "pending_approval_count": app_m["pending_total"],
+            "failed_count": ops_m["automations_failed_rules"] + ops_m["failed_executions_count"],
+            "blocked_count": ops_m["agent_blocked_or_failed_count"],
             "needs_configuration_count": sum(1 for i in integrations if i.status == "PENDING_CREDENTIALS"),
         },
         "ceo_briefing": {
@@ -1493,9 +1597,30 @@ def create_campaign(payload: MarketingCampaignCreate, user: User = Depends(get_c
             }
 
     roi = round(((payload.revenue_attributed - payload.spend_real) / payload.spend_real) * 100, 1) if payload.spend_real > 0 else 0.0
+    clean_cname = sanitize_text(payload.name).strip()
+    existing_camp = (
+        db.query(MarketingCampaign)
+        .filter(
+            MarketingCampaign.tenant_id == tid,
+            MarketingCampaign.campaign_type == payload.campaign_type,
+        )
+        .all()
+    )
+    dup = next((x for x in existing_camp if (x.name or "").strip().lower() == clean_cname.lower()), None)
+    if dup:
+        dup.channel = sanitize_text(payload.channel)
+        dup.objective = sanitize_text(payload.objective)
+        dup.budget_planned = payload.budget_planned
+        dup.spend_real = payload.spend_real
+        dup.revenue_attributed = payload.revenue_attributed
+        dup.roi_pct = roi
+        db.commit()
+        db.refresh(dup)
+        return {"id": dup.id, "name": dup.name, "roi_pct": dup.roi_pct, "data_origin": dup.data_origin, "deduplicated": True}
+
     c = MarketingCampaign(
         tenant_id=tid,
-        name=sanitize_text(payload.name),
+        name=clean_cname,
         campaign_type=payload.campaign_type,
         channel=sanitize_text(payload.channel),
         objective=sanitize_text(payload.objective),
@@ -1758,22 +1883,54 @@ def trigger_social_item_publication(item_id: int, user: User = Depends(get_curre
 def list_creative_assets(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     tid = get_active_tenant_id(user)
     assets = db.query(CreativeAsset).filter(CreativeAsset.tenant_id == tid).order_by(CreativeAsset.id.desc()).all()
-    return [
-        {
-            "id": a.id,
-            "title": a.title,
-            "asset_type": a.asset_type,
-            "platform": a.platform,
-            "dimensions": a.dimensions,
-            "preview_data_uri": a.preview_data_uri,
-            "content": json.loads(a.content_json or "{}"),
-            "brand_palette": json.loads(a.brand_palette_json or "{}"),
-            "license_info": a.license_info,
-            "is_approved": a.is_approved,
-            "created_at": a.created_at.isoformat(),
-        }
-        for a in assets
-    ]
+    seen_hashes: set[str] = set()
+    out: list[dict[str, Any]] = []
+    for a in assets:
+        # BUG-25: deduplicar previews idênticos pesados na listagem mantendo download via endpoint
+        uri = a.preview_data_uri or ""
+        sig = f"{a.title}|{a.asset_type}|{a.platform}|{a.dimensions}|{len(uri)}"
+        is_dup_visual = sig in seen_hashes
+        seen_hashes.add(sig)
+        out.append(
+            {
+                "id": a.id,
+                "title": a.title,
+                "asset_type": a.asset_type,
+                "platform": a.platform,
+                "dimensions": a.dimensions,
+                "image_url": f"/api/v1/creative/assets/{a.id}/image",
+                "preview_data_uri": "" if (is_dup_visual or len(uri) > 48000) else uri,
+                "is_duplicate_visual": is_dup_visual,
+                "content": json.loads(a.content_json or "{}"),
+                "brand_palette": json.loads(a.brand_palette_json or "{}"),
+                "license_info": a.license_info,
+                "is_approved": a.is_approved,
+                "created_at": a.created_at.isoformat(),
+            }
+        )
+    return out
+
+
+@router.get("/creative/assets/{asset_id}/image")
+def download_creative_asset_image(
+    asset_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    from pathlib import Path as _Path
+
+    tid = get_active_tenant_id(user)
+    asset = db.query(CreativeAsset).filter(CreativeAsset.id == asset_id, CreativeAsset.tenant_id == tid).first()
+    if not asset:
+        raise HTTPException(status_code=404, detail="Ativo criativo não encontrado.")
+    if asset.file_path and _Path(asset.file_path).is_file():
+        return FileResponse(asset.file_path, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
+    if asset.preview_data_uri and asset.preview_data_uri.startswith("data:image/png;base64,"):
+        import base64 as _b64
+
+        raw = _b64.b64decode(asset.preview_data_uri.split(",", 1)[1])
+        return Response(content=raw, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
+    raise HTTPException(status_code=404, detail="Arquivo de imagem não disponível.")
 
 
 @router.post("/creative/assets/generate", status_code=status.HTTP_201_CREATED)
@@ -2310,15 +2467,25 @@ def create_financial_record(payload: FinancialRecordCreate, user: User = Depends
 # ==============================================================================
 @router.get("/customer-success/overview")
 def get_customer_success_overview(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services.metrics_service import calculate_nps_official
+
     tid = get_active_tenant_id(user)
     items = db.query(CustomerFeedback).filter(CustomerFeedback.tenant_id == tid).order_by(CustomerFeedback.id.desc()).all()
-    avg_nps = round(sum(i.nps_score for i in items) / len(items), 1) if items else 0.0
-    avg_csat = round(sum(i.csat_score for i in items) / len(items), 1) if items else 0.0
+    nps_pack = calculate_nps_official(items)
     return {
         "summary": {
-            "total_feedbacks": len(items),
-            "average_nps": avg_nps,
-            "average_csat": avg_csat,
+            "total_feedbacks": nps_pack["sample_size"],
+            "average_nps": nps_pack["nps_score"] if nps_pack["nps_score"] is not None else 0,
+            "official_nps": nps_pack["nps_score"],
+            "nps_scale": "-100 a +100",
+            "average_nps_raw_0_10": nps_pack["avg_score_0_10"] or 0.0,
+            "average_csat": nps_pack["avg_csat"] or 0.0,
+            "promoters_count": nps_pack["promoters_count"],
+            "passives_count": nps_pack["passives_count"],
+            "detractors_count": nps_pack["detractors_count"],
+            "low_sample": nps_pack["low_sample"],
+            "sample_disclaimer": nps_pack["sample_disclaimer"],
+            "nps_formula": nps_pack["formula"],
             "high_churn_risk_count": sum(1 for i in items if i.churn_risk == "HIGH"),
             "upsell_ready_count": sum(1 for i in items if i.nps_score >= 9),
         },
@@ -2502,61 +2669,143 @@ def run_automation_now(
 # ==============================================================================
 @router.get("/approvals")
 def list_approvals(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.services.metrics_service import PENDING_APPROVAL_STATES
+
     tid = get_active_tenant_id(user)
     reqs = db.query(ApprovalRequest).filter(ApprovalRequest.tenant_id == tid).order_by(ApprovalRequest.id.desc()).all()
-    return [
-        {
-            "id": r.id,
-            "agent_id": r.agent_id,
-            "action_type": r.action_type,
-            "title": r.title,
-            "payload": json.loads(r.payload_json or "{}"),
-            "autonomy_level_at_creation": r.autonomy_level_at_creation,
-            "is_high_impact": r.is_high_impact,
-            "status": r.status,
-            "review_notes": r.review_notes,
-            "execution_result": json.loads(r.execution_result_json or "{}"),
-            "created_at": r.created_at.isoformat(),
-        }
-        for r in reqs
-    ]
+    out: list[dict[str, Any]] = []
+    linked_cal_ids: set[int] = set()
+    for r in reqs:
+        pdata = json.loads(r.payload_json or "{}")
+        if r.action_type == "SOCIAL_PUBLISH" and "calendar_item_id" in pdata:
+            try:
+                linked_cal_ids.add(int(pdata["calendar_item_id"]))
+            except Exception:
+                pass
+        out.append(
+            {
+                "id": r.id,
+                "item_key": str(r.id),
+                "item_kind": "APPROVAL_REQUEST",
+                "agent_id": r.agent_id,
+                "action_type": r.action_type,
+                "title": r.title,
+                "payload": pdata,
+                "autonomy_level_at_creation": r.autonomy_level_at_creation,
+                "is_high_impact": r.is_high_impact,
+                "status": r.status,
+                "review_notes": r.review_notes,
+                "execution_result": json.loads(r.execution_result_json or "{}"),
+                "created_at": r.created_at.isoformat(),
+            }
+        )
+
+    # BUG-05: Incluir itens do Calendário Editorial aguardando aprovação para unificação real de filas
+    cal_pending = (
+        db.query(EditorialCalendarItem)
+        .filter(
+            EditorialCalendarItem.tenant_id == tid,
+            EditorialCalendarItem.publish_status != "PUBLISHED",
+        )
+        .order_by(EditorialCalendarItem.scheduled_for.asc())
+        .all()
+    )
+    for cal in cal_pending:
+        if cal.id in linked_cal_ids:
+            continue
+        if (cal.approval_status or "").upper() not in PENDING_APPROVAL_STATES:
+            continue
+        out.append(
+            {
+                "id": f"cal-{cal.id}",
+                "item_key": f"cal-{cal.id}",
+                "item_kind": "CALENDAR_ITEM",
+                "calendar_item_id": cal.id,
+                "agent_id": "AGENT_04_SOCIAL",
+                "action_type": "SOCIAL_PUBLISH",
+                "title": f"Publicação {cal.platform.capitalize()}: {decode_legacy_html_entities(cal.title)}",
+                "payload": {
+                    "calendar_item_id": cal.id,
+                    "platform": cal.platform,
+                    "content_format": cal.content_format,
+                    "scheduled_for": cal.scheduled_for,
+                },
+                "autonomy_level_at_creation": 2,
+                "is_high_impact": False,
+                "status": "PENDING",
+                "review_notes": "",
+                "execution_result": {},
+                "created_at": (cal.created_at.isoformat() if cal.created_at else datetime.now(timezone.utc).isoformat()),
+            }
+        )
+    return out
 
 
-@router.post("/approvals/{req_id}/decide")
-def decide_approval_request(
-    req_id: int,
-    payload: ApprovalDecisionRequest,
-    user: User = Depends(require_roles("owner", "admin", "manager")),
-    db: Session = Depends(get_db),
-):
-    tid = get_active_tenant_id(user)
-    tenant = _get_tenant_or_404(db, tid)
-    req = db.query(ApprovalRequest).filter(ApprovalRequest.id == req_id, ApprovalRequest.tenant_id == tid).first()
+def _decide_single_approval_item(
+    db: Session,
+    *,
+    tid: int,
+    tenant: Tenant,
+    user: User,
+    item_ref: str,
+    decision: str,
+    review_notes: str = "",
+    confirmation_token: str | None = None,
+) -> dict[str, Any]:
+    ref_str = str(item_ref).strip()
+    if ref_str.startswith("cal-"):
+        try:
+            cal_id = int(ref_str.split("-", 1)[1])
+        except ValueError:
+            raise HTTPException(status_code=404, detail="Item de aprovação inválido.")
+        cal_item = (
+            db.query(EditorialCalendarItem)
+            .filter(EditorialCalendarItem.id == cal_id, EditorialCalendarItem.tenant_id == tid)
+            .first()
+        )
+        if not cal_item:
+            raise HTTPException(status_code=404, detail="Publicação editorial não encontrada.")
+        if decision == "REJECT":
+            cal_item.approval_status = "REJECTED"
+            cal_item.publish_status = "CANCELLED"
+            db.commit()
+            record_audit_log(db, tenant_id=tid, user_id=user.id, actor=user.email, action="CALENDAR_ITEM_REJECTED", resource_id=str(cal_id))
+            return {"id": ref_str, "status": "REJECTED"}
+        cal_item.approval_status = "APPROVED"
+        exec_res = validate_and_publish_social_item(db, tenant, cal_item, force_execute=True)
+        db.commit()
+        record_audit_log(db, tenant_id=tid, user_id=user.id, actor=user.email, action="CALENDAR_ITEM_APPROVED", resource_id=str(cal_id))
+        return {"id": ref_str, "status": "APPROVED", "execution_result": exec_res}
+
+    try:
+        num_id = int(ref_str)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Solicitação de aprovação não encontrada.")
+    req = db.query(ApprovalRequest).filter(ApprovalRequest.id == num_id, ApprovalRequest.tenant_id == tid).first()
     if not req:
         raise HTTPException(status_code=404, detail="Solicitação de aprovação não encontrada.")
 
-    if payload.decision == "REJECT":
+    if decision == "REJECT":
         req.status = "REJECTED"
         req.reviewed_by_user_id = user.id
-        req.review_notes = sanitize_text(payload.review_notes)
+        req.review_notes = sanitize_text(review_notes)
         req.reviewed_at = datetime.now(timezone.utc)
         db.commit()
         record_audit_log(db, tenant_id=tid, user_id=user.id, actor=user.email, action="APPROVAL_REJECTED", resource_id=str(req.id))
         return {"id": req.id, "status": req.status}
 
     if req.is_high_impact:
-        token = payload.confirmation_token or ""
+        token = confirmation_token or ""
         if not verify_high_impact_token(user.id, tid, "CRITICAL_ACTION", token):
             raise HTTPException(status_code=400, detail="Token de confirmação de ação de alto impacto inválido.")
 
     req.status = "APPROVED"
     req.reviewed_by_user_id = user.id
-    req.review_notes = sanitize_text(payload.review_notes)
+    req.review_notes = sanitize_text(review_notes)
     req.reviewed_at = datetime.now(timezone.utc)
 
     data = json.loads(req.payload_json or "{}")
     exec_res: dict[str, Any] = {"approved": True}
-
     if req.action_type == "SOCIAL_PUBLISH" and "calendar_item_id" in data:
         cal_item = (
             db.query(EditorialCalendarItem)
@@ -2572,6 +2821,52 @@ def decide_approval_request(
     db.commit()
     record_audit_log(db, tenant_id=tid, user_id=user.id, actor=user.email, action="APPROVAL_APPROVED_AND_EXECUTED", resource_id=str(req.id))
     return {"id": req.id, "status": req.status, "execution_result": exec_res}
+
+
+@router.post("/approvals/batch-decide")
+def batch_decide_approval_requests(
+    payload: ApprovalBatchDecisionRequest,
+    user: User = Depends(require_roles("owner", "admin", "manager")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    tenant = _get_tenant_or_404(db, tid)
+    processed: list[dict[str, Any]] = []
+    for item in payload.items:
+        ref = item.item_id if item.item_kind == "APPROVAL_REQUEST" or str(item.item_id).startswith("cal-") else f"cal-{item.item_id}"
+        res = _decide_single_approval_item(
+            db,
+            tid=tid,
+            tenant=tenant,
+            user=user,
+            item_ref=ref,
+            decision=payload.decision,
+            review_notes=payload.review_notes,
+            confirmation_token=payload.confirmation_token,
+        )
+        processed.append(res)
+    return {"ok": True, "processed_count": len(processed), "items": processed}
+
+
+@router.post("/approvals/{req_id}/decide")
+def decide_approval_request(
+    req_id: str,
+    payload: ApprovalDecisionRequest,
+    user: User = Depends(require_roles("owner", "admin", "manager")),
+    db: Session = Depends(get_db),
+):
+    tid = get_active_tenant_id(user)
+    tenant = _get_tenant_or_404(db, tid)
+    return _decide_single_approval_item(
+        db,
+        tid=tid,
+        tenant=tenant,
+        user=user,
+        item_ref=req_id,
+        decision=payload.decision,
+        review_notes=payload.review_notes,
+        confirmation_token=payload.confirmation_token,
+    )
 
 
 # ==============================================================================
@@ -3203,20 +3498,23 @@ def content_factory_generate_batch(
 ):
     """Gera um lote de 30 publicações mensais multicanal na UNION Content Factory com controle de qualidade."""
     tid = get_active_tenant_id(user)
-    return generate_30_day_content_batch_service(
-        db,
-        tenant_id=tid,
-        company_name=payload.company_name,
-        niche=payload.niche,
-        target_audience=payload.target_audience,
-        count=payload.count,
-        business_unit_code=payload.business_unit_code,
-        utm_campaign=payload.utm_campaign,
-        focus_theme=payload.focus_theme,
-        replace_drafts=payload.replace_drafts,
-        persona_id=payload.persona_id,
-        campaign_id=payload.campaign_id,
-    )
+    try:
+        return generate_30_day_content_batch_service(
+            db,
+            tenant_id=tid,
+            company_name=payload.company_name,
+            niche=payload.niche,
+            target_audience=payload.target_audience,
+            count=payload.count,
+            business_unit_code=payload.business_unit_code,
+            utm_campaign=payload.utm_campaign,
+            focus_theme=payload.focus_theme,
+            replace_drafts=payload.replace_drafts,
+            persona_id=payload.persona_id,
+            campaign_id=payload.campaign_id,
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(ve))
 
 
 @router.delete("/content-factory/drafts")
@@ -4512,13 +4810,21 @@ def ai_engine_hub_generate_video(
 # ==============================================================================
 @router.get("/growth-os/command-center")
 def growth_os_command_center(
+    data_mode: str | None = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     from app.services.phase23_growth_platform import get_growth_command_center_service
 
     tid = get_active_tenant_id(user)
-    return get_growth_command_center_service(db, tenant_id=tid)
+    effective_mode = data_mode
+    if not effective_mode:
+        try:
+            prefs = json.loads(user.preferences_json or "{}")
+            effective_mode = prefs.get("data_mode") or "PRODUCTION"
+        except Exception:
+            effective_mode = "PRODUCTION"
+    return get_growth_command_center_service(db, tenant_id=tid, data_mode=effective_mode)
 
 
 @router.post("/growth-os/actions/decide")
@@ -4612,19 +4918,24 @@ def growth_os_save_onboarding_step(
 @router.post("/growth-os/ask-union")
 def growth_os_ask_union(
     payload: AskUnionRequest,
+    data_mode: str = "PRODUCTION",
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     from app.services.phase23_growth_platform import ask_union_copilot_service
 
     tid = get_active_tenant_id(user)
-    return ask_union_copilot_service(
-        db,
-        tenant_id=tid,
-        user=user,
-        prompt=payload.prompt,
-        auto_execute_safe=payload.auto_execute_safe,
-    )
+    try:
+        return ask_union_copilot_service(
+            db,
+            tenant_id=tid,
+            user=user,
+            prompt=payload.prompt,
+            auto_execute_safe=payload.auto_execute_safe,
+            data_mode=data_mode,
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ve))
 
 
 @router.post("/growth-os/ask-union/execute")

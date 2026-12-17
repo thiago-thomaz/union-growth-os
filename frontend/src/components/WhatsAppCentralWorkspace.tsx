@@ -321,16 +321,39 @@ export function WhatsAppCentralWorkspace({
     [templates]
   );
 
+  const [onlyValidPhoneContacts, setOnlyValidPhoneContacts] = useState(true);
+
   const filteredContacts = useMemo(() => {
     const term = contactSearch.trim().toLowerCase();
-    if (!term) return contacts;
-    return contacts.filter(
-      (c) =>
+    return contacts.filter((c) => {
+      const hasValid = c.has_valid_phone !== undefined ? Boolean(c.has_valid_phone) : Boolean(c.phone_e164 || c.phone_valid);
+      if (onlyValidPhoneContacts && !hasValid) return false;
+      if (!term) return true;
+      return (
         String(c.business_name || "").toLowerCase().includes(term) ||
         String(c.phone_e164 || c.phone_original || "").toLowerCase().includes(term) ||
         String(c.city || "").toLowerCase().includes(term)
-    );
-  }, [contacts, contactSearch]);
+      );
+    });
+  }, [contacts, contactSearch, onlyValidPhoneContacts]);
+
+  const { eligibleContacts, pendingConsentContacts, blockedContacts } = useMemo(() => {
+    const eligible: any[] = [];
+    const pending: any[] = [];
+    const blocked: any[] = [];
+    for (const c of filteredContacts) {
+      const hasPhone = c.has_valid_phone !== undefined ? Boolean(c.has_valid_phone) : Boolean(c.phone_e164 || c.phone_valid);
+      const optOut = c.whatsapp_status === "OPT_OUT" || c.status === "OPT_OUT";
+      if (!hasPhone || optOut) {
+        blocked.push(c);
+      } else if (c.eligible_for_whatsapp || c.whatsapp_status === "CONSENT_RECORDED") {
+        eligible.push(c);
+      } else {
+        pending.push(c);
+      }
+    }
+    return { eligibleContacts: eligible, pendingConsentContacts: pending, blockedContacts: blocked };
+  }, [filteredContacts]);
 
   const selectedSelectValue = useMemo(() => {
     if (!selectedLeadId) return "";
@@ -468,11 +491,11 @@ export function WhatsAppCentralWorkspace({
   const canExecuteSend = Boolean(leadDetail && phoneIsValid && hasConsent && messageValid);
 
   const previewWaUrl = useMemo(() => {
-    if (!leadDetail?.phone_e164 || !messageText.trim()) return "";
+    if (!phoneIsValid || !hasConsent || !leadDetail?.phone_e164 || !messageText.trim()) return "";
     const digits = String(leadDetail.phone_e164).replace(/\D/g, "");
     if (digits.length < 8) return "";
     return `https://wa.me/${digits}?text=${encodeURIComponent(messageText.trim())}`;
-  }, [leadDetail?.phone_e164, messageText]);
+  }, [phoneIsValid, hasConsent, leadDetail?.phone_e164, messageText]);
 
   // PASSO 4 — Abrir WhatsApp (Modo Assistido), Enviar via Evolution API ou Enviar pela API Oficial Meta
   const handleExecuteWhatsAppAction = async (modeOverride?: "MANUAL" | "EVOLUTION" | "OFFICIAL") => {
@@ -1184,14 +1207,24 @@ export function WhatsAppCentralWorkspace({
                   </form>
                 )}
 
-                <input
-                  type="text"
-                  aria-label="Filtrar contato por nome, cidade ou telefone"
-                  value={contactSearch}
-                  onChange={(e) => setContactSearch(e.target.value)}
-                  placeholder="Filtrar contato por nome, telefone ou cidade..."
-                  className="w-full min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
-                />
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <input
+                    type="text"
+                    aria-label="Filtrar contato por nome, cidade ou telefone"
+                    value={contactSearch}
+                    onChange={(e) => setContactSearch(e.target.value)}
+                    placeholder="Filtrar contato por nome, telefone ou cidade..."
+                    className="flex-1 min-h-[38px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
+                  />
+                  <label className="inline-flex items-center gap-1.5 text-xs text-[var(--ug-text-secondary)] cursor-pointer shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={onlyValidPhoneContacts}
+                      onChange={(e) => setOnlyValidPhoneContacts(e.target.checked)}
+                    />
+                    <span>Apenas com telefone válido</span>
+                  </label>
+                </div>
                 <select
                   aria-label="Selecionar contato para WhatsApp"
                   value={selectedSelectValue}
@@ -1199,12 +1232,34 @@ export function WhatsAppCentralWorkspace({
                   onChange={(e) => handleSelectContact(e.target.value)}
                   className="w-full min-h-[40px] px-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]"
                 >
-                  <option value="">Escolha um contato ({filteredContacts.length} disponíveis)...</option>
-                  {filteredContacts.map((c) => (
-                    <option key={c.contact_key} value={c.contact_key}>
-                      {c.business_name} • {c.phone_e164 || c.phone_original || "Sem telefone"} [{c.source_table === "CRM" ? "CRM" : "Prospecção"}]
-                    </option>
-                  ))}
+                  <option value="">Escolha um contato apto ({filteredContacts.length} visíveis)...</option>
+                  {eligibleContacts.length > 0 && (
+                    <optgroup label={`Prontos para WhatsApp (${eligibleContacts.length})`}>
+                      {eligibleContacts.map((c) => (
+                        <option key={c.contact_key} value={c.contact_key}>
+                          {c.business_name} • {c.phone_e164 || c.phone_original} • Autorizado LGPD [{c.source_table === "CRM" ? "CRM" : "Prospecção"}]
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {pendingConsentContacts.length > 0 && (
+                    <optgroup label={`Telefone válido — pendente consentimento LGPD (${pendingConsentContacts.length})`}>
+                      {pendingConsentContacts.map((c) => (
+                        <option key={c.contact_key} value={c.contact_key}>
+                          {c.business_name} • {c.phone_e164 || c.phone_original} • Registrar LGPD [{c.source_table === "CRM" ? "CRM" : "Prospecção"}]
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {blockedContacts.length > 0 && (
+                    <optgroup label={`Bloqueados / Sem telefone ou Opt-out (${blockedContacts.length})`}>
+                      {blockedContacts.map((c) => (
+                        <option key={c.contact_key} value={c.contact_key} disabled>
+                          {c.business_name} • {c.eligibility_reason || "Sem telefone / Opt-out"} [{c.source_table === "CRM" ? "CRM" : "Prospecção"}]
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
 
                 {leadDetail && (

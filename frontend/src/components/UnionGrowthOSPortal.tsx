@@ -41,6 +41,9 @@ import {
   PRIMARY_AREAS,
   getAreaForView,
   getResourceMeta,
+  VIEW_TO_PATH,
+  getViewFromPath,
+  getPageTitleForView,
 } from "@/lib/navigation";
 import {
   ModalShell,
@@ -197,6 +200,10 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
   const normalizedInitialView: MenuId =
     initialView === "dashboard" ? "overview" : initialView || "overview";
   const [activeMenu, setActiveMenu] = useState<MenuId>(normalizedInitialView);
+  const activeMenuRef = useRef<MenuId>(normalizedInitialView);
+  useEffect(() => {
+    activeMenuRef.current = activeMenu;
+  }, [activeMenu]);
   const [loading, setLoading] = useState(false);
   const [toastState, setToastState] = useState<{ message: string; tone: ToastTone }>({
     message: "",
@@ -207,7 +214,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
   // FASE 22 — UX/UI Navigation, Theme, Command Center, Onboarding, Help & Table Filters
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [expandedArea, setExpandedArea] = useState<AreaId | null>(normalizedInitialView === "settings" ? "gestao" : "inicio");
+  const [expandedArea, setExpandedArea] = useState<AreaId | null>(() => getAreaForView(normalizedInitialView));
   const [themeMode, setThemeMode] = useState<"dark" | "light">("dark");
   const [themeReady, setThemeReady] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
@@ -278,6 +285,9 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
 
   // FASE 29 — Controles Globais Reais (Modo Produção vs Simulação, Período Backend, Deep-Link Configurações)
   const [dataMode, setDataMode] = useState<"PRODUCTION" | "SIMULATION">("PRODUCTION");
+  const [simConfirmOpen, setSimConfirmOpen] = useState(false);
+  const [p0DismissedUntil, setP0DismissedUntil] = useState<string | null>(null);
+  const domainLoadedRef = useRef<Set<string>>(new Set());
   const [homePeriod, setHomePeriod] = useState<"7D" | "30D" | "ALL">("ALL");
   const [settingsInitialTab, setSettingsInitialTab] = useState<"workspace" | "connections" | "ai_costs" | "team_security">("workspace");
   const [settingsFocusProvider, setSettingsFocusProvider] = useState<string>("");
@@ -294,13 +304,13 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
   const [agencyClientName, setAgencyClientName] = useState("");
   const [agencyBrandName, setAgencyBrandName] = useState("");
   const [agencyPlanTier, setAgencyPlanTier] = useState("PRO");
-  const [agencyRetainer, setAgencyRetainer] = useState("2900");
+  const [agencyRetainer, setAgencyRetainer] = useState("");
 
   // CEO Goal Form
   const [goalTitle, setGoalTitle] = useState("");
   const [goalPeriod, setGoalPeriod] = useState("MONTHLY");
   const [goalMetric, setGoalMetric] = useState("MRR");
-  const [goalTarget, setGoalTarget] = useState("200000");
+  const [goalTarget, setGoalTarget] = useState("");
 
   // Marketing Forms
   const [personaName, setPersonaName] = useState("");
@@ -309,64 +319,64 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
   const [campName, setCampName] = useState("");
   const [campType, setCampType] = useState("ACQUISITION");
   const [campChannel, setCampChannel] = useState("Organic SEO + LinkedIn");
-  const [campBudget, setCampBudget] = useState("5000");
+  const [campBudget, setCampBudget] = useState("");
 
   // SEO Forms
-  const [seoUrlInput, setSeoUrlInput] = useState("https://example.com");
-  const [seoKwInput, setSeoKwInput] = useState("automação de marketing com inteligência artificial");
-  const [seoTopicInput, setSeoTopicInput] = useState("Como Escalar Vendas B2B com IA e SEO");
+  const [seoUrlInput, setSeoUrlInput] = useState("");
+  const [seoKwInput, setSeoKwInput] = useState("");
+  const [seoTopicInput, setSeoTopicInput] = useState("");
 
   // Creative Form
-  const [creativeTitle, setCreativeTitle] = useState("Campanha Executiva Q4");
+  const [creativeTitle, setCreativeTitle] = useState("");
   const [creativeType, setCreativeType] = useState("CAROUSEL");
-  const [creativeHeadline, setCreativeHeadline] = useState("Cresça com 12 Agentes de IA Trabalhando 24/7");
-  const [creativeCta, setCreativeCta] = useState("Solicitar Diagnóstico");
+  const [creativeHeadline, setCreativeHeadline] = useState("");
+  const [creativeCta, setCreativeCta] = useState("");
 
   // Copywriter Form
-  const [copyTitle, setCopyTitle] = useState("Oferta Principal SaaS");
+  const [copyTitle, setCopyTitle] = useState("");
   const [copyType, setCopyType] = useState("LANDING_PAGE");
   const [copyFramework, setCopyFramework] = useState("AIDA");
-  const [copyOffer, setCopyOffer] = useState("Union Growth OS Enterprise");
-  const [copyBenefit, setCopyBenefit] = useState("reduzir custos manuais e dobrar a geração de leads qualificados");
+  const [copyOffer, setCopyOffer] = useState("");
+  const [copyBenefit, setCopyBenefit] = useState("");
 
   // Growth Experiment Form
   const [expTitle, setExpTitle] = useState("");
   const [expChannel, setExpChannel] = useState("Landing Page");
   const [expHyp, setExpHyp] = useState("");
-  const [expObj, setExpObj] = useState("Aumentar conversão de leads");
+  const [expObj, setExpObj] = useState("");
 
   // CRM & Commercial Forms
   const [leadName, setLeadName] = useState("");
   const [leadEmail, setLeadEmail] = useState("");
   const [leadPhone, setLeadPhone] = useState("");
   const [leadCompany, setLeadCompany] = useState("");
-  const [leadValue, setLeadValue] = useState("15000");
+  const [leadValue, setLeadValue] = useState("");
 
   const [dealTitle, setDealTitle] = useState("");
-  const [dealValue, setDealValue] = useState("25000");
-  const [dealStage, setDealStage] = useState("PROPOSAL");
+  const [dealValue, setDealValue] = useState("");
+  const [dealStage, setDealStage] = useState("NEW_LEAD");
 
   // Finance Form
   const [finType, setFinType] = useState("REVENUE");
-  const [finAmount, setFinAmount] = useState("12000");
-  const [finDesc, setFinDesc] = useState("Novo contrato mensal fechado");
+  const [finAmount, setFinAmount] = useState("");
+  const [finDesc, setFinDesc] = useState("");
   const [finOrigin, setFinOrigin] = useState("REAL");
 
   // CS Form
   const [csName, setCsName] = useState("");
   const [csEmail, setCsEmail] = useState("");
-  const [csNps, setCsNps] = useState("9");
+  const [csNps, setCsNps] = useState("");
   const [csText, setCsText] = useState("");
 
   // Competitor Form
   const [compName, setCompName] = useState("");
-  const [compUrl, setCompUrl] = useState("https://example.org");
+  const [compUrl, setCompUrl] = useState("");
 
   // Calendar Form
   const [calTitle, setCalTitle] = useState("");
   const [calPlatform, setCalPlatform] = useState("instagram");
   const [calFormat, setCalFormat] = useState("CAROUSEL");
-  const [calDate, setCalDate] = useState("2026-11-20 12:30");
+  const [calDate, setCalDate] = useState("");
 
   // Integration Credentials Input per provider (suporte multi-campo real)
   const [credInputs, setCredInputs] = useState<Record<string, string>>({});
@@ -388,13 +398,13 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
   const [aiHubSubmenu, setAiHubSubmenu] = useState<string>("dashboard_ai");
   const [aiKeyInputs, setAiKeyInputs] = useState<Record<string, string>>({});
   const [aiEndpointInputs, setAiEndpointInputs] = useState<Record<string, string>>({});
-  const [aiGenTopic, setAiGenTopic] = useState("Campanha de Agentes de IA e Automação Comercial B2B");
+  const [aiGenTopic, setAiGenTopic] = useState("");
   const [aiGenPlatform, setAiGenPlatform] = useState("Multi-Channel (LinkedIn, Instagram & SEO)");
   const [aiGenMode, setAiGenMode] = useState("FULL_CAMPAIGN");
   const [aiPieceType, setAiPieceType] = useState("ALL");
-  const [aiImgPrompt, setAiImgPrompt] = useState("Dashboard executivo futurista de Inteligência Artificial B2B");
+  const [aiImgPrompt, setAiImgPrompt] = useState("");
   const [aiImgMode, setAiImgMode] = useState("PROMPT_ONLY");
-  const [aiVidPrompt, setAiVidPrompt] = useState("Como automatizar o funil comercial da sua empresa com IA");
+  const [aiVidPrompt, setAiVidPrompt] = useState("");
   const [aiVidStage, setAiVidStage] = useState("SCRIPT_AND_STORYBOARD");
   const [aiGenLoading, setAiGenLoading] = useState(false);
   const [aiGenResult, setAiGenResult] = useState<any>(null);
@@ -499,12 +509,81 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
     setPropProblem("");
   }, []);
 
+  const ensureDomainLoaded = useCallback(
+    async (viewId: MenuId, force = false) => {
+      if (!token) return;
+      const qp = `period=${encodeURIComponent(homePeriod)}&data_mode=${encodeURIComponent(dataMode)}`;
+      const fetchIf = (domainKey: string, fn: () => Promise<void>) => {
+        if (!force && domainLoadedRef.current.has(domainKey)) return Promise.resolve();
+        domainLoadedRef.current.add(domainKey);
+        return fn().catch(() => {
+          domainLoadedRef.current.delete(domainKey);
+        });
+      };
+      const tasks: Array<Promise<void>> = [];
+      if (viewId === "crm" || viewId === "commercial" || viewId === "my_work") {
+        tasks.push(fetchIf("crm", async () => setCrmData(await apiFetch(`/api/v1/crm/overview?${qp}`))));
+        tasks.push(fetchIf("revenue", async () => setRevenueIntel(await apiFetch("/api/v1/growth-os/revenue-intelligence"))));
+      }
+      if (viewId === "marketing" || viewId === "social" || viewId === "calendar" || viewId === "content_factory") {
+        tasks.push(fetchIf("marketing", async () => setMarketingData(await apiFetch("/api/v1/marketing/overview"))));
+      }
+      if (viewId === "social" || viewId === "calendar") {
+        tasks.push(fetchIf("social", async () => setCalendarData(await apiFetch("/api/v1/social/calendar"))));
+      }
+      if (viewId === "content_factory" || viewId === "social" || viewId === "overview") {
+        tasks.push(fetchIf("content_factory", async () => setContentFactoryItems((await apiFetch("/api/v1/content-factory/items")) || [])));
+      }
+      if (viewId === "seo") {
+        tasks.push(fetchIf("seo", async () => setSeoData(await apiFetch("/api/v1/seo/overview"))));
+      }
+      if (viewId === "creative" || viewId === "copywriter" || viewId === "growth") {
+        tasks.push(fetchIf("creative", async () => setCreativeData(await apiFetch("/api/v1/creative/assets"))));
+        tasks.push(fetchIf("copywriter", async () => setCopyData(await apiFetch("/api/v1/copywriter/items"))));
+        tasks.push(fetchIf("growth", async () => setGrowthData(await apiFetch("/api/v1/growth/experiments"))));
+      }
+      if (viewId === "finance") {
+        tasks.push(fetchIf("finance", async () => setFinanceData(await apiFetch(`/api/v1/finance/overview?${qp}`))));
+      }
+      if (viewId === "reports") {
+        tasks.push(fetchIf("reports", async () => setReportsData(await apiFetch("/api/v1/reports/executive"))));
+        tasks.push(fetchIf("attr", async () => setAnalyticsAttrData(await apiFetch("/api/v1/growth-os/analytics-attribution"))));
+      }
+      if (viewId === "cs") {
+        tasks.push(fetchIf("cs", async () => setCsData(await apiFetch("/api/v1/customer-success/overview"))));
+      }
+      if (viewId === "competitors") {
+        tasks.push(fetchIf("competitors", async () => setCompetitorsData(await apiFetch("/api/v1/competitors"))));
+      }
+      if (viewId === "multibusiness") {
+        tasks.push(fetchIf("multibusiness", async () => setMbDashboard(await apiFetch(`/api/v1/commercial/multibusiness-dashboard?unit=${selectedUnit}`))));
+      }
+      if (viewId === "ceo" || viewId === "ceo_plan" || viewId === "operational247" || viewId === "pilot7d" || viewId === "automations") {
+        tasks.push(fetchIf("ceo", async () => setCeoData(await apiFetch("/api/v1/ceo/briefings"))));
+        tasks.push(fetchIf("automations", async () => setAutomationsData(await apiFetch("/api/v1/automations"))));
+        tasks.push(fetchIf("opDash", async () => setOpDashboard(await apiFetch("/api/v1/system/operational-dashboard"))));
+      }
+      if (viewId === "settings" || viewId === "integrations") {
+        tasks.push(fetchIf("plans", async () => setPlansOverview(await apiFetch("/api/v1/plans/overview"))));
+        tasks.push(fetchIf("rCosts", async () => setResourceCosts(await apiFetch("/api/v1/system/resource-costs"))));
+      }
+      if (viewId === "audit") {
+        tasks.push(fetchIf("audit", async () => setAuditData(await apiFetch(`/api/v1/audit-logs?data_mode=${encodeURIComponent(dataMode)}`))));
+      }
+      if (tasks.length > 0) {
+        await Promise.allSettled(tasks);
+      }
+    },
+    [token, apiFetch, homePeriod, dataMode, selectedUnit]
+  );
+
   const loadAllActiveData = useCallback(async () => {
     if (!token) return;
     const seq = ++loadSeqRef.current;
+    domainLoadedRef.current.clear();
     setLoading(true);
     try {
-      // Fase 26: Carrega Bootstrap Executivo Consolidado em 1 única chamada rápida (< 1s)
+      // Carregamento inicial enxuto (6 chamadas críticas em vez de 28)
       const qp = `period=${encodeURIComponent(homePeriod)}&data_mode=${encodeURIComponent(dataMode)}`;
       const boot = await apiFetch(`/api/v1/growth-os/bootstrap?${qp}`).catch(() => null);
       const me = boot?.me ?? (await apiFetch("/api/v1/auth/me"));
@@ -516,6 +595,11 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
       if (loadSeqRef.current !== seq) return;
       if (verRes) setVersionInfo(verRes);
       setMeData(me);
+      if (me?.user?.data_mode === "PRODUCTION" || me?.user?.data_mode === "SIMULATION") {
+        setDataMode(me.user.data_mode);
+        if (typeof window !== "undefined") localStorage.setItem("ug_data_mode", me.user.data_mode);
+      }
+      setP0DismissedUntil(me?.user?.dismissed_p0_until || null);
       setEditCompanyName(me?.active_tenant?.name || "");
       setEditBrandName(me?.active_tenant?.brand_name || "");
       setEditDomain(me?.active_tenant?.domain || "");
@@ -544,100 +628,33 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
       if (cmdRes) setCommandCenterData(cmdRes);
       if (actRes) setActivationData(actRes);
 
-      const results = await Promise.allSettled([
+      const coreResults = await Promise.allSettled([
         apiFetch("/api/v1/agents"),
-        apiFetch("/api/v1/ceo/briefings"),
-        apiFetch("/api/v1/marketing/overview"),
-        apiFetch("/api/v1/seo/overview"),
-        apiFetch("/api/v1/social/calendar"),
-        apiFetch("/api/v1/creative/assets"),
-        apiFetch("/api/v1/copywriter/items"),
-        apiFetch("/api/v1/growth/experiments"),
-        apiFetch(`/api/v1/crm/overview?${qp}`),
-        apiFetch("/api/v1/competitors"),
-        apiFetch(`/api/v1/finance/overview?${qp}`),
-        apiFetch("/api/v1/customer-success/overview"),
-        apiFetch("/api/v1/automations"),
         apiFetch("/api/v1/approvals"),
-        apiFetch("/api/v1/reports/executive"),
         apiFetch("/api/v1/integrations"),
-        apiFetch(`/api/v1/audit-logs?data_mode=${encodeURIComponent(dataMode)}`),
-        apiFetch("/api/v1/content-factory/items"),
-        apiFetch("/api/v1/system/operational-dashboard"),
         apiFetch("/api/v1/system/alerts"),
-        apiFetch("/api/v1/system/resource-costs"),
-        apiFetch(`/api/v1/commercial/multibusiness-dashboard?unit=${selectedUnit}`),
         apiFetch("/api/v1/ai-engines/config"),
-        apiFetch("/api/v1/system/pilot-7-days"),
-        apiFetch("/api/v1/growth-os/analytics-attribution"),
-        apiFetch("/api/v1/plans/overview"),
-        apiFetch("/api/v1/growth-os/revenue-intelligence"),
       ]);
       if (loadSeqRef.current !== seq) return;
-      const val = (idx: number, fallback?: any) =>
-        results[idx]?.status === "fulfilled" ? (results[idx] as PromiseFulfilledResult<any>).value : fallback;
-      const [
-        ag,
-        ceo,
-        mkt,
-        seo,
-        cal,
-        cre,
-        cp,
-        gr,
-        crm,
-        comp,
-        fin,
-        cs,
-        auto,
-        app,
-        rep,
-        intg,
-        aud,
-        cfItems,
-        opDash,
-        sAlerts,
-        rCosts,
-        mbDash,
-        aiCfg,
-        pilotRes,
-        attrRes,
-        plRes,
-        revRes,
-      ] = results.map((_, idx) => val(idx, undefined));
+      const val = (idx: number) =>
+        coreResults[idx]?.status === "fulfilled" ? (coreResults[idx] as PromiseFulfilledResult<any>).value : undefined;
+      const ag = val(0);
+      const app = val(1);
+      const intg = val(2);
+      const sAlerts = val(3);
+      const aiCfg = val(4);
 
       if (ag !== undefined) setAgentsData(ag);
-      if (ceo !== undefined) setCeoData(ceo);
-      if (mkt !== undefined) setMarketingData(mkt);
-      if (seo !== undefined) setSeoData(seo);
-      if (cal !== undefined) setCalendarData(cal);
-      if (cre !== undefined) setCreativeData(cre);
-      if (cp !== undefined) setCopyData(cp);
-      if (gr !== undefined) setGrowthData(gr);
-      if (crm !== undefined) setCrmData(crm);
-      if (comp !== undefined) setCompetitorsData(comp);
-      if (fin !== undefined) setFinanceData(fin);
-      if (cs !== undefined) setCsData(cs);
-      if (auto !== undefined) setAutomationsData(auto);
       if (app !== undefined) setApprovalsData(app);
-      if (rep !== undefined) setReportsData(rep);
       if (intg !== undefined) setIntegrationsData(intg);
-      if (aud !== undefined) setAuditData(aud);
-      if (cfItems !== undefined) setContentFactoryItems(cfItems || []);
-      if (opDash !== undefined) setOpDashboard(opDash);
       if (sAlerts !== undefined) setSystemAlerts(sAlerts || []);
-      if (rCosts !== undefined) setResourceCosts(rCosts);
-      if (mbDash !== undefined) setMbDashboard(mbDash);
       if (aiCfg !== undefined) setAiEnginesConfig(aiCfg);
-      if (pilotRes) setPilotData(pilotRes);
-      if (attrRes) setAnalyticsAttrData(attrRes);
-      if (plRes) setPlansOverview(plRes);
-      if (revRes) setRevenueIntel(revRes);
 
-      const coreFailures = results.slice(0, 17).filter((r) => r.status === "rejected").length;
+      const coreFailures = coreResults.filter((r) => r.status === "rejected").length;
       if (coreFailures > 0) {
-        showNotice(`Sincronização parcial (${coreFailures} módulo(s) em retry no próximo refresh).`);
+        showNotice(`Sincronização parcial (${coreFailures} serviço(s) em retry no próximo refresh).`);
       }
+      void ensureDomainLoaded(activeMenuRef.current, true);
     } catch (err: any) {
       if (loadSeqRef.current === seq) {
         showNotice(err.message || "Falha ao carregar dados");
@@ -647,7 +664,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
         setLoading(false);
       }
     }
-  }, [token, apiFetch, selectedUnit, homePeriod, dataMode]);
+  }, [token, apiFetch, homePeriod, dataMode, ensureDomainLoaded, showNotice]);
 
   const reloadDomains = useCallback(
     async (domains: string[]) => {
@@ -749,22 +766,25 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
     setThemeReady(true);
     const savedOb = localStorage.getItem("ug_onboarding_dismissed");
     if (savedOb === "1") setOnboardingDismissed(true);
-    const savedDataMode = localStorage.getItem("ug_data_mode");
-    if (savedDataMode === "SIMULATION" || savedDataMode === "PRODUCTION") {
-      setDataMode(savedDataMode);
-    }
     const curPath = window.location.pathname.replace(/\/+$/, "") || "/";
-    if (!initialView && curPath === "/configuracoes") {
-      setActiveMenu("settings");
-      setExpandedArea("gestao");
-    } else if (curPath === "/dashboard" || curPath === "/dashboard-executivo") {
+    if (curPath === "/dashboard" || curPath === "/dashboard-executivo") {
       setActiveMenu("overview");
       setExpandedArea("inicio");
-      window.history.replaceState(null, "", "/visao-geral");
-    } else if (!initialView && curPath === "/visao-geral") {
-      setActiveMenu("overview");
-      setExpandedArea("inicio");
+      window.history.replaceState({ view: "overview" }, "", "/visao-geral");
+    } else if (!initialView) {
+      const fromUrl = getViewFromPath(curPath);
+      if (fromUrl) {
+        setActiveMenu(fromUrl);
+        setExpandedArea(getAreaForView(fromUrl));
+      }
     }
+    const onPopState = () => {
+      const fromUrl = getViewFromPath(window.location.pathname) || normalizedInitialView;
+      setActiveMenu(fromUrl);
+      setExpandedArea(getAreaForView(fromUrl));
+      void ensureDomainLoaded(fromUrl);
+    };
+    window.addEventListener("popstate", onPopState);
     try {
       const fav = JSON.parse(localStorage.getItem("ug_favorites") || "null");
       if (Array.isArray(fav)) setFavoriteIds(fav);
@@ -773,7 +793,30 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
     } catch {
       // ignore corrupted local preferences
     }
+    return () => window.removeEventListener("popstate", onPopState);
   }, []);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.title = getPageTitleForView(activeMenu, meData?.active_tenant?.brand_name);
+  }, [activeMenu, meData?.active_tenant?.brand_name]);
+
+  useEffect(() => {
+    if (token) {
+      void ensureDomainLoaded(activeMenu);
+    }
+  }, [token, activeMenu, ensureDomainLoaded]);
+
+  useEffect(() => {
+    if (token && commandOpen) {
+      void Promise.allSettled([
+        ensureDomainLoaded("crm"),
+        ensureDomainLoaded("marketing"),
+        ensureDomainLoaded("multibusiness"),
+        ensureDomainLoaded("content_factory"),
+      ]);
+    }
+  }, [token, commandOpen, ensureDomainLoaded]);
 
   useEffect(() => {
     if (typeof document === "undefined" || !themeReady) return;
@@ -805,75 +848,55 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
     }
   }, [token, activeTenantId, loadAllActiveData]);
 
-  // Sincroniza automaticamente campos de Marketing (SEO, Criativos, Copy A/B e Fábrica) ao trocar de empresa sem vazar dados entre tenants
+  // Sincroniza e limpa formulários de Marketing (SEO, Criativos, Copy A/B) ao trocar de empresa sem vazar ou preencher dados fictícios
   useEffect(() => {
     const activeT = meData?.active_tenant;
     if (!activeT?.id) return;
     if (activeTenantId && activeT.id !== activeTenantId) return;
-    const brand = activeT.brand_name || activeT.name || "Sua Marca";
-    const domain = activeT.domain || "";
-    const niche = activeT.niche || "";
-    const personas = marketingData?.personas || [];
-    const latestPersona = personas.length > 0 ? personas[personas.length - 1] : null;
-    const aud = latestPersona?.name || activeT.target_audience || "Público-Alvo";
-    const offer = latestPersona?.value_proposition || niche || brand;
-
     if (lastSyncedTenantId !== activeT.id) {
       setLastSyncedTenantId(activeT.id);
       setPersonaName("");
       setPersonaRole("Decisor");
       setPersonaVP("");
-      setSeoUrlInput(domain || "");
-      setSeoKwInput(niche || "");
-      setSeoTopicInput(niche ? `Guia Completo: ${niche} — ${brand}` : "");
-      setCreativeTitle(`Divulgação ${brand}`);
-      setCreativeHeadline(`${brand} para ${aud}`);
-      setCreativeCta(domain ? `Acesse ${domain}` : `Conhecer ${brand}`);
-      setCopyTitle(`Convite Principal — ${brand}`);
-      setCopyOffer(brand);
-      setCopyBenefit(offer);
-      setCfFocusTheme(latestPersona?.value_proposition || "");
-    } else if (latestPersona?.value_proposition && !cfFocusTheme) {
-      setCfFocusTheme(latestPersona.value_proposition);
+      setSeoUrlInput("");
+      setSeoKwInput("");
+      setSeoTopicInput("");
+      setCreativeTitle("");
+      setCreativeHeadline("");
+      setCreativeCta("");
+      setCopyTitle("");
+      setCopyOffer("");
+      setCopyBenefit("");
+      setCfFocusTheme("");
     }
-  }, [meData?.active_tenant, marketingData?.personas, activeTenantId, lastSyncedTenantId, cfFocusTheme]);
+  }, [meData?.active_tenant, activeTenantId, lastSyncedTenantId]);
 
-  const navigateTo = useCallback((viewId: LegacyMenuId) => {
-    const normalized: LegacyMenuId =
-      viewId === "calendar" ? "social" : viewId === "dashboard" ? "overview" : viewId;
-    setActiveMenu(normalized);
-    setMobileMenuOpen(false);
-    setProfileMenuOpen(false);
-    setNotificationsOpen(false);
-    const area = getAreaForView(normalized);
-    setExpandedArea(area);
-    if (typeof window !== "undefined") {
-      const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
-      if (normalized === "settings" && currentPath !== "/configuracoes") {
-        window.history.replaceState(null, "", "/configuracoes");
-      } else if (
-        normalized === "overview" &&
-        currentPath !== "/" &&
-        currentPath !== "/visao-geral"
-      ) {
-        window.history.replaceState(null, "", "/visao-geral");
-      } else if (
-        normalized !== "settings" &&
-        normalized !== "overview" &&
-        (currentPath === "/configuracoes" ||
-          currentPath === "/visao-geral" ||
-          currentPath === "/dashboard" ||
-          currentPath === "/dashboard-executivo")
-      ) {
-        window.history.replaceState(null, "", "/");
+  const navigateTo = useCallback(
+    (viewId: LegacyMenuId) => {
+      const normalized: LegacyMenuId =
+        viewId === "calendar" ? "social" : viewId === "dashboard" ? "overview" : viewId;
+      setActiveMenu(normalized);
+      setMobileMenuOpen(false);
+      setProfileMenuOpen(false);
+      setNotificationsOpen(false);
+      const area = getAreaForView(normalized);
+      setExpandedArea(area);
+      if (typeof window !== "undefined") {
+        const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
+        const targetPath = VIEW_TO_PATH[normalized] || "/visao-geral";
+        if (currentPath !== targetPath) {
+          window.history.pushState({ view: normalized }, "", targetPath);
+        }
       }
-    }
-    setRecentIds((prev) => {
-      const next = [normalized, ...prev.filter((x) => x !== normalized)].slice(0, 8);
-      if (typeof window !== "undefined") localStorage.setItem("ug_recents", JSON.stringify(next));
-      return next;
-    });
-  }, []);
+      void ensureDomainLoaded(normalized);
+      setRecentIds((prev) => {
+        const next = [normalized, ...prev.filter((x) => x !== normalized)].slice(0, 8);
+        if (typeof window !== "undefined") localStorage.setItem("ug_recents", JSON.stringify(next));
+        return next;
+      });
+    },
+    [ensureDomainLoaded]
+  );
 
   const openSettingsAt = useCallback(
     (tab: "workspace" | "connections" | "ai_costs" | "team_security", focusProvider = "") => {
@@ -949,19 +972,31 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
   const currentAreaId = getAreaForView(activeMenu);
   const currentAreaConfig = PRIMARY_AREAS.find((a) => a.id === currentAreaId);
   const currentResourceMeta = getResourceMeta(activeMenu);
+  const isP0Active = useMemo(() => {
+    if (!meData?.user?.must_change_password) return false;
+    if (!p0DismissedUntil) return true;
+    const untilTs = new Date(p0DismissedUntil).getTime();
+    return Number.isNaN(untilTs) || untilTs <= Date.now();
+  }, [meData?.user?.must_change_password, p0DismissedUntil]);
+
   const pendingWorkCount = useMemo(
     () =>
-      (approvalsData || []).filter((a: any) => a.status === "PENDING").length +
-      (systemAlerts || []).filter((a: any) => !a.is_resolved && a.status !== "RESOLVED").length,
-    [approvalsData, systemAlerts]
+      (approvalsData || []).filter((a: any) =>
+        ["PENDING", "AWAITING_APPROVAL", "PENDING_REVIEW"].includes(String(a.status || "").toUpperCase())
+      ).length +
+      (systemAlerts || []).filter((a: any) => !a.is_resolved && a.status !== "RESOLVED").length +
+      (isP0Active ? 1 : 0),
+    [approvalsData, systemAlerts, isP0Active]
   );
 
+  const meLoaded = Boolean(meData?.user);
   const cleanFullName = useMemo(
-    () => String(meData?.user?.full_name || "Executivo").split(/\s+[—–]\s+/)[0].trim(),
+    () => (meData?.user?.full_name ? String(meData.user.full_name).split(/\s+[—–]\s+/)[0].trim() : ""),
     [meData?.user?.full_name]
   );
 
   const userInitials = useMemo(() => {
+    if (!cleanFullName) return "";
     const parts = cleanFullName.replace(/[^\p{L}\s]/gu, " ").trim().split(/\s+/).filter(Boolean);
     if (parts.length === 0) return "UG";
     if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
@@ -1164,7 +1199,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
               <div className="text-sm font-semibold tracking-tight text-[var(--ug-text-primary)]">
                 UNION GROWTH OS
               </div>
-              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.14.0"} • Central Executiva</div>
+              <div className="text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.15.0"} • Central Executiva</div>
             </div>
           </div>
           <button
@@ -1249,12 +1284,17 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                 </p>
               </div>
 
-              <div className="flex gap-1.5 mb-5 bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] p-1 rounded-xl">
+              <div role="tablist" aria-label="Modo de autenticação" className="flex gap-1.5 mb-5 bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] p-1 rounded-xl">
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected={authMode === "login"}
                   onClick={() => {
                     setAuthMode("login");
+                    setPassword("");
+                    setShowPassword(false);
                     setAuthError("");
+                    setForgotFeedback("");
                   }}
                   className={`flex-1 min-h-[36px] py-2 text-xs font-semibold rounded-lg transition ${authMode === "login" ? "bg-indigo-600 text-white shadow-sm" : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
                     }`}
@@ -1263,9 +1303,14 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                 </button>
                 <button
                   type="button"
+                  role="tab"
+                  aria-selected={authMode === "register"}
                   onClick={() => {
                     setAuthMode("register");
+                    setPassword("");
+                    setShowPassword(false);
                     setAuthError("");
+                    setForgotFeedback("");
                   }}
                   className={`flex-1 min-h-[36px] py-2 text-xs font-semibold rounded-lg transition ${authMode === "register" ? "bg-indigo-600 text-white shadow-sm" : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
                     }`}
@@ -1280,7 +1325,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                 </div>
               )}
 
-              <form onSubmit={handleAuthSubmit} className="space-y-4">
+              <form method="post" onSubmit={handleAuthSubmit} className="space-y-4">
                 {authMode === "register" && (
                   <>
                     <div>
@@ -1347,6 +1392,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                       type={showPassword ? "text" : "password"}
                       autoComplete={authMode === "login" ? "current-password" : "new-password"}
                       required
+                      minLength={authMode === "register" ? 10 : undefined}
                       placeholder={authMode === "register" ? "Mínimo 10 caracteres" : "Digite sua senha"}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
@@ -1385,6 +1431,7 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
                     <input
                       id="ug-register-lgpd"
                       type="checkbox"
+                      required
                       checked={registerLgpdAccepted}
                       onChange={(e) => setRegisterLgpdAccepted(e.target.checked)}
                       className="mt-0.5 rounded border-[var(--ug-border)] accent-indigo-600"
@@ -1481,1214 +1528,1379 @@ export default function UnionGrowthOSPortal({ initialView }: { initialView?: Men
 
   const isSimulationEnv = dataMode === "SIMULATION";
 
-  const handleToggleDataMode = () => {
-    const next: "PRODUCTION" | "SIMULATION" = dataMode === "SIMULATION" ? "PRODUCTION" : "SIMULATION";
+  const applyDataMode = async (next: "PRODUCTION" | "SIMULATION") => {
     setDataMode(next);
+    domainLoadedRef.current.clear();
     if (typeof window !== "undefined") {
       localStorage.setItem("ug_data_mode", next);
     }
+    try {
+      await apiFetch("/api/v1/auth/preferences", {
+        method: "PUT",
+        body: JSON.stringify({ data_mode: next }),
+      });
+    } catch {
+      // fallback local preservado se offline
+    }
     showNotice(
       next === "SIMULATION"
-        ? "Modo Simulação ativo: filtrando apenas dados de teste/simulação no backend."
+        ? "Modo Simulação ativo: apenas dados de simulação/sandbox estão em foco."
         : "Modo Produção ativo: exibindo apenas registros reais e auditados.",
       next === "SIMULATION" ? "warning" : "success"
     );
   };
 
+  const handleToggleDataMode = (targetMode?: "PRODUCTION" | "SIMULATION") => {
+    const next = targetMode || (dataMode === "SIMULATION" ? "PRODUCTION" : "SIMULATION");
+    if (next === dataMode) return;
+    if (next === "SIMULATION") {
+      setSimConfirmOpen(true);
+      return;
+    }
+    void applyDataMode("PRODUCTION");
+  };
+
+  const handleDismissP0Later = async () => {
+    const untilIso = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+    setP0DismissedUntil(untilIso);
+    try {
+      const res = await apiFetch("/api/v1/auth/preferences", {
+        method: "PUT",
+        body: JSON.stringify({ dismiss_p0_hours: 24 }),
+      });
+      if (res?.dismissed_p0_until) setP0DismissedUntil(res.dismissed_p0_until);
+      showNotice("Lembrete de senha P0 adiado por 24 horas (continua visível nas Notificações).", "info");
+    } catch {
+      showNotice("Lembrete ocultado nesta sessão (ainda visível nas Notificações).", "info");
+    }
+  };
+
   return (
     <div className="min-h-screen flex ug-bg text-[var(--ug-text-primary)]">
-      {/* MOBILE OVERLAY BACKDROP */}
-      {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/60 lg:hidden"
-          onClick={() => setMobileMenuOpen(false)}
-          aria-hidden="true"
-        />
-      )}
-
-      {/* SIDEBAR EXECUTIVE INTELLIGENCE (Linear / Vercel minimal) */}
-      <aside
-        aria-label="Navegação principal"
-        className={`fixed lg:sticky top-0 left-0 z-40 h-screen ug-sidebar border-r border-[var(--ug-border-subtle)] flex flex-col shrink-0 transition-all duration-200 ${sidebarCollapsed ? "w-16" : "w-60"
-          } ${mobileMenuOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+      <a
+        href="#ug-main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-3 focus:py-2 focus:rounded-lg focus:bg-indigo-600 focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg"
       >
-        <div className="px-3 py-3 border-b border-[var(--ug-border-subtle)] space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="ug-contrast-lock h-7 w-7 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-xs text-white shrink-0">
-                UG
-              </div>
-              {!sidebarCollapsed && (
-                <div className="min-w-0 font-semibold text-xs tracking-tight text-[var(--ug-text-primary)] truncate">
-                  Union Growth
+        Pular para o conteúdo principal
+      </a>
+      <div id="ug-app-root" className="min-h-screen flex flex-1 min-w-0">
+        {/* MOBILE OVERLAY BACKDROP */}
+        {mobileMenuOpen && (
+          <div
+            className="fixed inset-0 z-40 bg-black/60 lg:hidden"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-hidden="true"
+          />
+        )}
+
+        {/* SIDEBAR EXECUTIVE INTELLIGENCE (Linear / Vercel minimal) */}
+        <aside
+          aria-label="Navegação principal"
+          className={`fixed lg:sticky top-0 left-0 z-40 h-screen ug-sidebar border-r border-[var(--ug-border-subtle)] flex flex-col shrink-0 transition-all duration-200 ${sidebarCollapsed ? "w-16" : "w-60"
+            } ${mobileMenuOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+        >
+          <div className="px-3 py-3 border-b border-[var(--ug-border-subtle)] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="ug-contrast-lock h-7 w-7 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-xs text-white shrink-0">
+                  UG
                 </div>
-              )}
+                {!sidebarCollapsed && (
+                  <div className="min-w-0 font-semibold text-xs tracking-tight text-[var(--ug-text-primary)] truncate">
+                    Union Growth
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !sidebarCollapsed;
+                  setSidebarCollapsed(next);
+                  if (typeof window !== "undefined") localStorage.setItem("ug_sidebar_collapsed", next ? "1" : "0");
+                }}
+                aria-label={sidebarCollapsed ? "Expandir barra lateral" : "Recolher barra lateral"}
+                className="hidden lg:inline-flex min-w-[30px] min-h-[30px] p-1 rounded-md text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] items-center justify-center transition"
+              >
+                {sidebarCollapsed ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Fechar menu móvel"
+                className="lg:hidden min-w-[34px] min-h-[34px] p-1.5 rounded-lg text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                const next = !sidebarCollapsed;
-                setSidebarCollapsed(next);
-                if (typeof window !== "undefined") localStorage.setItem("ug_sidebar_collapsed", next ? "1" : "0");
-              }}
-              aria-label={sidebarCollapsed ? "Expandir barra lateral" : "Recolher barra lateral"}
-              className="hidden lg:inline-flex min-w-[30px] min-h-[30px] p-1 rounded-md text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] items-center justify-center transition"
-            >
-              {sidebarCollapsed ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(false)}
-              aria-label="Fechar menu móvel"
-              className="lg:hidden min-w-[34px] min-h-[34px] p-1.5 rounded-lg text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] flex items-center justify-center"
-            >
-              <X className="w-4 h-4" />
-            </button>
+
+            {!sidebarCollapsed && meData?.available_tenants && (
+              <select
+                id="ug-tenant-select"
+                aria-label="Empresa ativa"
+                value={activeTenantId || meData?.active_tenant?.id || ""}
+                onChange={(e) => {
+                  const nextId = Number(e.target.value);
+                  if (nextId !== activeTenantId) {
+                    domainLoadedRef.current.clear();
+                    clearTenantScopedState();
+                    setActiveTenantId(nextId);
+                  }
+                }}
+                className="w-full min-h-[32px] bg-[var(--ug-surface)] border border-transparent hover:border-[var(--ug-border-subtle)] focus:border-[var(--ug-border)] rounded-lg px-2 py-1 text-xs font-medium text-[var(--ug-text-secondary)] focus:outline-none transition"
+              >
+                {meData.available_tenants.map((t: any) => (
+                  <option key={t.id} value={t.id}>
+                    {t.brand_name} ({translateEnumLabel(t.plan_tier)})
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
-          {!sidebarCollapsed && meData?.available_tenants && (
-            <select
-              id="ug-tenant-select"
-              aria-label="Empresa ativa"
-              value={activeTenantId || meData?.active_tenant?.id || ""}
-              onChange={(e) => {
-                const nextId = Number(e.target.value);
-                if (nextId !== activeTenantId) {
-                  clearTenantScopedState();
-                  setActiveTenantId(nextId);
-                }
-              }}
-              className="w-full min-h-[32px] bg-[var(--ug-surface)] border border-transparent hover:border-[var(--ug-border-subtle)] focus:border-[var(--ug-border)] rounded-lg px-2 py-1 text-xs font-medium text-[var(--ug-text-secondary)] focus:outline-none transition"
-            >
-              {meData.available_tenants.map((t: any) => (
-                <option key={t.id} value={t.id}>
-                  {t.brand_name} ({translateEnumLabel(t.plan_tier)})
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
+          <nav aria-label="Navegação principal" className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1.5">
+            {PRIMARY_AREAS.map((area) => {
+              const isAreaActive = currentAreaId === area.id;
+              const isExpanded = expandedArea === area.id && !sidebarCollapsed && area.subtabs.length > 0;
+              const visibleSubs = area.subtabs.filter(
+                (sub) => uiMode === "ADVANCED" || !sub.advancedOnly
+              );
+              return (
+                <div key={area.id} className="space-y-0.5">
+                  <div className="flex items-center gap-0.5">
+                    <button
+                      type="button"
+                      aria-current={isAreaActive ? "page" : undefined}
+                      title={sidebarCollapsed ? area.label : undefined}
+                      onClick={() => {
+                        navigateTo(area.defaultView);
+                        if (area.subtabs.length > 0 && !sidebarCollapsed) {
+                          setExpandedArea(area.id);
+                        }
+                      }}
+                      className={`relative flex-1 flex items-center ${sidebarCollapsed ? "justify-center px-2" : "justify-between px-2.5"
+                        } py-2 rounded-lg text-xs transition ${isAreaActive
+                          ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-semibold"
+                          : "text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface)] hover:text-[var(--ug-text-primary)] font-medium"
+                        }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <AreaIcon
+                          areaId={area.id}
+                          className={`w-4 h-4 shrink-0 ${isAreaActive ? "text-[var(--ug-accent-fg)]" : "text-[var(--ug-text-muted)]"}`}
+                        />
+                        {!sidebarCollapsed && <span className="truncate">{area.label}</span>}
+                      </div>
+                      {!sidebarCollapsed && area.id === "meu_trabalho" && pendingWorkCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-[var(--ug-warning-fg)] tabular-nums">
+                          {pendingWorkCount}
+                        </span>
+                      )}
+                      {!sidebarCollapsed && area.id === "ia" && (
+                        <span
+                          title={`${activeAgentsCount} de ${totalAgentsCount} agentes ativos`}
+                          className="px-1.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/15 text-[var(--ug-accent-fg)] tabular-nums"
+                        >
+                          {activeAgentsCount}/{totalAgentsCount}
+                        </span>
+                      )}
+                    </button>
 
-        <nav aria-label="Navegação principal" className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1.5">
-          {PRIMARY_AREAS.map((area) => {
-            const isAreaActive = currentAreaId === area.id;
-            const isExpanded = expandedArea === area.id && !sidebarCollapsed && area.subtabs.length > 0;
-            const visibleSubs = area.subtabs.filter(
-              (sub) => uiMode === "ADVANCED" || !sub.advancedOnly || activeMenu === sub.id
-            );
-            return (
-              <div key={area.id} className="space-y-0.5">
-                <div className="flex items-center gap-0.5">
+                    {!sidebarCollapsed && visibleSubs.length > 0 && (
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() => setExpandedArea((prev) => (prev === area.id ? null : area.id))}
+                        aria-label={`${isExpanded ? "Recolher" : "Expandir"} submenu de ${area.label}`}
+                        className="p-1.5 rounded-md text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] transition"
+                      >
+                        {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                      </button>
+                    )}
+                  </div>
+
+                  {isExpanded && visibleSubs.length > 0 && (
+                    <div className="ml-4 pl-2.5 border-l border-[var(--ug-border-subtle)] space-y-0.5 py-1">
+                      {visibleSubs.map((sub) => {
+                        const isSubActive = activeMenu === sub.id || (sub.id === "social" && activeMenu === "calendar");
+                        return (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            aria-current={isSubActive ? "page" : undefined}
+                            onClick={() => navigateTo(sub.id)}
+                            className={`w-full text-left px-2 py-1.5 rounded-md text-xs transition ${isSubActive
+                              ? "text-[var(--ug-text-primary)] font-semibold bg-[var(--ug-surface)]"
+                              : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)]"
+                              }`}
+                          >
+                            {sub.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {!sidebarCollapsed && favoriteIds.length > 0 && (
+              <div className="pt-4 mt-3 border-t border-[var(--ug-border-subtle)] space-y-1">
+                <div className="px-2.5 flex items-center justify-between text-xs font-medium text-[var(--ug-text-muted)]">
+                  <span>Favoritos</span>
                   <button
                     type="button"
-                    aria-current={isAreaActive ? "page" : undefined}
-                    title={sidebarCollapsed ? area.label : undefined}
-                    onClick={() => {
-                      navigateTo(area.defaultView);
-                      if (area.subtabs.length > 0 && !sidebarCollapsed) {
-                        setExpandedArea(area.id);
-                      }
-                    }}
-                    className={`relative flex-1 flex items-center ${sidebarCollapsed ? "justify-center px-2" : "justify-between px-2.5"
-                      } py-2 rounded-lg text-xs transition ${isAreaActive
-                        ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-semibold"
-                        : "text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface)] hover:text-[var(--ug-text-primary)] font-medium"
+                    onClick={() => toggleFavorite(activeMenu)}
+                    className="text-xs text-[var(--ug-accent-fg)] hover:underline"
+                  >
+                    {favoriteIds.includes(activeMenu) ? "Remover" : "+ Fixar"}
+                  </button>
+                </div>
+                {favoriteIds.slice(0, 4).map((rid) => {
+                  const meta = getResourceMeta(rid);
+                  if (!meta) return null;
+                  const isFavActive = activeMenu === rid;
+                  return (
+                    <div key={rid} className="group flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => navigateTo(rid)}
+                        className={`flex-1 text-left px-2.5 py-1.5 rounded-md text-xs truncate transition ${isFavActive
+                          ? "text-[var(--ug-text-primary)] font-medium bg-[var(--ug-surface-hover)]"
+                          : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)]"
+                          }`}
+                      >
+                        {meta.name.split(" — ")[0]}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleFavorite(rid)}
+                        aria-label={`Remover ${meta.name.split(" — ")[0]} dos favoritos`}
+                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] transition"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="pt-3 mt-2 border-t border-[var(--ug-border-subtle)]">
+              <button
+                type="button"
+                title={sidebarCollapsed ? "Todos os recursos" : undefined}
+                aria-current={activeMenu === "all_resources" ? "page" : undefined}
+                onClick={() => navigateTo("all_resources")}
+                className={`w-full flex items-center ${sidebarCollapsed ? "justify-center px-2" : "gap-2.5 px-2.5"
+                  } py-1.5 rounded-lg text-xs font-medium transition ${activeMenu === "all_resources"
+                    ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-semibold"
+                    : "text-[var(--ug-text-muted)] hover:bg-[var(--ug-surface-hover)] hover:text-[var(--ug-text-primary)]"
+                  }`}
+              >
+                <Grid className="w-4 h-4 shrink-0" aria-hidden="true" />
+                {!sidebarCollapsed && <span>Todos os recursos</span>}
+              </button>
+            </div>
+          </nav>
+
+          <div className="px-2.5 py-2.5 border-t border-[var(--ug-border-subtle)] text-xs">
+            <button
+              id="ug-sidebar-profile-card"
+              type="button"
+              onClick={() => navigateTo("settings")}
+              title="Abrir Configurações do Workspace"
+              aria-label={`Configurações do workspace — ${cleanFullName || "Carregando"} • v${versionInfo?.version || "2.15.0"}`}
+              className={`w-full rounded-lg hover:bg-[var(--ug-surface-hover)] text-left transition flex items-center ${sidebarCollapsed ? "justify-center p-1.5" : "justify-between gap-2 px-2.5 py-2"
+                }`}
+            >
+              {sidebarCollapsed ? (
+                <span className="h-7 w-7 rounded-full bg-indigo-600/20 text-[var(--ug-accent-fg)] font-semibold text-xs flex items-center justify-center">
+                  {meLoaded ? userInitials : "••"}
+                </span>
+              ) : !meLoaded ? (
+                <div className="w-full py-1 space-y-1.5 animate-pulse" aria-hidden="true">
+                  <div className="h-3 w-24 rounded bg-[var(--ug-surface-hover)]" />
+                  <div className="h-2.5 w-32 rounded bg-[var(--ug-surface-hover)]" />
+                </div>
+              ) : (
+                <>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-xs font-medium text-[var(--ug-text-primary)] truncate">
+                      {cleanFullName}
+                    </div>
+                    <div className="text-[11px] text-[var(--ug-text-muted)] truncate">
+                      {translateEnumLabel(
+                        meData?.user?.role,
+                        meData?.user?.role === "owner" ? "Proprietário" : meData?.user?.role
+                      )}{" "}
+                      • <span className="font-mono">v{versionInfo?.version || "2.15.0"}</span>
+                    </div>
+                  </div>
+                  <Settings className="w-3.5 h-3.5 text-[var(--ug-text-muted)] shrink-0" aria-hidden="true" />
+                </>
+              )}
+            </button>
+          </div>
+        </aside>
+
+        {/* MAIN CONTENT */}
+        <div className="flex-1 flex flex-col min-w-0">
+          {/* TOP HEADER EXECUTIVO MINIMALISTA (Busca + Notificações + Perfil/Configurações) */}
+          <header className="sticky top-0 z-30 ug-bg/90 border-b border-[var(--ug-border-subtle)] backdrop-blur-md">
+            <div className="px-4 lg:px-8 h-12 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(true)}
+                  aria-label="Abrir menu de navegação"
+                  className="lg:hidden min-w-[32px] min-h-[32px] p-1.5 rounded-lg text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)] flex items-center justify-center shrink-0 transition"
+                >
+                  <Menu className="w-4 h-4" />
+                </button>
+                {activeMenu === "overview" ? (
+                  <div
+                    id="ug-header-view-title"
+                    className="text-xs font-medium text-[var(--ug-text-muted)] truncate"
+                  >
+                    Início
+                  </div>
+                ) : (
+                  <div className="min-w-0 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => navigateTo(currentAreaConfig?.defaultView || "overview")}
+                      className="text-xs font-medium text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:underline hidden md:inline shrink-0 transition"
+                    >
+                      {currentAreaConfig?.label || (activeMenu === "all_resources" ? "Central" : "Workspace")}
+                    </button>
+                    <span className="text-[var(--ug-text-muted)] hidden md:inline shrink-0" aria-hidden="true">/</span>
+                    <div
+                      id="ug-header-view-title"
+                      className="text-xs font-semibold tracking-tight text-[var(--ug-text-primary)] truncate"
+                    >
+                      {currentAreaConfig?.subtabs?.find(
+                        (s) => s.id === activeMenu || (s.id === "social" && activeMenu === "calendar")
+                      )?.label || (currentResourceMeta?.name || "Recursos").split(" — ")[0]}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {/* Controle segmentado real de Produção vs Simulação */}
+                <div
+                  id="ug-env-mode-badge"
+                  role="group"
+                  aria-label="Modo de dados do workspace"
+                  className="inline-flex items-center p-0.5 rounded-full border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)] text-[11px] sm:text-xs font-medium"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={!isSimulationEnv}
+                    aria-label="Modo Produção"
+                    onClick={() => handleToggleDataMode("PRODUCTION")}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full transition ${!isSimulationEnv
+                      ? "bg-emerald-500/15 text-[var(--ug-success-fg)] font-semibold"
+                      : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
                       }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <AreaIcon
-                        areaId={area.id}
-                        className={`w-4 h-4 shrink-0 ${isAreaActive ? "text-[var(--ug-accent-fg)]" : "text-[var(--ug-text-muted)]"}`}
-                      />
-                      {!sidebarCollapsed && <span className="truncate">{area.label}</span>}
-                    </div>
-                    {!sidebarCollapsed && area.id === "meu_trabalho" && pendingWorkCount > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-[var(--ug-warning-fg)] tabular-nums">
-                        {pendingWorkCount}
-                      </span>
-                    )}
-                    {!sidebarCollapsed && area.id === "ia" && (
+                    <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full ${!isSimulationEnv ? "bg-emerald-400" : "bg-[var(--ug-border)]"}`} />
+                    <span className="sm:hidden">Prod</span>
+                    <span className="hidden sm:inline">Produção</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={isSimulationEnv}
+                    aria-label="Modo Simulação"
+                    onClick={() => handleToggleDataMode("SIMULATION")}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full transition ${isSimulationEnv
+                      ? "bg-amber-500/20 text-[var(--ug-warning-fg)] font-semibold"
+                      : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
+                      }`}
+                  >
+                    <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full ${isSimulationEnv ? "bg-amber-400" : "bg-[var(--ug-border)]"}`} />
+                    <span className="sm:hidden">Sim</span>
+                    <span className="hidden sm:inline">Simulação</span>
+                  </button>
+                </div>
+
+                {/* 1. Busca Global (Ctrl+K) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeAllOverlays("command");
+                    setCommandOpen(true);
+                  }}
+                  aria-label="Abrir busca global (Ctrl+K)"
+                  className="h-8 min-w-[32px] sm:w-48 px-2 sm:px-2.5 rounded-lg border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)] hover:bg-[var(--ug-surface-hover)] hover:border-[var(--ug-border)] text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] text-xs flex items-center justify-center sm:justify-between gap-2 transition"
+                >
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="hidden sm:inline truncate">Buscar...</span>
+                  </span>
+                  <span className="hidden md:inline font-mono text-xs text-[var(--ug-text-muted)]">
+                    Ctrl K
+                  </span>
+                </button>
+
+                {/* 2. Notificações */}
+                <div className="relative" ref={notifPopoverRef}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !notificationsOpen;
+                      closeAllOverlays(next ? "notifications" : undefined);
+                      setNotificationsOpen(next);
+                    }}
+                    aria-expanded={notificationsOpen}
+                    aria-label={`Notificações e pendências (${pendingWorkCount})`}
+                    className="relative h-8 w-8 rounded-lg hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] flex items-center justify-center transition"
+                  >
+                    <Bell className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    {pendingWorkCount > 0 && (
                       <span
-                        title={`${activeAgentsCount} de ${totalAgentsCount} agentes ativos`}
-                        className="px-1.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/15 text-[var(--ug-accent-fg)] tabular-nums"
-                      >
-                        {activeAgentsCount}/{totalAgentsCount}
-                      </span>
+                        aria-hidden="true"
+                        className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-[var(--ug-bg)]"
+                      />
                     )}
                   </button>
 
-                  {!sidebarCollapsed && visibleSubs.length > 0 && (
-                    <button
-                      type="button"
-                      aria-expanded={isExpanded}
-                      onClick={() => setExpandedArea((prev) => (prev === area.id ? null : area.id))}
-                      aria-label={`${isExpanded ? "Recolher" : "Expandir"} submenu de ${area.label}`}
-                      className="p-1.5 rounded-md text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)] transition"
+                  {notificationsOpen && (
+                    <div
+                      role="dialog"
+                      aria-label="Central de notificações"
+                      className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] ug-surface-elevated border border-[var(--ug-border)] rounded-xl shadow-2xl p-3 space-y-2.5 z-50 ug-fade-in"
                     >
-                      {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                    </button>
-                  )}
-                </div>
-
-                {isExpanded && visibleSubs.length > 0 && (
-                  <div className="ml-4 pl-2.5 border-l border-[var(--ug-border-subtle)] space-y-0.5 py-1">
-                    {visibleSubs.map((sub) => {
-                      const isSubActive = activeMenu === sub.id || (sub.id === "social" && activeMenu === "calendar");
-                      return (
+                      <div className="flex items-center justify-between pb-2 border-b border-[var(--ug-border-subtle)]">
+                        <span className="text-xs font-semibold text-[var(--ug-text-primary)]">
+                          Notificações ({pendingWorkCount})
+                        </span>
                         <button
-                          key={sub.id}
                           type="button"
-                          aria-current={isSubActive ? "page" : undefined}
-                          onClick={() => navigateTo(sub.id)}
-                          className={`w-full text-left px-2 py-1.5 rounded-md text-xs transition ${isSubActive
-                            ? "text-[var(--ug-text-primary)] font-semibold bg-[var(--ug-surface)]"
-                            : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)]"
-                            }`}
+                          onClick={() => navigateTo("my_work")}
+                          className="text-xs font-medium text-[var(--ug-accent-fg)] hover:underline"
                         >
-                          {sub.label}
+                          Abrir Trabalho →
                         </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-
-          {!sidebarCollapsed && favoriteIds.length > 0 && (
-            <div className="pt-4 mt-3 border-t border-[var(--ug-border-subtle)] space-y-1">
-              <div className="px-2.5 flex items-center justify-between text-xs font-medium text-[var(--ug-text-muted)]">
-                <span>Favoritos</span>
-                <button
-                  type="button"
-                  onClick={() => toggleFavorite(activeMenu)}
-                  className="text-xs text-[var(--ug-accent-fg)] hover:underline"
-                >
-                  {favoriteIds.includes(activeMenu) ? "Remover" : "+ Fixar"}
-                </button>
-              </div>
-              {favoriteIds.slice(0, 4).map((rid) => {
-                const meta = getResourceMeta(rid);
-                if (!meta) return null;
-                const isFavActive = activeMenu === rid;
-                return (
-                  <div key={rid} className="group flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => navigateTo(rid)}
-                      className={`flex-1 text-left px-2.5 py-1.5 rounded-md text-xs truncate transition ${isFavActive
-                        ? "text-[var(--ug-text-primary)] font-medium bg-[var(--ug-surface-hover)]"
-                        : "text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] hover:bg-[var(--ug-surface-hover)]"
-                        }`}
-                    >
-                      {meta.name.split(" — ")[0]}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleFavorite(rid)}
-                      aria-label={`Remover ${meta.name.split(" — ")[0]} dos favoritos`}
-                      className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] transition"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="pt-3 mt-2 border-t border-[var(--ug-border-subtle)]">
-            <button
-              type="button"
-              title={sidebarCollapsed ? "Todos os recursos" : undefined}
-              aria-current={activeMenu === "all_resources" ? "page" : undefined}
-              onClick={() => navigateTo("all_resources")}
-              className={`w-full flex items-center ${sidebarCollapsed ? "justify-center px-2" : "gap-2.5 px-2.5"
-                } py-1.5 rounded-lg text-xs font-medium transition ${activeMenu === "all_resources"
-                  ? "bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-semibold"
-                  : "text-[var(--ug-text-muted)] hover:bg-[var(--ug-surface-hover)] hover:text-[var(--ug-text-primary)]"
-                }`}
-            >
-              <Grid className="w-4 h-4 shrink-0" aria-hidden="true" />
-              {!sidebarCollapsed && <span>Todos os recursos</span>}
-            </button>
-          </div>
-        </nav>
-
-        <div className="px-2.5 py-2.5 border-t border-[var(--ug-border-subtle)] text-xs">
-          <button
-            id="ug-sidebar-profile-card"
-            type="button"
-            onClick={() => navigateTo("settings")}
-            title="Abrir Configurações do Workspace"
-            aria-label={`Configurações do workspace — ${cleanFullName} • v${versionInfo?.version || "2.14.0"}`}
-            className={`w-full rounded-lg hover:bg-[var(--ug-surface-hover)] text-left transition flex items-center ${sidebarCollapsed ? "justify-center p-1.5" : "justify-between gap-2 px-2.5 py-2"
-              }`}
-          >
-            {sidebarCollapsed ? (
-              <span className="h-7 w-7 rounded-full bg-indigo-600/20 text-[var(--ug-accent-fg)] font-semibold text-xs flex items-center justify-center">
-                {userInitials}
-              </span>
-            ) : (
-              <>
-                <div className="min-w-0 space-y-0.5">
-                  <div className="text-xs font-medium text-[var(--ug-text-primary)] truncate">
-                    {cleanFullName}
-                  </div>
-                  <div className="text-[11px] text-[var(--ug-text-muted)] truncate">
-                    {translateEnumLabel(
-                      meData?.user?.role,
-                      meData?.user?.role === "owner" ? "Proprietário" : meData?.user?.role
-                    )}{" "}
-                    • <span className="font-mono">v{versionInfo?.version || "2.14.0"}</span>
-                  </div>
-                </div>
-                <Settings className="w-3.5 h-3.5 text-[var(--ug-text-muted)] shrink-0" aria-hidden="true" />
-              </>
-            )}
-          </button>
-        </div>
-      </aside>
-
-      {/* MAIN CONTENT */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* TOP HEADER EXECUTIVO MINIMALISTA (Busca + Notificações + Perfil/Configurações) */}
-        <header className="sticky top-0 z-30 ug-bg/90 border-b border-[var(--ug-border-subtle)] backdrop-blur-md">
-          <div className="px-4 lg:px-8 h-12 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                aria-label="Abrir menu de navegação"
-                className="lg:hidden min-w-[32px] min-h-[32px] p-1.5 rounded-lg text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)] flex items-center justify-center shrink-0 transition"
-              >
-                <Menu className="w-4 h-4" />
-              </button>
-              {activeMenu === "overview" ? (
-                <div
-                  id="ug-header-view-title"
-                  className="text-xs font-medium text-[var(--ug-text-muted)] truncate"
-                >
-                  Início
-                </div>
-              ) : (
-                <div className="min-w-0 flex items-center gap-2">
-                  <span className="text-xs font-medium text-[var(--ug-text-muted)] hidden md:inline shrink-0">
-                    {currentAreaConfig?.label || (activeMenu === "all_resources" ? "Central" : "Workspace")}
-                  </span>
-                  <span className="text-[var(--ug-text-muted)] hidden md:inline shrink-0">/</span>
-                  <div
-                    id="ug-header-view-title"
-                    className="text-xs font-semibold tracking-tight text-[var(--ug-text-primary)] truncate"
-                  >
-                    {currentAreaConfig?.subtabs?.find(
-                      (s) => s.id === activeMenu || (s.id === "social" && activeMenu === "calendar")
-                    )?.label || (currentResourceMeta?.name || "Recursos").split(" — ")[0]}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              {/* Toggle interativo real de Modo Produção vs. Modo Simulação */}
-              <button
-                id="ug-env-mode-badge"
-                type="button"
-                aria-pressed={isSimulationEnv}
-                onClick={handleToggleDataMode}
-                title={
-                  isSimulationEnv
-                    ? "Clique para voltar ao Modo Produção (dados reais)"
-                    : "Clique para alternar para Modo Simulação (filtrar apenas testes/simulações)"
-                }
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] sm:text-xs font-medium whitespace-nowrap transition cursor-pointer ${isSimulationEnv
-                  ? "bg-amber-500/12 border-amber-500/35 hover:bg-amber-500/20 text-[var(--ug-warning-fg)]"
-                  : "bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/20 text-[var(--ug-success-fg)]"
-                  }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`w-1.5 h-1.5 rounded-full ${isSimulationEnv ? "bg-amber-400" : "bg-emerald-400"}`}
-                />
-                <span>{isSimulationEnv ? "Modo Simulação" : "Modo Produção"}</span>
-              </button>
-
-              {/* 1. Busca Global (Ctrl+K) */}
-              <button
-                type="button"
-                onClick={() => {
-                  closeAllOverlays("command");
-                  setCommandOpen(true);
-                }}
-                aria-label="Abrir busca global (Ctrl+K)"
-                className="h-8 min-w-[32px] sm:w-48 px-2 sm:px-2.5 rounded-lg border border-[var(--ug-border-subtle)] bg-[var(--ug-surface)] hover:bg-[var(--ug-surface-hover)] hover:border-[var(--ug-border)] text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] text-xs flex items-center justify-center sm:justify-between gap-2 transition"
-              >
-                <span className="inline-flex items-center gap-2 min-w-0">
-                  <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span className="hidden sm:inline truncate">Buscar...</span>
-                </span>
-                <span className="hidden md:inline font-mono text-xs text-[var(--ug-text-muted)]">
-                  Ctrl K
-                </span>
-              </button>
-
-              {/* 2. Notificações */}
-              <div className="relative" ref={notifPopoverRef}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = !notificationsOpen;
-                    closeAllOverlays(next ? "notifications" : undefined);
-                    setNotificationsOpen(next);
-                  }}
-                  aria-expanded={notificationsOpen}
-                  aria-label={`Notificações e pendências (${pendingWorkCount})`}
-                  className="relative h-8 w-8 rounded-lg hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)] flex items-center justify-center transition"
-                >
-                  <Bell className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  {pendingWorkCount > 0 && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-[var(--ug-bg)]"
-                    />
+                      </div>
+                      {pendingWorkCount === 0 ? (
+                        <p className="text-xs text-[var(--ug-text-muted)] py-3 text-center">
+                          Nenhuma pendência urgente no momento.
+                        </p>
+                      ) : (
+                        <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                          {isP0Active && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                closeAllOverlays("password");
+                                setPasswordModalOpen(true);
+                              }}
+                              className="w-full text-left px-2.5 py-2 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 transition space-y-0.5"
+                            >
+                              <div className="text-xs font-semibold text-[var(--ug-warning-fg)] truncate">
+                                Segurança P0: atualizar senha administrativa
+                              </div>
+                              <div className="text-xs text-[var(--ug-text-muted)] truncate">
+                                Clique para alterar sua senha com segurança
+                              </div>
+                            </button>
+                          )}
+                          {(approvalsData || [])
+                            .filter((a: any) =>
+                              ["PENDING", "AWAITING_APPROVAL", "PENDING_REVIEW"].includes(String(a.status || "").toUpperCase())
+                            )
+                            .slice(0, 3)
+                            .map((a: any) => (
+                              <button
+                                key={`ap-${a.id}`}
+                                type="button"
+                                onClick={() => navigateTo("approvals")}
+                                className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] transition space-y-0.5"
+                              >
+                                <div className="text-xs font-medium text-[var(--ug-text-primary)] truncate">
+                                  Aprovação pendente: {a.action_type || a.title || "Solicitação"}
+                                </div>
+                                <div className="text-xs text-[var(--ug-text-muted)] truncate">
+                                  Clique para revisar em Aprovações
+                                </div>
+                              </button>
+                            ))}
+                          {(systemAlerts || [])
+                            .filter((a: any) => !a.is_resolved && a.status !== "RESOLVED")
+                            .slice(0, 3)
+                            .map((al: any) => (
+                              <button
+                                key={`al-${al.id}`}
+                                type="button"
+                                onClick={() => navigateTo("my_work")}
+                                className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] transition space-y-0.5"
+                              >
+                                <div className="text-xs font-medium text-[var(--ug-text-primary)] truncate">
+                                  {al.title || "Alerta operacional"}
+                                </div>
+                                <div className="text-xs text-[var(--ug-text-muted)] truncate">
+                                  Em monitoramento • Clique para verificar
+                                </div>
+                              </button>
+                            ))}
+                        </div>
+                      )}
+                    </div>
                   )}
-                </button>
+                </div>
 
-                {notificationsOpen && (
-                  <div
-                    role="dialog"
-                    aria-label="Central de notificações"
-                    className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] ug-surface-elevated border border-[var(--ug-border)] rounded-xl shadow-2xl p-3 space-y-2.5 z-50 ug-fade-in"
+                {/* 3. Perfil & Configurações (Tema, Modo Executivo/Avançado, Favoritos, Ajuda, Conta) */}
+                <div className="relative" ref={profilePopoverRef}>
+                  <button
+                    id="ug-profile-menu-btn"
+                    type="button"
+                    onClick={() => {
+                      const next = !profileMenuOpen;
+                      closeAllOverlays(next ? "profile" : undefined);
+                      setProfileMenuOpen(next);
+                    }}
+                    aria-expanded={profileMenuOpen}
+                    aria-label="Abrir menu de perfil e configurações"
+                    className="h-8 px-1.5 rounded-lg hover:bg-[var(--ug-surface-hover)] text-xs flex items-center gap-2 transition"
                   >
-                    <div className="flex items-center justify-between pb-2 border-b border-[var(--ug-border-subtle)]">
-                      <span className="text-xs font-semibold text-[var(--ug-text-primary)]">
-                        Notificações ({pendingWorkCount})
+                    {!meLoaded ? (
+                      <span className="inline-flex items-center gap-2 animate-pulse" aria-hidden="true">
+                        <span className="h-6 w-6 rounded-full bg-[var(--ug-surface-hover)]" />
+                        <span className="hidden sm:inline-block h-3 w-14 rounded bg-[var(--ug-surface-hover)]" />
                       </span>
+                    ) : (
+                      <>
+                        <span className="h-6 w-6 rounded-full bg-indigo-600/20 text-[var(--ug-accent-fg)] font-semibold text-xs flex items-center justify-center shrink-0">
+                          {userInitials}
+                        </span>
+                        <span className="hidden sm:inline font-medium text-[var(--ug-text-primary)] max-w-[110px] truncate">
+                          {cleanFullName.split(/\s+/)[0] || "Conta"}
+                        </span>
+                      </>
+                    )}
+                    <ChevronDown className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" aria-hidden="true" />
+                  </button>
+
+                  {profileMenuOpen && (
+                    <div
+                      role="dialog"
+                      aria-label="Menu de perfil e preferências"
+                      className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] ug-surface-elevated border border-[var(--ug-border)] rounded-xl shadow-2xl p-2 space-y-1 z-50 ug-fade-in text-xs"
+                    >
+                      <div className="px-2.5 py-2 border-b border-[var(--ug-border-subtle)] space-y-0.5">
+                        <div className="font-semibold text-[var(--ug-text-primary)] truncate">
+                          {cleanFullName || "Carregando perfil..."}
+                        </div>
+                        <div className="text-xs text-[var(--ug-text-muted)] truncate">
+                          {meData?.active_tenant?.brand_name || "Workspace"} • v{versionInfo?.version || "2.15.0"}
+                        </div>
+                      </div>
+
+                      <button
+                        id="ug-ui-mode-toggle"
+                        type="button"
+                        aria-pressed={uiMode === "ADVANCED"}
+                        onClick={handleToggleUiMode}
+                        className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center justify-between gap-2 text-left transition"
+                      >
+                        <span className="text-[var(--ug-text-secondary)] font-medium">
+                          {uiMode === "SIMPLE" ? "Modo Executivo" : "Modo Avançado"}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${uiMode === "ADVANCED"
+                          ? "bg-indigo-500/15 text-[var(--ug-accent-fg)]"
+                          : "bg-[var(--ug-surface)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-muted)]"
+                          }`}>
+                          {uiMode === "SIMPLE" ? "Alternar" : "Ativo"}
+                        </span>
+                      </button>
+
                       <button
                         type="button"
-                        onClick={() => navigateTo("my_work")}
-                        className="text-xs font-medium text-[var(--ug-accent-fg)] hover:underline"
+                        onClick={() => setThemeMode((prev) => (prev === "dark" ? "light" : "dark"))}
+                        className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center justify-between gap-2 text-left text-[var(--ug-text-secondary)] transition"
                       >
-                        Abrir Trabalho →
+                        <span className="inline-flex items-center gap-2">
+                          {themeMode === "dark" ? <Sun className="w-3.5 h-3.5 text-[var(--ug-warning-fg)]" /> : <Moon className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" />}
+                          <span>{themeMode === "dark" ? "Tema Claro" : "Tema Escuro"}</span>
+                        </span>
+                        <span className="text-xs text-[var(--ug-text-muted)]">
+                          {themeMode === "dark" ? "Escuro" : "Claro"}
+                        </span>
+                      </button>
+
+                      <button
+                        id="ug-header-pin-btn"
+                        type="button"
+                        onClick={() => toggleFavorite(activeMenu)}
+                        className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center justify-between gap-2 text-left text-[var(--ug-text-secondary)] transition"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <Star className={`w-3.5 h-3.5 ${favoriteIds.includes(activeMenu) ? "text-[var(--ug-warning-fg)] fill-amber-400" : "text-[var(--ug-text-muted)]"}`} />
+                          <span>{favoriteIds.includes(activeMenu) ? "Remover dos favoritos" : "Fixar tela nos favoritos"}</span>
+                        </span>
+                        {favoriteIds.includes(activeMenu) && <Check className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" />}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          loadAllActiveData();
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center gap-2 text-left text-[var(--ug-text-secondary)] transition"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 text-[var(--ug-text-muted)] ${loading ? "animate-spin" : ""}`} />
+                        <span>{loading ? "Atualizando dados..." : "Atualizar dados agora"}</span>
+                      </button>
+
+                      <div className="my-1 border-t border-[var(--ug-border-subtle)]" />
+
+                      <button
+                        type="button"
+                        onClick={() => navigateTo("settings")}
+                        className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center gap-2 text-left text-[var(--ug-text-secondary)] transition"
+                      >
+                        <Settings className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" />
+                        <span>Configurações &amp; Empresas</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          closeAllOverlays("password");
+                          setPasswordModalOpen(true);
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center gap-2 text-left text-[var(--ug-text-secondary)] transition"
+                      >
+                        <KeyRound className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" />
+                        <span>Atualizar senha</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          closeAllOverlays("help");
+                          setHelpInitialTab("contextual");
+                          setHelpOpen(true);
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center gap-2 text-left text-[var(--ug-text-secondary)] transition"
+                      >
+                        <HelpCircle className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" />
+                        <span>Ajuda &amp; Atalhos (?)</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          closeAllOverlays("release");
+                          setReleaseDrawerOpen(true);
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center justify-between gap-2 text-left text-[var(--ug-text-secondary)] transition"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <History className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" />
+                          <span>Notas de versão</span>
+                        </span>
+                        <span className="font-mono text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.15.0"}</span>
+                      </button>
+
+                      <div className="my-1 border-t border-[var(--ug-border-subtle)]" />
+
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="w-full px-2.5 py-2 rounded-lg hover:bg-red-500/10 flex items-center gap-2 text-left text-[var(--ug-danger-fg)] transition"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>Sair da Conta</span>
                       </button>
                     </div>
-                    {pendingWorkCount === 0 ? (
-                      <p className="text-xs text-[var(--ug-text-muted)] py-3 text-center">
-                        Nenhuma pendência urgente no momento.
-                      </p>
-                    ) : (
-                      <div className="space-y-1.5 max-h-64 overflow-y-auto">
-                        {(approvalsData || [])
-                          .filter((a: any) => a.status === "PENDING")
-                          .slice(0, 3)
-                          .map((a: any) => (
-                            <button
-                              key={`ap-${a.id}`}
-                              type="button"
-                              onClick={() => navigateTo("approvals")}
-                              className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] transition space-y-0.5"
-                            >
-                              <div className="text-xs font-medium text-[var(--ug-text-primary)] truncate">
-                                Aprovação pendente: {a.action_type || a.title || "Solicitação"}
-                              </div>
-                              <div className="text-xs text-[var(--ug-text-muted)] truncate">
-                                Clique para revisar em Aprovações
-                              </div>
-                            </button>
-                          ))}
-                        {(systemAlerts || [])
-                          .filter((a: any) => !a.is_resolved && a.status !== "RESOLVED")
-                          .slice(0, 3)
-                          .map((al: any) => (
-                            <button
-                              key={`al-${al.id}`}
-                              type="button"
-                              onClick={() => navigateTo("my_work")}
-                              className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] transition space-y-0.5"
-                            >
-                              <div className="text-xs font-medium text-[var(--ug-text-primary)] truncate">
-                                {al.title || "Alerta operacional"}
-                              </div>
-                              <div className="text-xs text-[var(--ug-text-muted)] truncate">
-                                Em monitoramento • Clique para verificar
-                              </div>
-                            </button>
-                          ))}
-                      </div>
-                    )}
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
+            </div>
 
-              {/* 3. Perfil & Configurações (Tema, Modo Executivo/Avançado, Favoritos, Ajuda, Conta) */}
-              <div className="relative" ref={profilePopoverRef}>
-                <button
-                  id="ug-profile-menu-btn"
-                  type="button"
-                  onClick={() => {
-                    const next = !profileMenuOpen;
-                    closeAllOverlays(next ? "profile" : undefined);
-                    setProfileMenuOpen(next);
-                  }}
-                  aria-expanded={profileMenuOpen}
-                  aria-label="Abrir menu de perfil e configurações"
-                  className="h-8 px-1.5 rounded-lg hover:bg-[var(--ug-surface-hover)] text-xs flex items-center gap-2 transition"
+            {/* Subtabs contextuais no topo somente quando a barra lateral estiver recolhida (elimina links duplicados) */}
+            {sidebarCollapsed && currentAreaConfig && currentAreaConfig.subtabs.length > 0 && (() => {
+              const visibleSubtabs = currentAreaConfig.subtabs.filter(
+                (sub) => uiMode === "ADVANCED" || !sub.advancedOnly || activeMenu === sub.id
+              );
+              return (
+                <nav
+                  className="px-4 lg:px-8 flex items-center gap-4 border-t border-[var(--ug-border-subtle)] overflow-x-auto ug-no-scrollbar"
+                  aria-label={`Submenus de ${currentAreaConfig.label}`}
                 >
-                  <span className="h-6 w-6 rounded-full bg-indigo-600/20 text-[var(--ug-accent-fg)] font-semibold text-xs flex items-center justify-center shrink-0">
-                    {userInitials}
+                  {visibleSubtabs.map((sub) => {
+                    const isSubActive = activeMenu === sub.id || (sub.id === "social" && activeMenu === "calendar");
+                    return (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => navigateTo(sub.id)}
+                        title={sub.shortDesc}
+                        className={`min-h-[34px] py-1.5 text-xs whitespace-nowrap shrink-0 transition border-b-2 -mb-[1px] ${isSubActive
+                          ? "border-[var(--ug-accent)] text-[var(--ug-text-primary)] font-semibold"
+                          : "border-transparent text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] font-medium"
+                          }`}
+                      >
+                        {sub.label}
+                      </button>
+                    );
+                  })}
+                </nav>
+              );
+            })()}
+          </header>
+
+          <main id="ug-main-content" tabIndex={-1} className="flex-1 overflow-y-auto px-4 py-5 lg:px-8 lg:py-6 space-y-5 focus:outline-none">
+            {isSimulationEnv && (
+              <div
+                role="status"
+                className="max-w-5xl mx-auto px-3.5 py-2 rounded-lg bg-amber-500/15 border border-amber-500/40 flex flex-wrap items-center justify-between gap-2 text-xs"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" aria-hidden="true" />
+                  <span className="font-medium text-[var(--ug-warning-fg)]">
+                    Ambiente em Modo Simulação: os gráficos e números exibidos filtram apenas dados fictícios/sandbox.
                   </span>
-                  <span className="hidden sm:inline font-medium text-[var(--ug-text-primary)] max-w-[110px] truncate">
-                    {cleanFullName.split(/\s+/)[0] || "Conta"}
-                  </span>
-                  <ChevronDown className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" aria-hidden="true" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleToggleDataMode("PRODUCTION")}
+                  className="px-2.5 py-1 rounded-md bg-emerald-700 hover:bg-emerald-600 text-white font-semibold shrink-0 transition"
+                >
+                  Voltar ao Modo Produção
                 </button>
+              </div>
+            )}
 
-                {profileMenuOpen && (
-                  <div
-                    role="dialog"
-                    aria-label="Menu de perfil e preferências"
-                    className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] ug-surface-elevated border border-[var(--ug-border)] rounded-xl shadow-2xl p-2 space-y-1 z-50 ug-fade-in text-xs"
+            {isP0Active && (
+              <div
+                role="status"
+                className="max-w-5xl mx-auto px-3 py-1.5 rounded-lg bg-[var(--ug-surface)] border border-[var(--ug-border-subtle)] flex flex-wrap items-center justify-between gap-3 text-xs"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
+                  <ShieldAlert className="w-3.5 h-3.5 text-[var(--ug-text-muted)] shrink-0 hidden sm:inline" aria-hidden="true" />
+                  <span className="text-[var(--ug-text-secondary)]">
+                    Pendência de Segurança P0: atualize sua senha administrativa.
+                  </span>
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleDismissP0Later}
+                    className="text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] whitespace-nowrap transition"
                   >
-                    <div className="px-2.5 py-2 border-b border-[var(--ug-border-subtle)] space-y-0.5">
-                      <div className="font-semibold text-[var(--ug-text-primary)] truncate">
-                        {cleanFullName}
-                      </div>
-                      <div className="text-xs text-[var(--ug-text-muted)] truncate">
-                        {meData?.active_tenant?.brand_name || "Workspace"} • v{versionInfo?.version || "2.14.0"}
-                      </div>
+                    Lembrar depois (24h)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeAllOverlays("password");
+                      setPasswordModalOpen(true);
+                    }}
+                    className="font-medium text-[var(--ug-accent-fg)] hover:underline whitespace-nowrap transition"
+                  >
+                    Atualizar senha →
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {loading && !overviewData && activeMenu === "overview" && <PortalChunkFallback />}
+
+            {/* Gatilho discreto sob demanda "Como funciona esta área" */}
+            {currentAreaConfig && activeMenu !== "all_resources" && activeMenu !== "overview" && (
+              <AreaContextGuide
+                areaId={currentAreaConfig.id}
+                integrationsData={integrationsData}
+                onNavigate={navigateTo}
+              />
+            )}
+
+            {/* ÁREA 1 — INÍCIO UNIFICADO (FASE 24 EXECUTIVE WORKSPACE) */}
+            {activeMenu === "overview" && overviewData && (
+              <div className="space-y-5">
+                <HomeWorkspace
+                  meData={meData}
+                  overviewData={overviewData}
+                  commandCenterData={commandCenterData}
+                  activationData={activationData}
+                  agentsData={agentsData}
+                  crmData={crmData}
+                  financeData={financeData}
+                  marketingData={marketingData}
+                  approvalsData={approvalsData}
+                  integrationsData={integrationsData}
+                  systemAlerts={systemAlerts}
+                  contentFactoryItems={contentFactoryItems}
+                  automationsData={automationsData}
+                  aiEnginesConfig={aiEnginesConfig}
+                  uiMode={uiMode}
+                  dataMode={dataMode}
+                  period={homePeriod}
+                  onPeriodChange={setHomePeriod}
+                  showOnboardingWizard={showOnboardingWizard}
+                  setShowOnboardingWizard={setShowOnboardingWizard}
+                  favoriteIds={favoriteIds}
+                  recentIds={recentIds}
+                  onboardingDismissed={onboardingDismissed}
+                  onDismissOnboarding={() => {
+                    setOnboardingDismissed(true);
+                    if (typeof window !== "undefined") localStorage.setItem("ug_onboarding_dismissed", "1");
+                  }}
+                  onRestoreOnboarding={() => {
+                    setOnboardingDismissed(false);
+                    if (typeof window !== "undefined") localStorage.removeItem("ug_onboarding_dismissed");
+                  }}
+                  onNavigate={navigateTo}
+                  onOpenSettingsTab={openSettingsAt}
+                  onOpenPasswordModal={() => {
+                    closeAllOverlays("password");
+                    setPasswordModalOpen(true);
+                  }}
+                  onRunOrchestrator={async () => {
+                    showNotice("Executando análise coordenada...");
+                    const res = await apiFetch("/api/v1/orchestrator/diagnose", {
+                      method: "POST",
+                      body: JSON.stringify({ reason: "Acionamento Executivo Manual" }),
+                    });
+                    setDiagResult(res);
+                    await reloadDomains(["ceo", "crm", "approvals", "audit"]);
+                    showNotice("Análise multiagente concluída!");
+                  }}
+                  apiFetch={apiFetch}
+                  onReload={loadAllActiveData}
+                  showNotice={showNotice}
+                />
+
+                {diagResult && (
+                  <div className="max-w-7xl mx-auto ug-card rounded-xl p-4 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-xs font-semibold text-[var(--ug-success-fg)]">
+                        Diagnóstico Coordenado ({diagResult.workflow_run_id})
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => setDiagResult(null)}
+                        className="text-xs text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
+                      >
+                        Dispensar
+                      </button>
                     </div>
-
-                    <button
-                      id="ug-ui-mode-toggle"
-                      type="button"
-                      aria-pressed={uiMode === "ADVANCED"}
-                      onClick={handleToggleUiMode}
-                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center justify-between gap-2 text-left transition"
-                    >
-                      <span className="text-[var(--ug-text-secondary)] font-medium">
-                        {uiMode === "SIMPLE" ? "Modo Executivo" : "Modo Avançado"}
-                      </span>
-                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${uiMode === "ADVANCED"
-                        ? "bg-indigo-500/15 text-[var(--ug-accent-fg)]"
-                        : "bg-[var(--ug-surface)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-muted)]"
-                        }`}>
-                        {uiMode === "SIMPLE" ? "Alternar" : "Ativo"}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setThemeMode((prev) => (prev === "dark" ? "light" : "dark"))}
-                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center justify-between gap-2 text-left text-[var(--ug-text-secondary)] transition"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        {themeMode === "dark" ? <Sun className="w-3.5 h-3.5 text-[var(--ug-warning-fg)]" /> : <Moon className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" />}
-                        <span>{themeMode === "dark" ? "Tema Claro" : "Tema Escuro"}</span>
-                      </span>
-                      <span className="text-xs text-[var(--ug-text-muted)]">
-                        {themeMode === "dark" ? "Escuro" : "Claro"}
-                      </span>
-                    </button>
-
-                    <button
-                      id="ug-header-pin-btn"
-                      type="button"
-                      onClick={() => toggleFavorite(activeMenu)}
-                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center justify-between gap-2 text-left text-[var(--ug-text-secondary)] transition"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <Star className={`w-3.5 h-3.5 ${favoriteIds.includes(activeMenu) ? "text-[var(--ug-warning-fg)] fill-amber-400" : "text-[var(--ug-text-muted)]"}`} />
-                        <span>{favoriteIds.includes(activeMenu) ? "Remover dos favoritos" : "Fixar tela nos favoritos"}</span>
-                      </span>
-                      {favoriteIds.includes(activeMenu) && <Check className="w-3.5 h-3.5 text-[var(--ug-accent-fg)]" />}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileMenuOpen(false);
-                        loadAllActiveData();
-                      }}
-                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center gap-2 text-left text-[var(--ug-text-secondary)] transition"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 text-[var(--ug-text-muted)] ${loading ? "animate-spin" : ""}`} />
-                      <span>{loading ? "Atualizando dados..." : "Atualizar dados agora"}</span>
-                    </button>
-
-                    <div className="my-1 border-t border-[var(--ug-border-subtle)]" />
-
-                    <button
-                      type="button"
-                      onClick={() => navigateTo("settings")}
-                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center gap-2 text-left text-[var(--ug-text-secondary)] transition"
-                    >
-                      <Settings className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" />
-                      <span>Configurações &amp; Empresas</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        closeAllOverlays("password");
-                        setPasswordModalOpen(true);
-                      }}
-                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center gap-2 text-left text-[var(--ug-text-secondary)] transition"
-                    >
-                      <KeyRound className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" />
-                      <span>Atualizar senha</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        closeAllOverlays("help");
-                        setHelpInitialTab("contextual");
-                        setHelpOpen(true);
-                      }}
-                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center gap-2 text-left text-[var(--ug-text-secondary)] transition"
-                    >
-                      <HelpCircle className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" />
-                      <span>Ajuda &amp; Atalhos (?)</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        closeAllOverlays("release");
-                        setReleaseDrawerOpen(true);
-                      }}
-                      className="w-full px-2.5 py-2 rounded-lg hover:bg-[var(--ug-surface-hover)] flex items-center justify-between gap-2 text-left text-[var(--ug-text-secondary)] transition"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <History className="w-3.5 h-3.5 text-[var(--ug-text-muted)]" />
-                        <span>Notas de versão</span>
-                      </span>
-                      <span className="font-mono text-xs text-[var(--ug-text-muted)]">v{versionInfo?.version || "2.14.0"}</span>
-                    </button>
-
-                    <div className="my-1 border-t border-[var(--ug-border-subtle)]" />
-
-                    <button
-                      type="button"
-                      onClick={handleLogout}
-                      className="w-full px-2.5 py-2 rounded-lg hover:bg-red-500/10 flex items-center gap-2 text-left text-[var(--ug-danger-fg)] transition"
-                    >
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>Sair da Conta</span>
-                    </button>
+                    <p className="text-xs text-[var(--ug-text-secondary)]">{diagResult.ceo_consolidation?.summary}</p>
                   </div>
                 )}
               </div>
-            </div>
-          </div>
+            )}
 
-          {/* Subtabs contextuais no topo somente quando a barra lateral estiver recolhida (elimina links duplicados) */}
-          {sidebarCollapsed && currentAreaConfig && currentAreaConfig.subtabs.length > 0 && (() => {
-            const visibleSubtabs = currentAreaConfig.subtabs.filter(
-              (sub) => uiMode === "ADVANCED" || !sub.advancedOnly || activeMenu === sub.id
-            );
-            return (
-              <nav
-                className="px-4 lg:px-8 flex items-center gap-4 border-t border-[var(--ug-border-subtle)] overflow-x-auto ug-no-scrollbar"
-                aria-label={`Submenus de ${currentAreaConfig.label}`}
-              >
-                {visibleSubtabs.map((sub) => {
-                  const isSubActive = activeMenu === sub.id || (sub.id === "social" && activeMenu === "calendar");
-                  return (
-                    <button
-                      key={sub.id}
-                      type="button"
-                      onClick={() => navigateTo(sub.id)}
-                      title={sub.shortDesc}
-                      className={`min-h-[34px] py-1.5 text-xs whitespace-nowrap shrink-0 transition border-b-2 -mb-[1px] ${isSubActive
-                        ? "border-[var(--ug-accent)] text-[var(--ug-text-primary)] font-semibold"
-                        : "border-transparent text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] font-medium"
-                        }`}
-                    >
-                      {sub.label}
-                    </button>
-                  );
-                })}
-              </nav>
-            );
-          })()}
-        </header>
-
-        <main className="flex-1 overflow-y-auto px-4 py-5 lg:px-8 lg:py-6 space-y-5">
-          {meData?.user?.must_change_password && (
-            <div
-              role="status"
-              className="max-w-5xl mx-auto px-3 py-1.5 rounded-lg bg-[var(--ug-surface)] border border-[var(--ug-border-subtle)] flex items-center justify-between gap-3 text-xs"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
-                <ShieldAlert className="w-3.5 h-3.5 text-[var(--ug-text-muted)] shrink-0 hidden sm:inline" aria-hidden="true" />
-                <span className="text-[var(--ug-text-secondary)]">
-                  Pendência de Segurança P0: atualize sua senha administrativa.
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  closeAllOverlays("password");
-                  setPasswordModalOpen(true);
-                }}
-                className="font-medium text-[var(--ug-accent-fg)] hover:underline whitespace-nowrap shrink-0 transition"
-              >
-                Atualizar senha →
-              </button>
-            </div>
-          )}
-
-          {loading && !overviewData && <PortalChunkFallback />}
-
-          {/* Gatilho discreto sob demanda "Como funciona esta área" */}
-          {currentAreaConfig && activeMenu !== "all_resources" && activeMenu !== "overview" && (
-            <AreaContextGuide
-              areaId={currentAreaConfig.id}
-              integrationsData={integrationsData}
-              onNavigate={navigateTo}
-            />
-          )}
-
-          {/* ÁREA 1 — INÍCIO UNIFICADO (FASE 24 EXECUTIVE WORKSPACE) */}
-          {activeMenu === "overview" && overviewData && (
-            <div className="space-y-5">
-              <HomeWorkspace
-                meData={meData}
-                overviewData={overviewData}
-                commandCenterData={commandCenterData}
-                activationData={activationData}
-                agentsData={agentsData}
-                crmData={crmData}
-                financeData={financeData}
-                marketingData={marketingData}
+            {/* ÁREA 2 — MEU TRABALHO (TRIAGEM LINEAR-STYLE) */}
+            {activeMenu === "my_work" && (
+              <MyWorkHub
                 approvalsData={approvalsData}
-                integrationsData={integrationsData}
                 systemAlerts={systemAlerts}
-                contentFactoryItems={contentFactoryItems}
-                automationsData={automationsData}
+                ceoDailyPlan={ceoDailyPlan}
+                crmData={crmData}
                 aiEnginesConfig={aiEnginesConfig}
+                integrationsData={integrationsData}
+                meData={meData}
                 uiMode={uiMode}
-                dataMode={dataMode}
-                period={homePeriod}
-                onPeriodChange={setHomePeriod}
-                showOnboardingWizard={showOnboardingWizard}
-                setShowOnboardingWizard={setShowOnboardingWizard}
+                apiFetch={apiFetch}
+                onReload={loadAllActiveData}
+                onNavigate={navigateTo}
+                showNotice={showNotice}
+              />
+            )}
+
+            {/* ÁREA 5 — EQUIPE DE AGENTES & AUTONOMIA */}
+            {activeMenu === "ai_team_overview" && (
+              <AITeamAndGovernanceView
+                meData={meData}
+                agentsData={agentsData}
+                aiEnginesConfig={aiEnginesConfig}
+                integrationsData={integrationsData}
+                uiMode={uiMode}
+                apiFetch={apiFetch}
+                onReload={loadAllActiveData}
+                onNavigate={navigateTo}
+                showNotice={showNotice}
+              />
+            )}
+
+            {/* TODOS OS RECURSOS (CATÁLOGO PESQUISÁVEL COM FAVORITOS E RECENTES) */}
+            {activeMenu === "all_resources" && (
+              <AllResourcesHub
                 favoriteIds={favoriteIds}
                 recentIds={recentIds}
-                onboardingDismissed={onboardingDismissed}
-                onDismissOnboarding={() => {
-                  setOnboardingDismissed(true);
-                  if (typeof window !== "undefined") localStorage.setItem("ug_onboarding_dismissed", "1");
-                }}
-                onRestoreOnboarding={() => {
-                  setOnboardingDismissed(false);
-                  if (typeof window !== "undefined") localStorage.removeItem("ug_onboarding_dismissed");
-                }}
-                onNavigate={navigateTo}
-                onOpenSettingsTab={openSettingsAt}
-                onOpenPasswordModal={() => {
-                  closeAllOverlays("password");
-                  setPasswordModalOpen(true);
-                }}
-                onRunOrchestrator={async () => {
-                  showNotice("Executando análise coordenada...");
-                  const res = await apiFetch("/api/v1/orchestrator/diagnose", {
-                    method: "POST",
-                    body: JSON.stringify({ reason: "Acionamento Executivo Manual" }),
-                  });
-                  setDiagResult(res);
-                  await reloadDomains(["ceo", "crm", "approvals", "audit"]);
-                  showNotice("Análise multiagente concluída!");
-                }}
+                onToggleFavorite={toggleFavorite}
+                onOpenResource={navigateTo}
+              />
+            )}
+
+            {/* ÁREAS MODULARES DS 4.0 — IA, CEO, MARKETING, SEO, SOCIAL & GROWTH CENTER */}
+            {(activeMenu === "ceo" || activeMenu === "ceo_plan" || activeMenu === "operational247" || activeMenu === "pilot7d") && (
+              <AIAutonomyAndOpsWorkspace
+                mode={activeMenu}
+                meData={meData}
+                ceoData={ceoData || { briefings: [], goals: [] }}
+                goalTitle={goalTitle}
+                setGoalTitle={setGoalTitle}
+                goalPeriod={goalPeriod}
+                setGoalPeriod={setGoalPeriod}
+                goalMetric={goalMetric}
+                goalTarget={goalTarget}
+                setGoalTarget={setGoalTarget}
+                ceoDailyPlan={ceoDailyPlan}
+                setCeoDailyPlan={setCeoDailyPlan}
+                opDashboard={opDashboard}
+                systemAlerts={systemAlerts}
+                pilotData={pilotData}
+                setPilotData={setPilotData}
+                automationsData={automationsData}
+                approvalsData={approvalsData}
+                uiMode={uiMode}
+                setUiMode={setUiMode}
+                setLoading={setLoading}
                 apiFetch={apiFetch}
                 onReload={loadAllActiveData}
                 showNotice={showNotice}
               />
+            )}
 
-              {diagResult && (
-                <div className="max-w-7xl mx-auto ug-card rounded-xl p-4 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-xs font-semibold text-[var(--ug-success-fg)]">
-                      Diagnóstico Coordenado ({diagResult.workflow_run_id})
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => setDiagResult(null)}
-                      className="text-xs text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)]"
-                    >
-                      Dispensar
-                    </button>
-                  </div>
-                  <p className="text-xs text-[var(--ug-text-secondary)]">{diagResult.ceo_consolidation?.summary}</p>
-                </div>
-              )}
-            </div>
-          )}
+            {activeMenu === "marketing" && marketingData && (
+              <MarketingCampaignsWorkspace
+                marketingData={marketingData}
+                personaName={personaName}
+                setPersonaName={setPersonaName}
+                personaRole={personaRole}
+                personaVP={personaVP}
+                setPersonaVP={setPersonaVP}
+                campName={campName}
+                setCampName={setCampName}
+                campType={campType}
+                setCampType={setCampType}
+                campChannel={campChannel}
+                setCampChannel={setCampChannel}
+                campBudget={campBudget}
+                setCampBudget={setCampBudget}
+                campFilter={campFilter}
+                setCampFilter={setCampFilter}
+                apiFetch={apiFetch}
+                onReload={loadAllActiveData}
+                showNotice={showNotice}
+              />
+            )}
 
-          {/* ÁREA 2 — MEU TRABALHO (TRIAGEM LINEAR-STYLE) */}
-          {activeMenu === "my_work" && (
-            <MyWorkHub
-              approvalsData={approvalsData}
-              systemAlerts={systemAlerts}
-              ceoDailyPlan={ceoDailyPlan}
-              crmData={crmData}
-              aiEnginesConfig={aiEnginesConfig}
-              integrationsData={integrationsData}
-              meData={meData}
-              uiMode={uiMode}
-              apiFetch={apiFetch}
-              onReload={loadAllActiveData}
-              onNavigate={navigateTo}
-              showNotice={showNotice}
-            />
-          )}
+            {activeMenu === "seo" && seoData && (
+              <SEOWorkspace
+                seoData={seoData}
+                seoUrlInput={seoUrlInput}
+                setSeoUrlInput={setSeoUrlInput}
+                seoKwInput={seoKwInput}
+                setSeoKwInput={setSeoKwInput}
+                seoTopicInput={seoTopicInput}
+                setSeoTopicInput={setSeoTopicInput}
+                apiFetch={apiFetch}
+                onReload={loadAllActiveData}
+                showNotice={showNotice}
+              />
+            )}
 
-          {/* ÁREA 5 — EQUIPE DE AGENTES & AUTONOMIA */}
-          {activeMenu === "ai_team_overview" && (
-            <AITeamAndGovernanceView
-              meData={meData}
-              agentsData={agentsData}
-              aiEnginesConfig={aiEnginesConfig}
-              integrationsData={integrationsData}
-              uiMode={uiMode}
-              apiFetch={apiFetch}
-              onReload={loadAllActiveData}
-              onNavigate={navigateTo}
-              showNotice={showNotice}
-            />
-          )}
+            {(activeMenu === "social" || activeMenu === "calendar" || activeMenu === "content_factory") && (
+              <SocialAndContentWorkspace
+                mode={activeMenu === "content_factory" ? "content_factory" : "social"}
+                meData={meData}
+                marketingData={marketingData}
+                calendarData={calendarData}
+                contentFactoryItems={contentFactoryItems}
+                cfFilter={cfFilter}
+                setCfFilter={setCfFilter}
+                cfFocusTheme={cfFocusTheme}
+                setCfFocusTheme={setCfFocusTheme}
+                cfReplaceDrafts={cfReplaceDrafts}
+                setCfReplaceDrafts={setCfReplaceDrafts}
+                setAssistedPackage={setAssistedPackage}
+                calTitle={calTitle}
+                setCalTitle={setCalTitle}
+                calPlatform={calPlatform}
+                setCalPlatform={setCalPlatform}
+                calFormat={calFormat}
+                setCalFormat={setCalFormat}
+                calDate={calDate}
+                setCalDate={setCalDate}
+                setLoading={setLoading}
+                navigateTo={navigateTo}
+                apiFetch={apiFetch}
+                onReload={loadAllActiveData}
+                showNotice={showNotice}
+              />
+            )}
 
-          {/* TODOS OS RECURSOS (CATÁLOGO PESQUISÁVEL COM FAVORITOS E RECENTES) */}
-          {activeMenu === "all_resources" && (
-            <AllResourcesHub
-              favoriteIds={favoriteIds}
-              recentIds={recentIds}
-              onToggleFavorite={toggleFavorite}
-              onOpenResource={navigateTo}
-            />
-          )}
+            {(activeMenu === "creative" || activeMenu === "copywriter" || activeMenu === "growth") && (
+              <CreativeCopyAndGrowthLabWorkspace
+                mode={activeMenu}
+                meData={meData}
+                creativeData={creativeData}
+                creativeTitle={creativeTitle}
+                setCreativeTitle={setCreativeTitle}
+                creativeType={creativeType}
+                setCreativeType={setCreativeType}
+                creativeHeadline={creativeHeadline}
+                setCreativeHeadline={setCreativeHeadline}
+                creativeCta={creativeCta}
+                copyData={copyData}
+                copyTitle={copyTitle}
+                setCopyTitle={setCopyTitle}
+                copyType={copyType}
+                setCopyType={setCopyType}
+                copyFramework={copyFramework}
+                setCopyFramework={setCopyFramework}
+                copyOffer={copyOffer}
+                setCopyOffer={setCopyOffer}
+                copyBenefit={copyBenefit}
+                setCopyBenefit={setCopyBenefit}
+                growthData={growthData}
+                expTitle={expTitle}
+                setExpTitle={setExpTitle}
+                expChannel={expChannel}
+                setExpChannel={setExpChannel}
+                expHyp={expHyp}
+                setExpHyp={setExpHyp}
+                expObj={expObj}
+                apiFetch={apiFetch}
+                onReload={loadAllActiveData}
+                onNavigate={navigateTo}
+                showNotice={showNotice}
+              />
+            )}
 
-          {/* ÁREAS MODULARES DS 4.0 — IA, CEO, MARKETING, SEO, SOCIAL & GROWTH CENTER */}
-          {(activeMenu === "ceo" || activeMenu === "ceo_plan" || activeMenu === "operational247" || activeMenu === "pilot7d") && (
-            <AIAutonomyAndOpsWorkspace
-              mode={activeMenu}
-              meData={meData}
-              ceoData={ceoData || { briefings: [], goals: [] }}
-              goalTitle={goalTitle}
-              setGoalTitle={setGoalTitle}
-              goalPeriod={goalPeriod}
-              setGoalPeriod={setGoalPeriod}
-              goalMetric={goalMetric}
-              goalTarget={goalTarget}
-              setGoalTarget={setGoalTarget}
-              ceoDailyPlan={ceoDailyPlan}
-              setCeoDailyPlan={setCeoDailyPlan}
-              opDashboard={opDashboard}
-              systemAlerts={systemAlerts}
-              pilotData={pilotData}
-              setPilotData={setPilotData}
-              automationsData={automationsData}
-              approvalsData={approvalsData}
-              uiMode={uiMode}
-              setUiMode={setUiMode}
-              setLoading={setLoading}
-              apiFetch={apiFetch}
-              onReload={loadAllActiveData}
-              showNotice={showNotice}
-            />
-          )}
+            {/* 09. CRM & LEADS */}
+            {activeMenu === "crm" && crmData && (
+              <CRMAndLeadsWorkspace
+                crmData={crmData}
+                revenueIntel={revenueIntel}
+                crmLeadFilter={crmLeadFilter}
+                setCrmLeadFilter={setCrmLeadFilter}
+                leadName={leadName}
+                setLeadName={setLeadName}
+                leadEmail={leadEmail}
+                setLeadEmail={setLeadEmail}
+                leadPhone={leadPhone}
+                setLeadPhone={setLeadPhone}
+                leadCompany={leadCompany}
+                setLeadCompany={setLeadCompany}
+                leadValue={leadValue}
+                setLeadValue={setLeadValue}
+                leadLgpdConsent={leadLgpdConsent}
+                setLeadLgpdConsent={setLeadLgpdConsent}
+                apiFetch={apiFetch}
+                onReload={loadAllActiveData}
+                onNavigate={navigateTo}
+                onOpenWhatsAppForLead={(leadId: number) => {
+                  setWhatsappComposeLeadId(leadId);
+                  navigateTo("whatsapp");
+                }}
+                showNotice={showNotice}
+              />
+            )}
 
-          {activeMenu === "marketing" && marketingData && (
-            <MarketingCampaignsWorkspace
-              marketingData={marketingData}
-              personaName={personaName}
-              setPersonaName={setPersonaName}
-              personaRole={personaRole}
-              personaVP={personaVP}
-              setPersonaVP={setPersonaVP}
-              campName={campName}
-              setCampName={setCampName}
-              campType={campType}
-              setCampType={setCampType}
-              campChannel={campChannel}
-              setCampChannel={setCampChannel}
-              campBudget={campBudget}
-              setCampBudget={setCampBudget}
-              campFilter={campFilter}
-              setCampFilter={setCampFilter}
-              apiFetch={apiFetch}
-              onReload={loadAllActiveData}
-              showNotice={showNotice}
-            />
-          )}
+            {/* 09L. PROSPECÇÃO INTELIGENTE (v2.9.0) */}
+            {activeMenu === "local_leads" && (
+              <LocalLeadsAIWorkspace
+                apiFetch={apiFetch}
+                token={token}
+                activeTenantId={activeTenantId}
+                meData={meData}
+                showNotice={showNotice}
+                onReload={loadAllActiveData}
+                onNavigate={navigateTo}
+                onOpenWhatsAppForLead={(leadId: number) => {
+                  setWhatsappComposeLeadId(leadId);
+                  navigateTo("whatsapp");
+                }}
+              />
+            )}
 
-          {activeMenu === "seo" && seoData && (
-            <SEOWorkspace
-              seoData={seoData}
-              seoUrlInput={seoUrlInput}
-              setSeoUrlInput={setSeoUrlInput}
-              seoKwInput={seoKwInput}
-              setSeoKwInput={setSeoKwInput}
-              seoTopicInput={seoTopicInput}
-              setSeoTopicInput={setSeoTopicInput}
-              apiFetch={apiFetch}
-              onReload={loadAllActiveData}
-              showNotice={showNotice}
-            />
-          )}
+            {/* 09W. CENTRAL DE WHATSAPP 2.0 (v2.9.0) */}
+            {activeMenu === "whatsapp" && (
+              <WhatsAppCentralWorkspace
+                apiFetch={apiFetch}
+                activeTenantId={activeTenantId}
+                meData={meData}
+                showNotice={showNotice}
+                onNavigate={navigateTo}
+                preselectedLeadId={whatsappComposeLeadId}
+                onClearPreselectedLead={() => setWhatsappComposeLeadId(null)}
+              />
+            )}
 
-          {(activeMenu === "social" || activeMenu === "calendar" || activeMenu === "content_factory") && (
-            <SocialAndContentWorkspace
-              mode={activeMenu === "content_factory" ? "content_factory" : "social"}
-              meData={meData}
-              marketingData={marketingData}
-              calendarData={calendarData}
-              contentFactoryItems={contentFactoryItems}
-              cfFilter={cfFilter}
-              setCfFilter={setCfFilter}
-              cfFocusTheme={cfFocusTheme}
-              setCfFocusTheme={setCfFocusTheme}
-              cfReplaceDrafts={cfReplaceDrafts}
-              setCfReplaceDrafts={setCfReplaceDrafts}
-              setAssistedPackage={setAssistedPackage}
-              calTitle={calTitle}
-              setCalTitle={setCalTitle}
-              calPlatform={calPlatform}
-              setCalPlatform={setCalPlatform}
-              calFormat={calFormat}
-              setCalFormat={setCalFormat}
-              calDate={calDate}
-              setCalDate={setCalDate}
-              setLoading={setLoading}
-              navigateTo={navigateTo}
-              apiFetch={apiFetch}
-              onReload={loadAllActiveData}
-              showNotice={showNotice}
-            />
-          )}
+            {/* 10. COMERCIAL & PIPELINE VISUAL */}
+            {activeMenu === "commercial" && crmData && (
+              <CommercialPipelineWorkspace
+                crmData={crmData}
+                revenueIntel={revenueIntel}
+                dealTitle={dealTitle}
+                setDealTitle={setDealTitle}
+                dealValue={dealValue}
+                setDealValue={setDealValue}
+                dealStage={dealStage}
+                setDealStage={setDealStage}
+                apiFetch={apiFetch}
+                onReload={loadAllActiveData}
+                onNavigate={navigateTo}
+                showNotice={showNotice}
+              />
+            )}
 
-          {(activeMenu === "creative" || activeMenu === "copywriter" || activeMenu === "growth") && (
-            <CreativeCopyAndGrowthLabWorkspace
-              mode={activeMenu}
-              meData={meData}
-              creativeData={creativeData}
-              creativeTitle={creativeTitle}
-              setCreativeTitle={setCreativeTitle}
-              creativeType={creativeType}
-              setCreativeType={setCreativeType}
-              creativeHeadline={creativeHeadline}
-              setCreativeHeadline={setCreativeHeadline}
-              creativeCta={creativeCta}
-              copyData={copyData}
-              copyTitle={copyTitle}
-              setCopyTitle={setCopyTitle}
-              copyType={copyType}
-              setCopyType={setCopyType}
-              copyFramework={copyFramework}
-              setCopyFramework={setCopyFramework}
-              copyOffer={copyOffer}
-              setCopyOffer={setCopyOffer}
-              copyBenefit={copyBenefit}
-              setCopyBenefit={setCopyBenefit}
-              growthData={growthData}
-              expTitle={expTitle}
-              setExpTitle={setExpTitle}
-              expChannel={expChannel}
-              setExpChannel={setExpChannel}
-              expHyp={expHyp}
-              setExpHyp={setExpHyp}
-              expObj={expObj}
-              apiFetch={apiFetch}
-              onReload={loadAllActiveData}
-              onNavigate={navigateTo}
-              showNotice={showNotice}
-            />
-          )}
+            {/* 11. CONCORRENTES */}
+            {activeMenu === "competitors" && (
+              <CompetitorsIntelligenceWorkspace
+                competitorsData={competitorsData}
+                compName={compName}
+                setCompName={setCompName}
+                compUrl={compUrl}
+                setCompUrl={setCompUrl}
+                apiFetch={apiFetch}
+                onReload={loadAllActiveData}
+                showNotice={showNotice}
+              />
+            )}
 
-          {/* 09. CRM & LEADS */}
-          {activeMenu === "crm" && crmData && (
-            <CRMAndLeadsWorkspace
-              crmData={crmData}
-              revenueIntel={revenueIntel}
-              crmLeadFilter={crmLeadFilter}
-              setCrmLeadFilter={setCrmLeadFilter}
-              leadName={leadName}
-              setLeadName={setLeadName}
-              leadEmail={leadEmail}
-              setLeadEmail={setLeadEmail}
-              leadPhone={leadPhone}
-              setLeadPhone={setLeadPhone}
-              leadCompany={leadCompany}
-              setLeadCompany={setLeadCompany}
-              leadValue={leadValue}
-              setLeadValue={setLeadValue}
-              leadLgpdConsent={leadLgpdConsent}
-              setLeadLgpdConsent={setLeadLgpdConsent}
-              apiFetch={apiFetch}
-              onReload={loadAllActiveData}
-              onNavigate={navigateTo}
-              onOpenWhatsAppForLead={(leadId: number) => {
-                setWhatsappComposeLeadId(leadId);
-                navigateTo("whatsapp");
-              }}
-              showNotice={showNotice}
-            />
-          )}
+            {/* ÁREAS MODULARES DS 4.0 — FINANCEIRO, CS, AUTOMAÇÕES, RELATÓRIOS, INTEGRAÇÕES, CONFIG & MULTI-BUSINESS */}
+            {((activeMenu === "finance" && financeData) || (activeMenu === "reports" && reportsData)) && (
+              <FinanceAndReportsWorkspace
+                dataMode={dataMode}
+                mode={activeMenu}
+                financeData={financeData}
+                finType={finType}
+                setFinType={setFinType}
+                finAmount={finAmount}
+                setFinAmount={setFinAmount}
+                finDesc={finDesc}
+                setFinDesc={setFinDesc}
+                finOrigin={finOrigin}
+                setFinOrigin={setFinOrigin}
+                reportsData={reportsData}
+                analyticsAttrData={analyticsAttrData}
+                apiFetch={apiFetch}
+                onReload={loadAllActiveData}
+                showNotice={showNotice}
+              />
+            )}
 
-          {/* 09L. PROSPECÇÃO INTELIGENTE (v2.9.0) */}
-          {activeMenu === "local_leads" && (
-            <LocalLeadsAIWorkspace
-              apiFetch={apiFetch}
-              token={token}
-              activeTenantId={activeTenantId}
-              meData={meData}
-              showNotice={showNotice}
-              onReload={loadAllActiveData}
-              onNavigate={navigateTo}
-              onOpenWhatsAppForLead={(leadId: number) => {
-                setWhatsappComposeLeadId(leadId);
-                navigateTo("whatsapp");
-              }}
-            />
-          )}
+            {activeMenu === "cs" && csData && (
+              <CustomerSuccessWorkspace
+                csData={csData}
+                csName={csName}
+                setCsName={setCsName}
+                csEmail={csEmail}
+                setCsEmail={setCsEmail}
+                csNps={csNps}
+                setCsNps={setCsNps}
+                csText={csText}
+                setCsText={setCsText}
+                apiFetch={apiFetch}
+                onReload={loadAllActiveData}
+                showNotice={showNotice}
+              />
+            )}
 
-          {/* 09W. CENTRAL DE WHATSAPP 2.0 (v2.9.0) */}
-          {activeMenu === "whatsapp" && (
-            <WhatsAppCentralWorkspace
-              apiFetch={apiFetch}
-              activeTenantId={activeTenantId}
-              meData={meData}
-              showNotice={showNotice}
-              onNavigate={navigateTo}
-              preselectedLeadId={whatsappComposeLeadId}
-              onClearPreselectedLead={() => setWhatsappComposeLeadId(null)}
-            />
-          )}
+            {((activeMenu === "automations" && automationsData) || activeMenu === "approvals") && (
+              <AIAutonomyAndOpsWorkspace
+                mode={activeMenu}
+                meData={meData}
+                ceoData={ceoData}
+                goalTitle={goalTitle}
+                setGoalTitle={setGoalTitle}
+                goalPeriod={goalPeriod}
+                setGoalPeriod={setGoalPeriod}
+                goalMetric={goalMetric}
+                goalTarget={goalTarget}
+                setGoalTarget={setGoalTarget}
+                ceoDailyPlan={ceoDailyPlan}
+                setCeoDailyPlan={setCeoDailyPlan}
+                opDashboard={opDashboard}
+                systemAlerts={systemAlerts}
+                pilotData={pilotData}
+                setPilotData={setPilotData}
+                automationsData={automationsData}
+                approvalsData={approvalsData}
+                uiMode={uiMode}
+                setUiMode={setUiMode}
+                setLoading={setLoading}
+                apiFetch={apiFetch}
+                onReload={loadAllActiveData}
+                showNotice={showNotice}
+              />
+            )}
 
-          {/* 10. COMERCIAL & PIPELINE VISUAL */}
-          {activeMenu === "commercial" && crmData && (
-            <CommercialPipelineWorkspace
-              crmData={crmData}
-              revenueIntel={revenueIntel}
-              dealTitle={dealTitle}
-              setDealTitle={setDealTitle}
-              dealValue={dealValue}
-              setDealValue={setDealValue}
-              dealStage={dealStage}
-              setDealStage={setDealStage}
-              apiFetch={apiFetch}
-              onReload={loadAllActiveData}
-              onNavigate={navigateTo}
-              showNotice={showNotice}
-            />
-          )}
+            {((activeMenu === "integrations") || (activeMenu === "settings" && meData) || (activeMenu === "audit" && auditData)) && (
+              <IntegrationsAndSettingsWorkspace
+                mode={activeMenu}
+                meData={meData}
+                integrationsData={integrationsData}
+                aiEnginesConfig={aiEnginesConfig}
+                agentsData={agentsData}
+                intgStatusFilter={intgStatusFilter}
+                setIntgStatusFilter={setIntgStatusFilter}
+                credInputs={credInputs}
+                credFieldInputs={credFieldInputs}
+                setCredFieldInputs={setCredFieldInputs}
+                plansOverview={plansOverview}
+                editCompanyName={editCompanyName}
+                setEditCompanyName={setEditCompanyName}
+                editBrandName={editBrandName}
+                setEditBrandName={setEditBrandName}
+                editDomain={editDomain}
+                setEditDomain={setEditDomain}
+                editNiche={editNiche}
+                setEditNiche={setEditNiche}
+                editAudience={editAudience}
+                setEditAudience={setEditAudience}
+                newTenantName={newTenantName}
+                setNewTenantName={setNewTenantName}
+                auditData={auditData}
+                apiFetch={apiFetch}
+                onReload={loadAllActiveData}
+                onNavigate={navigateTo}
+                onOpenWizard={() => {
+                  setShowOnboardingWizard(true);
+                  navigateTo("overview");
+                }}
+                settingsInitialTab={settingsInitialTab}
+                settingsFocusProvider={settingsFocusProvider}
+                settingsFocusSeq={settingsFocusSeq}
+                onOpenPasswordModal={() => {
+                  closeAllOverlays("password");
+                  setPasswordModalOpen(true);
+                }}
+                showNotice={showNotice}
+              />
+            )}
 
-          {/* 11. CONCORRENTES */}
-          {activeMenu === "competitors" && (
-            <CompetitorsIntelligenceWorkspace
-              competitorsData={competitorsData}
-              compName={compName}
-              setCompName={setCompName}
-              compUrl={compUrl}
-              setCompUrl={setCompUrl}
-              apiFetch={apiFetch}
-              onReload={loadAllActiveData}
-              showNotice={showNotice}
-            />
-          )}
+            {activeMenu === "multibusiness" && mbDashboard && (
+              <MultiBusinessAndProposalsWorkspace
+                mbDashboard={mbDashboard}
+                setMbDashboard={setMbDashboard}
+                selectedUnit={selectedUnit}
+                setSelectedUnit={setSelectedUnit}
+                token={token}
+                activeTenantId={activeTenantId}
+                propClientName={propClientName}
+                setPropClientName={setPropClientName}
+                propClientCompany={propClientCompany}
+                setPropClientCompany={setPropClientCompany}
+                propClientEmail={propClientEmail}
+                setPropClientEmail={setPropClientEmail}
+                propServiceCode={propServiceCode}
+                setPropServiceCode={setPropServiceCode}
+                propProblem={propProblem}
+                setPropProblem={setPropProblem}
+                agencyClientName={agencyClientName}
+                setAgencyClientName={setAgencyClientName}
+                agencyBrandName={agencyBrandName}
+                setAgencyBrandName={setAgencyBrandName}
+                agencyPlanTier={agencyPlanTier}
+                setAgencyPlanTier={setAgencyPlanTier}
+                agencyRetainer={agencyRetainer}
+                apiFetch={apiFetch}
+                onNavigate={navigateTo}
+                showNotice={showNotice}
+              />
+            )}
 
-          {/* ÁREAS MODULARES DS 4.0 — FINANCEIRO, CS, AUTOMAÇÕES, RELATÓRIOS, INTEGRAÇÕES, CONFIG & MULTI-BUSINESS */}
-          {((activeMenu === "finance" && financeData) || (activeMenu === "reports" && reportsData)) && (
-            <FinanceAndReportsWorkspace
-              mode={activeMenu}
-              financeData={financeData}
-              finType={finType}
-              setFinType={setFinType}
-              finAmount={finAmount}
-              setFinAmount={setFinAmount}
-              finDesc={finDesc}
-              setFinDesc={setFinDesc}
-              finOrigin={finOrigin}
-              setFinOrigin={setFinOrigin}
-              reportsData={reportsData}
-              analyticsAttrData={analyticsAttrData}
-              apiFetch={apiFetch}
-              onReload={loadAllActiveData}
-              showNotice={showNotice}
-            />
-          )}
-
-          {activeMenu === "cs" && csData && (
-            <CustomerSuccessWorkspace
-              csData={csData}
-              csName={csName}
-              setCsName={setCsName}
-              csEmail={csEmail}
-              setCsEmail={setCsEmail}
-              csNps={csNps}
-              setCsNps={setCsNps}
-              csText={csText}
-              setCsText={setCsText}
-              apiFetch={apiFetch}
-              onReload={loadAllActiveData}
-              showNotice={showNotice}
-            />
-          )}
-
-          {((activeMenu === "automations" && automationsData) || activeMenu === "approvals") && (
-            <AIAutonomyAndOpsWorkspace
-              mode={activeMenu}
-              meData={meData}
-              ceoData={ceoData}
-              goalTitle={goalTitle}
-              setGoalTitle={setGoalTitle}
-              goalPeriod={goalPeriod}
-              setGoalPeriod={setGoalPeriod}
-              goalMetric={goalMetric}
-              goalTarget={goalTarget}
-              setGoalTarget={setGoalTarget}
-              ceoDailyPlan={ceoDailyPlan}
-              setCeoDailyPlan={setCeoDailyPlan}
-              opDashboard={opDashboard}
-              systemAlerts={systemAlerts}
-              pilotData={pilotData}
-              setPilotData={setPilotData}
-              automationsData={automationsData}
-              approvalsData={approvalsData}
-              uiMode={uiMode}
-              setUiMode={setUiMode}
-              setLoading={setLoading}
-              apiFetch={apiFetch}
-              onReload={loadAllActiveData}
-              showNotice={showNotice}
-            />
-          )}
-
-          {((activeMenu === "integrations") || (activeMenu === "settings" && meData) || (activeMenu === "audit" && auditData)) && (
-            <IntegrationsAndSettingsWorkspace
-              mode={activeMenu}
-              meData={meData}
-              integrationsData={integrationsData}
-              aiEnginesConfig={aiEnginesConfig}
-              agentsData={agentsData}
-              intgStatusFilter={intgStatusFilter}
-              setIntgStatusFilter={setIntgStatusFilter}
-              credInputs={credInputs}
-              credFieldInputs={credFieldInputs}
-              setCredFieldInputs={setCredFieldInputs}
-              plansOverview={plansOverview}
-              editCompanyName={editCompanyName}
-              setEditCompanyName={setEditCompanyName}
-              editBrandName={editBrandName}
-              setEditBrandName={setEditBrandName}
-              editDomain={editDomain}
-              setEditDomain={setEditDomain}
-              editNiche={editNiche}
-              setEditNiche={setEditNiche}
-              editAudience={editAudience}
-              setEditAudience={setEditAudience}
-              newTenantName={newTenantName}
-              setNewTenantName={setNewTenantName}
-              auditData={auditData}
-              apiFetch={apiFetch}
-              onReload={loadAllActiveData}
-              onNavigate={navigateTo}
-              onOpenWizard={() => {
-                setShowOnboardingWizard(true);
-                navigateTo("overview");
-              }}
-              settingsInitialTab={settingsInitialTab}
-              settingsFocusProvider={settingsFocusProvider}
-              settingsFocusSeq={settingsFocusSeq}
-              onOpenPasswordModal={() => {
-                closeAllOverlays("password");
-                setPasswordModalOpen(true);
-              }}
-              showNotice={showNotice}
-            />
-          )}
-
-          {activeMenu === "multibusiness" && mbDashboard && (
-            <MultiBusinessAndProposalsWorkspace
-              mbDashboard={mbDashboard}
-              setMbDashboard={setMbDashboard}
-              selectedUnit={selectedUnit}
-              setSelectedUnit={setSelectedUnit}
-              token={token}
-              activeTenantId={activeTenantId}
-              propClientName={propClientName}
-              setPropClientName={setPropClientName}
-              propClientCompany={propClientCompany}
-              setPropClientCompany={setPropClientCompany}
-              propClientEmail={propClientEmail}
-              setPropClientEmail={setPropClientEmail}
-              propServiceCode={propServiceCode}
-              setPropServiceCode={setPropServiceCode}
-              propProblem={propProblem}
-              setPropProblem={setPropProblem}
-              agencyClientName={agencyClientName}
-              setAgencyClientName={setAgencyClientName}
-              agencyBrandName={agencyBrandName}
-              setAgencyBrandName={setAgencyBrandName}
-              agencyPlanTier={agencyPlanTier}
-              setAgencyPlanTier={setAgencyPlanTier}
-              agencyRetainer={agencyRetainer}
-              apiFetch={apiFetch}
-              onNavigate={navigateTo}
-              showNotice={showNotice}
-            />
-          )}
-
-          {/* 25. FASE 19 — UNION AI ENGINE HUB */}
-          {activeMenu === "ai_engines" && aiEnginesConfig && (
-            <AIEnginesHubWorkspace
-              aiEnginesConfig={aiEnginesConfig}
-              setAiEnginesConfig={setAiEnginesConfig}
-              aiHubSubmenu={aiHubSubmenu}
-              setAiHubSubmenu={setAiHubSubmenu}
-              aiKeyInputs={aiKeyInputs}
-              setAiKeyInputs={setAiKeyInputs}
-              aiEndpointInputs={aiEndpointInputs}
-              setAiEndpointInputs={setAiEndpointInputs}
-              aiGenTopic={aiGenTopic}
-              setAiGenTopic={setAiGenTopic}
-              aiGenPlatform={aiGenPlatform}
-              aiGenMode={aiGenMode}
-              setAiGenMode={setAiGenMode}
-              aiPieceType={aiPieceType}
-              setAiPieceType={setAiPieceType}
-              aiImgPrompt={aiImgPrompt}
-              setAiImgPrompt={setAiImgPrompt}
-              aiImgMode={aiImgMode}
-              setAiImgMode={setAiImgMode}
-              aiVidPrompt={aiVidPrompt}
-              setAiVidPrompt={setAiVidPrompt}
-              aiVidStage={aiVidStage}
-              setAiVidStage={setAiVidStage}
-              aiGenLoading={aiGenLoading}
-              setAiGenLoading={setAiGenLoading}
-              aiGenResult={aiGenResult}
-              setAiGenResult={setAiGenResult}
-              apiFetch={apiFetch}
-              showNotice={showNotice}
-            />
-          )}
-          {((activeMenu === "marketing" && !marketingData) ||
-            (activeMenu === "seo" && !seoData) ||
-            (activeMenu === "crm" && !crmData) ||
-            (activeMenu === "commercial" && !crmData) ||
-            (activeMenu === "finance" && !financeData) ||
-            (activeMenu === "reports" && !reportsData) ||
-            (activeMenu === "cs" && !csData) ||
-            (activeMenu === "automations" && !automationsData) ||
-            (activeMenu === "settings" && !meData) ||
-            (activeMenu === "audit" && !auditData) ||
-            (activeMenu === "multibusiness" && !mbDashboard) ||
-            (activeMenu === "ai_engines" && !aiEnginesConfig)) && <PortalChunkFallback />}
-        </main>
+            {/* 25. FASE 19 — UNION AI ENGINE HUB */}
+            {activeMenu === "ai_engines" && aiEnginesConfig && (
+              <AIEnginesHubWorkspace
+                aiEnginesConfig={aiEnginesConfig}
+                setAiEnginesConfig={setAiEnginesConfig}
+                aiHubSubmenu={aiHubSubmenu}
+                setAiHubSubmenu={setAiHubSubmenu}
+                aiKeyInputs={aiKeyInputs}
+                setAiKeyInputs={setAiKeyInputs}
+                aiEndpointInputs={aiEndpointInputs}
+                setAiEndpointInputs={setAiEndpointInputs}
+                aiGenTopic={aiGenTopic}
+                setAiGenTopic={setAiGenTopic}
+                aiGenPlatform={aiGenPlatform}
+                aiGenMode={aiGenMode}
+                setAiGenMode={setAiGenMode}
+                aiPieceType={aiPieceType}
+                setAiPieceType={setAiPieceType}
+                aiImgPrompt={aiImgPrompt}
+                setAiImgPrompt={setAiImgPrompt}
+                aiImgMode={aiImgMode}
+                setAiImgMode={setAiImgMode}
+                aiVidPrompt={aiVidPrompt}
+                setAiVidPrompt={setAiVidPrompt}
+                aiVidStage={aiVidStage}
+                setAiVidStage={setAiVidStage}
+                aiGenLoading={aiGenLoading}
+                setAiGenLoading={setAiGenLoading}
+                aiGenResult={aiGenResult}
+                setAiGenResult={setAiGenResult}
+                apiFetch={apiFetch}
+                showNotice={showNotice}
+              />
+            )}
+            {((activeMenu === "marketing" && !marketingData) ||
+              (activeMenu === "seo" && !seoData) ||
+              ((activeMenu === "social" || activeMenu === "calendar") && (!calendarData || !marketingData)) ||
+              (activeMenu === "creative" && !creativeData) ||
+              (activeMenu === "copywriter" && !copyData) ||
+              (activeMenu === "growth" && !growthData) ||
+              (activeMenu === "ceo" && !ceoData) ||
+              (activeMenu === "operational247" && !opDashboard) ||
+              (activeMenu === "crm" && !crmData) ||
+              (activeMenu === "commercial" && !crmData) ||
+              (activeMenu === "finance" && !financeData) ||
+              (activeMenu === "reports" && !reportsData) ||
+              (activeMenu === "cs" && !csData) ||
+              (activeMenu === "automations" && !automationsData) ||
+              (activeMenu === "settings" && !meData) ||
+              (activeMenu === "audit" && !auditData) ||
+              (activeMenu === "multibusiness" && !mbDashboard) ||
+              (activeMenu === "ai_engines" && !aiEnginesConfig)) && <PortalChunkFallback />}
+          </main>
+        </div>
       </div>
+
+      <ModalShell
+        open={simConfirmOpen}
+        onClose={() => setSimConfirmOpen(false)}
+        title="Entrar no Modo Simulação?"
+        subtitle="Separação estrita entre dados reais e ambiente de testes"
+        icon={<ShieldAlert className="w-4 h-4 text-[var(--ug-warning-fg)]" aria-hidden="true" />}
+        maxWidthClass="max-w-md"
+        closeLabel="Cancelar troca para simulação"
+      >
+        <div className="space-y-4 text-xs">
+          <p className="text-[var(--ug-text-secondary)] leading-relaxed">
+            No <strong>Modo Simulação</strong>, os painéis executivos, financeiro e CRM filtram exclusivamente registros simulados/sandbox, deixando seus dados reais ocultos até você voltar ao Modo Produção.
+          </p>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setSimConfirmOpen(false)}
+              className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[var(--ug-border)] text-[var(--ug-text-secondary)] hover:bg-[var(--ug-surface-hover)]"
+            >
+              Permanecer em Produção
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSimConfirmOpen(false);
+                void applyDataMode("SIMULATION");
+              }}
+              className="min-h-[36px] px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold"
+            >
+              Ativar Modo Simulação
+            </button>
+          </div>
+        </div>
+      </ModalShell>
 
       <ModalShell
         open={passwordModalOpen}

@@ -82,17 +82,21 @@ def _health_item(
     }
 
 
-def _collect_real_snapshot(db: Session, tenant: Tenant) -> dict[str, Any]:
+def _collect_real_snapshot(db: Session, tenant: Tenant, data_mode: str = "PRODUCTION") -> dict[str, Any]:
     tid = tenant.id
-    kpis = calculate_tenant_financial_kpis(db, tid)
+    norm_mode = (data_mode or "PRODUCTION").strip().upper()
+    if norm_mode not in ("PRODUCTION", "SIMULATION"):
+        norm_mode = "PRODUCTION"
+    is_sim = lambda origin: (origin or "REAL").upper() in ("TEST", "SIMULATION", "DEMO", "SANDBOX")
+    kpis = calculate_tenant_financial_kpis(db, tid, data_mode=norm_mode)
     campaigns = db.query(MarketingCampaign).filter(MarketingCampaign.tenant_id == tid).all()
     personas = db.query(MarketingPersona).filter(MarketingPersona.tenant_id == tid).all()
     cf_items = db.query(ContentFactoryItem).filter(ContentFactoryItem.tenant_id == tid).all()
     cal_items = db.query(EditorialCalendarItem).filter(EditorialCalendarItem.tenant_id == tid).all()
     leads_all = db.query(CRMLead).filter(CRMLead.tenant_id == tid).all()
-    real_leads = [l for l in leads_all if (l.data_origin or "REAL").upper() not in ("TEST", "SIMULATION", "DEMO")]
+    real_leads = [l for l in leads_all if (is_sim(l.data_origin) if norm_mode == "SIMULATION" else not is_sim(l.data_origin))]
     deals_all = db.query(CRMDeal).filter(CRMDeal.tenant_id == tid).all()
-    real_deals = [d for d in deals_all if (d.data_origin or "REAL").upper() not in ("TEST", "SIMULATION", "DEMO")]
+    real_deals = [d for d in deals_all if (is_sim(d.data_origin) if norm_mode == "SIMULATION" else not is_sim(d.data_origin))]
     feedbacks = db.query(CustomerFeedback).filter(CustomerFeedback.tenant_id == tid).all()
     competitors = db.query(Competitor).filter(Competitor.tenant_id == tid).all()
     seo_audits = db.query(SEOAuditReport).filter(SEOAuditReport.tenant_id == tid).order_by(SEOAuditReport.id.desc()).all()
@@ -195,15 +199,27 @@ def compute_growth_score_and_health(db: Session, tenant: Tenant, snap: dict[str,
     real_spend = float(kpis.get("real_total_costs", 0.0) or 0.0)
     ai_confirmed_cost = round(sum(float(e.confirmed_cost_brl or 0.0) for e in ai_execs), 2)
 
+    from app.services.metrics_service import calculate_nps_official, format_brl_ptbr, format_pct_ptbr, get_unified_tenant_metrics
+
+    unified = get_unified_tenant_metrics(db, tenant.id, period="ALL", data_mode="PRODUCTION")
+    nps_pack = calculate_nps_official(feedbacks)
+    nps_score_official = nps_pack["nps_score"]
+    # Mapeia NPS (-100..+100) para dimensão 0..100 de forma transparente
+    nps_health_score = max(0, min(100, int(round((nps_score_official + 100) / 2)))) if nps_score_official is not None else None
+    pending_approvals_count = unified["approvals"]["pending_total"]
+
     # 12 Dimensões de Saúde
     mkt_score = min(100, (35 if personas else 0) + (45 if campaigns else 0) + (20 if connected_intgs else 0)) if (campaigns or personas) else 0
     lead_score_dim = min(100, 30 + len(real_leads) * 10 + len(qualified_leads) * 8) if real_leads else None
     sales_score = min(100, 35 + len(active_deals) * 12 + len(won_deals) * 20) if real_deals else None
     conv_rate = round((len(won_deals) / len(real_leads)) * 100, 1) if real_leads else None
-    avg_nps = round(sum(f.nps_score for f in feedbacks) / len(feedbacks), 1) if feedbacks else None
     content_score = min(100, (30 if total_content > 0 else 0) + min(50, total_content * 2) + (20 if published_content else 0)) if total_content > 0 else 0
-    auto_score = min(100, (40 if active_rules else 0) + min(40, sum(r.run_count or 0 for r in rules) * 10) + (20 if not [x for x in rule_execs if x.status == "FAILED"] else 0))
-    exec_score = min(100, 40 + len(done_tasks) * 15) if ceo_tasks else (75 if (campaigns or cf_items or real_leads) else 30)
+    ops = unified["operations"]
+    auto_score = min(100, (40 if active_rules else 0) + min(40, sum(r.run_count or 0 for r in rules) * 10) + (20 if not ops["automations_failed_rules"] and not ops["failed_executions_count"] else 0))
+    exec_score = max(20, min(100, (40 + len(done_tasks) * 15 if ceo_tasks else (75 if (campaigns or cf_items or real_leads) else 30)) - (15 if ops["open_incidents_count"] > 0 else 0)))
+
+    rev_origin_code = unified["finance"]["revenue_origin"]
+    rev_label_origin = "IMPORTED" if rev_origin_code == "IMPORTED" else ("ESTIMATIVA" if rev_origin_code == "MIXED" else ("REAL" if real_rev > 0 else "NAO_DISPONIVEL"))
 
     business_health = [
         _health_item(
@@ -235,30 +251,30 @@ def compute_growth_score_and_health(db: Session, tenant: Tenant, snap: dict[str,
         ),
         _health_item(
             "conversao",
-            "Taxa de Conversão",
+            "Taxa de Conversão (Leads → Ganhos)",
             min(100, int(conv_rate * 2)) if conv_rate is not None else None,
-            f"{conv_rate}%" if conv_rate is not None else "Indisponível",
+            format_pct_ptbr(conv_rate) if conv_rate is not None else "Indisponível",
             "SAUDAVEL" if (conv_rate or 0) >= 10 else ("ATENCAO" if conv_rate is not None else "NAO_DISPONIVEL"),
             "REAL" if conv_rate is not None else "NAO_DISPONIVEL",
-            f"Calculada estritamente sobre {len(won_deals)} ganho(s) / {len(real_leads)} lead(s)." if conv_rate is not None else "Exige ao menos 1 lead real e histórico comercial para cálculo.",
+            f"Conversão de leads: {len(won_deals)} ganho(s) ÷ {len(real_leads)} lead(s). Taxa de vitória (deals): {format_pct_ptbr(unified['crm']['win_rate_pct'])}." if conv_rate is not None else "Exige ao menos 1 lead real e histórico comercial para cálculo.",
         ),
         _health_item(
             "receita",
-            "Receita & Caixa Real",
+            "Receita Consolidada" if rev_origin_code == "REAL" else ("Receita Importada" if rev_origin_code == "IMPORTED" else "Receita Mista"),
             100 if real_rev > 0 else None,
-            f"R$ {real_rev:,.2f}" if real_rev > 0 else "R$ 0,00 lançado",
+            format_brl_ptbr(real_rev) if real_rev > 0 else "R$ 0,00 lançado",
             "SAUDAVEL" if real_rev > 0 else "NAO_DISPONIVEL",
-            "REAL" if real_rev > 0 else "NAO_DISPONIVEL",
-            f"Apenas lançamentos reais auditáveis (margem líquida: {kpis.get('margin_pct', 0)}%)." if real_rev > 0 else "Nenhuma receita real lançada; o sistema não inventa faturamento.",
+            rev_label_origin if real_rev > 0 else "NAO_DISPONIVEL",
+            f"Origem: {rev_origin_code} (margem líquida: {format_pct_ptbr(kpis.get('margin_pct', 0))})." if real_rev > 0 else "Nenhuma receita lançada; o sistema não inventa faturamento.",
         ),
         _health_item(
             "retencao",
-            "Retenção & NPS",
-            int(avg_nps * 10) if avg_nps is not None else None,
-            f"NPS {avg_nps}/10" if avg_nps is not None else "Sem pesquisas",
-            "SAUDAVEL" if (avg_nps or 0) >= 8 and not at_risk_cs else ("ATENCAO" if avg_nps is not None else "NAO_DISPONIVEL"),
+            "Retenção & NPS Oficial",
+            nps_health_score,
+            f"NPS {nps_score_official} ({nps_pack['sample_size']} resp.)" if nps_score_official is not None else "Sem pesquisas",
+            "NAO_DISPONIVEL" if nps_score_official is None else ("ATENCAO" if (nps_score_official < 30 or at_risk_cs or nps_pack["low_sample"]) else "SAUDAVEL"),
             "REAL" if feedbacks else "NAO_DISPONIVEL",
-            f"{len(feedbacks)} avaliação(ões), {len(at_risk_cs)} em risco." if feedbacks else "Registre pesquisas NPS/CSAT após entregas reais.",
+            f"{nps_pack['sample_disclaimer']} ({len(at_risk_cs)} em risco)." if feedbacks else "Registre pesquisas NPS/CSAT após entregas reais.",
         ),
         _health_item(
             "seo",
@@ -291,17 +307,17 @@ def compute_growth_score_and_health(db: Session, tenant: Tenant, snap: dict[str,
             "execucao",
             "Execução & Governança",
             exec_score,
-            f"{len(pending_approvals)} aprovação(ões) • {len(open_alerts)} alerta(s)",
-            "ATENCAO" if (pending_approvals or open_alerts) else "SAUDAVEL",
+            f"{pending_approvals_count} aprovação(ões) • {len(open_alerts) + ops['open_incidents_count']} alerta(s)",
+            "CRITICO" if ops["open_incidents_count"] > 0 else ("ATENCAO" if (pending_approvals_count or open_alerts or ops["open_circuit_breakers"]) else "SAUDAVEL"),
             "REAL",
-            "Decisões críticas aguardam seu clique; nenhuma ação paga executa sem aval.",
+            "Decisões críticas aguardam seu clique; incidentes e aprovações pendentes aparecem unificados.",
         ),
         _health_item(
             "custos",
             "Custos Operacionais & IA",
             100 if ai_confirmed_cost == 0 else 80,
-            f"IA R$ {ai_confirmed_cost:.2f} • Desp. R$ {real_spend:,.2f}",
-            "SAUDAVEL",
+            f"IA {format_brl_ptbr(ai_confirmed_cost)} • Desp. {format_brl_ptbr(real_spend)}",
+            "ATENCAO" if ops["open_circuit_breakers"] else "SAUDAVEL",
             "REAL",
             f"Política atual: {(s['ai_cfg'].cost_policy_mode if s['ai_cfg'] else 'FREE_ONLY')}. Bloqueia cobranças não autorizadas.",
         ),
@@ -811,13 +827,18 @@ def build_opportunity_radar_and_actions(
     return opportunities[:10], actions[:6]
 
 
-def get_growth_command_center_service(db: Session, tenant_id: int) -> dict[str, Any]:
-    """Retorna o AI Growth Command Center completo com dados reais verificados."""
+def get_growth_command_center_service(db: Session, tenant_id: int, data_mode: str = "PRODUCTION") -> dict[str, Any]:
+    """Retorna o AI Growth Command Center completo com dados reais verificados ou filtro de simulação."""
+    from app.services.metrics_service import format_brl_ptbr
+
     tenant = db.query(Tenant).filter(Tenant.id == tenant_id).first()
     if not tenant:
         raise ValueError(f"Tenant {tenant_id} não encontrado.")
 
-    snap = _collect_real_snapshot(db, tenant)
+    norm_mode = (data_mode or "PRODUCTION").strip().upper()
+    if norm_mode not in ("PRODUCTION", "SIMULATION"):
+        norm_mode = "PRODUCTION"
+    snap = _collect_real_snapshot(db, tenant, data_mode=norm_mode)
     health_pack = compute_growth_score_and_health(db, tenant, snap=snap)
     opportunities, actions = build_opportunity_radar_and_actions(db, tenant, snap)
 
@@ -858,6 +879,15 @@ def get_growth_command_center_service(db: Session, tenant_id: int) -> dict[str, 
         "Revisar aprovações humanas e relatório semanal em Gestão -> Relatórios",
     ]
 
+    rev_src_label = (
+        "Simulação"
+        if norm_mode == "SIMULATION"
+        else (
+            "Importado"
+            if snap["kpis"].get("revenue_origin") == "IMPORTED"
+            else ("Misto (Real + Importado)" if snap["kpis"].get("revenue_origin") == "MIXED" else "Dado real")
+        )
+    )
     ceo_briefing = {
         "headline": (
             latest_briefing.summary_headline
@@ -867,11 +897,12 @@ def get_growth_command_center_service(db: Session, tenant_id: int) -> dict[str, 
         "summary": (
             f"A empresa {tenant.brand_name} ({tenant.niche}) possui Growth Score {health_pack['growth_score']['score']}/100, "
             f"{len(snap['campaigns'])} campanha(s), {len(snap['cf_items'])} peça(s) na Fábrica de Conteúdo, "
-            f"{len(snap['real_leads'])} lead(s) reais e receita real de R$ {snap['kpis'].get('total_revenue', 0.0):,.2f}."
+            f"{len(snap['real_leads'])} lead(s) ({'simulados' if norm_mode == 'SIMULATION' else 'reais'}) e receita ({rev_src_label}) de {format_brl_ptbr(snap['kpis'].get('real_revenue', 0.0))}."
         ),
         "real_results": {
-            "revenue_brl": float(snap["kpis"].get("total_revenue", 0.0) or 0.0),
-            "expenses_brl": float(snap["kpis"].get("total_expenses", 0.0) or 0.0),
+            "revenue_brl": float(snap["kpis"].get("real_revenue", 0.0) or 0.0),
+            "revenue_origin": snap["kpis"].get("revenue_origin", "REAL"),
+            "expenses_brl": float(snap["kpis"].get("real_total_costs", 0.0) or 0.0),
             "real_leads_count": len(snap["real_leads"]),
             "active_campaigns_count": len(snap["campaigns"]),
             "content_pieces_count": len(snap["cf_items"]) + len(snap["cal_items"]),
@@ -899,6 +930,7 @@ def get_growth_command_center_service(db: Session, tenant_id: int) -> dict[str, 
     return {
         "tenant_id": tenant.id,
         "brand_name": tenant.brand_name,
+        "data_mode": norm_mode,
         "ui_mode": getattr(tenant, "ui_mode", "SIMPLE") or "SIMPLE",
         "business_health": health_pack["business_health"],
         "growth_score": health_pack["growth_score"],
@@ -1373,19 +1405,44 @@ def ask_union_copilot_service(
     user: User,
     prompt: str,
     auto_execute_safe: bool = False,
+    data_mode: str = "PRODUCTION",
 ) -> dict[str, Any]:
-    """Interpreta pedido de negócio do empreendedor com contexto real e gera plano + ações executáveis rastreáveis."""
+    """Interpreta pedido de negócio ou pergunta factual direta com fonte única de métricas."""
+    from app.services.metrics_service import format_brl_ptbr, format_pct_ptbr, get_unified_tenant_metrics
+
     tenant = db.query(Tenant).filter(Tenant.id == tenant_id).first()
     if not tenant:
         raise ValueError("Tenant não encontrado.")
 
     clean_prompt = sanitize_text(prompt).strip()
+    if len(clean_prompt) < 2:
+        raise ValueError("Escreva uma pergunta ou objetivo com pelo menos 2 caracteres.")
     low = clean_prompt.lower()
-    snap = _collect_real_snapshot(db, tenant)
+    norm_mode = (data_mode or "PRODUCTION").strip().upper()
+    if norm_mode not in ("PRODUCTION", "SIMULATION"):
+        norm_mode = "PRODUCTION"
+    snap = _collect_real_snapshot(db, tenant, data_mode=norm_mode)
     health_pack = compute_growth_score_and_health(db, tenant, snap=snap)
+    unified = get_unified_tenant_metrics(db, tenant_id, period="ALL", data_mode=norm_mode)
+
+    is_direct_question = any(
+        k in low
+        for k in (
+            "quanto", "quantos", "quantas", "qual ", "quais ", "como está", "como esta",
+            "resumo", "status", "me diga", "me fale", "tengo", "tenho", "existe", "tem ",
+        )
+    ) or clean_prompt.endswith("?")
 
     if any(k in low for k in ("automa", "quando ", "toda segunda", "todo dia", "follow-up automatico", "workflow")):
         intent = "BUILD_AUTOMATION"
+    elif is_direct_question and any(
+        k in low
+        for k in (
+            "lead", "negocia", "deal", "receita", "fatura", "lucro", "campanha", "conteúd",
+            "conteudo", "aprov", "nps", "autom", "growth", "score", "ticket", "convers", "incidente", "erro", "ia",
+        )
+    ):
+        intent = "FACTUAL_QUERY"
     elif any(k in low for k in ("concorr", "mercado", "competit", "diferenc")):
         intent = "COMPETITIVE_INTEL"
     elif any(k in low for k in ("churn", "reten", "cancel", "nps", "pos-venda", "pós-venda")):
@@ -1399,6 +1456,17 @@ def ask_union_copilot_service(
     else:
         intent = "BUSINESS_DIAGNOSIS"
 
+    intent_labels = {
+        "FACTUAL_QUERY": "Consulta Direta de Dados",
+        "BUILD_AUTOMATION": "Criação de Automação",
+        "COMPETITIVE_INTEL": "Inteligência Competitiva",
+        "RETENTION_CHURN": "Retenção & NPS",
+        "SEO_GROWTH": "SEO & Tráfego Orgânico",
+        "PROMOTE_AND_CONTENT": "Divulgação & Conteúdo",
+        "INCREASE_SALES": "Comercial & Vendas",
+        "BUSINESS_DIAGNOSIS": "Diagnóstico Executivo",
+    }
+
     brand = tenant.brand_name or tenant.name
     domain = (tenant.domain or "").strip()
     goals = json.loads(getattr(tenant, "growth_goals_json", "[]") or "[]")
@@ -1406,87 +1474,158 @@ def ask_union_copilot_service(
     hot_uncontacted = len([l for l in snap["real_leads"] if (l.lead_score or 0) >= 65 and l.pipeline_stage == "NEW_LEAD"])
     stalled_open = len([d for d in snap["real_deals"] if (d.stage or "") not in ("CLOSED_WON", "CLOSED_LOST")])
 
-    diagnosis_summary = (
-        f"Contexto lido de {brand} (Growth Score {growth_score_val}/100): "
-        f"{len(snap['campaigns'])} campanha(s), {len(snap['cf_items'])} conteúdo(s), "
-        f"{len(snap['real_leads'])} lead(s) real(is) ({hot_uncontacted} quente(s) em entrada), "
-        f"{stalled_open} negociação(ões) aberta(s), {len(snap['rules'])} automação(ões), "
-        f"política {'FREE_ONLY' if not snap['ai_cfg'] else snap['ai_cfg'].cost_policy_mode}."
+    crm_m = unified["crm"]
+    fin_m = unified["finance"]
+    mkt_m = unified["marketing"]
+    app_m = unified["approvals"]
+    ops_m = unified["operations"]
+    nps_m = unified["nps"]
+    rev_origin_pt = (
+        "Importado" if fin_m["revenue_origin"] == "IMPORTED"
+        else ("Simulação" if norm_mode == "SIMULATION" else ("Misto" if fin_m["revenue_origin"] == "MIXED" else "Dado real"))
     )
 
-    plan_steps: list[str] = []
-    suggested_actions: list[dict[str, Any]] = []
-
-    if intent == "INCREASE_SALES":
-        plan_steps = [
-            f"1. Atender prioritariamente {hot_uncontacted} lead(s) quente(s) e acompanhar {stalled_open} oportunidade(s) aberta(s) no CRM.",
-            f"2. Estruturar campanha de aquisição direcionada para {tenant.target_audience} no nicho {tenant.niche}.",
-            f"3. Gerar conteúdos e propostas comerciais focadas no site {domain or brand} com aprovação humana.",
-        ]
-        suggested_actions = [
-            {"id": "act-score-leads", "label": f"Qualificar {len(snap['real_leads'])} Lead(s) & Destravar CRM", "target_view": "crm", "safe": True, "cost_brl": 0.0},
-            {"id": "act-cmo-plan", "label": "Gerar Plano/Campanha Comercial", "target_view": "marketing", "safe": True, "cost_brl": 0.0},
-            {"id": "act-gen-content", "label": "Produzir 30 Conteúdos de Divulgação", "target_view": "content_factory", "safe": True, "cost_brl": 0.0},
-        ]
-    elif intent == "COMPETITIVE_INTEL":
-        plan_steps = [
-            f"1. Auditar posicionamento público de concorrentes respeitando robots.txt ({len(snap['competitors'])} mapeado(s)).",
-            "2. Confrontar diferenciais e termos proibidos na Central de Marca.",
-            "3. Capturar palavras-chave comparativas e comerciais no módulo SEO.",
-        ]
-        suggested_actions = [
-            {"id": "act-brand-audit", "label": "Auditar Diferenciais & Consistência da Marca", "target_view": "competitors", "safe": True, "cost_brl": 0.0},
-            {"id": "act-run-seo", "label": "Auditar SEO & Keywords Comparativas", "target_view": "seo", "safe": True, "cost_brl": 0.0},
-        ]
-    elif intent == "RETENTION_CHURN":
-        plan_steps = [
-            f"1. Revisar feedbacks NPS/CSAT ({len(snap['feedbacks'])} registrado(s)) e sinalizar contas em risco.",
-            "2. Criar rotina automática em Python para monitorar clientes inativos.",
-            "3. Preparar plano de retenção sem disparos externos automáticos.",
-        ]
-        suggested_actions = [
-            {"id": "act-data-analyst", "label": "Consolidar Diagnóstico de Retenção & Receita", "target_view": "cs", "safe": True, "cost_brl": 0.0},
-            {"id": "act-score-leads", "label": "Atualizar Prioridade dos Contatos no CRM", "target_view": "crm", "safe": True, "cost_brl": 0.0},
-        ]
-    elif intent == "PROMOTE_AND_CONTENT":
-        plan_steps = [
-            f"1. Auditar alinhamento dos textos com a marca {brand} e domínio {domain or '(configure o site em Marca)'}.",
-            "2. Produzir 30 publicações multicanal (Instagram, Facebook, TikTok, YouTube, LinkedIn, Blog, E-mail).",
-            "3. Usar Pacote 1-Clique (Modo Assistido) sem depender de contas externas OAuth nem correr riscos de postagem errada.",
-        ]
-        suggested_actions = [
-            {"id": "act-brand-audit", "label": "Checar Consistência de Marca", "target_view": "settings", "safe": True, "cost_brl": 0.0},
-            {"id": "act-gen-content", "label": "Gerar 30 Conteúdos da Marca Agora", "target_view": "content_factory", "safe": True, "cost_brl": 0.0},
-        ]
-    elif intent == "SEO_GROWTH":
-        plan_steps = [
-            f"1. Executar auditoria técnica HTTP real em {domain or 'seu site oficial'}.",
-            f"2. Mapear palavras-chave reais de {tenant.niche} sem inventar volumes de busca.",
-            "3. Publicar artigos otimizados com Schema.org conectados à sua oferta.",
-        ]
-        suggested_actions = [
-            {"id": "act-run-seo", "label": "Auditar Site e Buscar Keywords Agora", "target_view": "seo", "safe": True, "cost_brl": 0.0},
-        ]
-    elif intent == "BUILD_AUTOMATION":
-        conv = build_conversational_automation_service(db, tenant_id, prompt=clean_prompt, dry_run=True, approve_create=False)
-        plan_steps = [
-            f"1. Gatilho identificado: {conv['workflow_preview']['trigger_label']}.",
-            f"2. Ação proposta em Python/APScheduler: {conv['workflow_preview']['action_label']}.",
-            "3. Teste em simulação (dry-run) aprovado em custo R$ 0,00; pronto para você ativar em Automações.",
-        ]
-        suggested_actions = [
-            {"id": "act-create-conv-auto", "label": "Abrir Construtor de Automação Pronto", "target_view": "automations", "safe": True, "cost_brl": 0.0, "workflow": conv["workflow_preview"]},
-        ]
+    if intent == "FACTUAL_QUERY":
+        if any(k in low for k in ("lead", "contato")):
+            diagnosis_summary = (
+                f"Você tem {crm_m['leads_total']} lead(s) ({'no modo Simulação' if norm_mode == 'SIMULATION' else 'reais no CRM'}), "
+                f"sendo {crm_m['qualified_leads']} qualificado(s) e {hot_uncontacted} quente(s) aguardando retorno. "
+                f"Fonte: CRM ({norm_mode})."
+            )
+            suggested_actions = [
+                {"id": "act-score-leads", "label": "Abrir Leads & CRM", "target_view": "crm", "safe": True, "cost_brl": 0.0},
+            ]
+        elif any(k in low for k in ("receita", "fatura", "lucro", "margem", "roi")):
+            diagnosis_summary = (
+                f"Receita ({rev_origin_pt}): {format_brl_ptbr(fin_m['real_revenue'])} • Custos: {format_brl_ptbr(fin_m['real_total_costs'])} • "
+                f"Saldo líquido: {format_brl_ptbr(fin_m['real_profit'])} (margem de {format_pct_ptbr(fin_m['margin_pct'])})."
+            )
+            suggested_actions = [
+                {"id": "act-data-analyst", "label": "Abrir Financeiro & ROI", "target_view": "finance", "safe": True, "cost_brl": 0.0},
+            ]
+        elif any(k in low for k in ("campanha", "conteúd", "conteudo", "rascunho", "post")):
+            diagnosis_summary = (
+                f"Você tem {mkt_m['campaigns_active']} campanha(s) ativa(s) ({mkt_m['campaigns_total']} no total), "
+                f"{mkt_m['content_factory_total']} peça(s) na Fábrica ({mkt_m['content_factory_drafts']} rascunho(s)) "
+                f"e {mkt_m['calendar_total']} item(ns) no Calendário Editorial ({mkt_m['calendar_pending_approval']} aguardando aprovação)."
+            )
+            suggested_actions = [
+                {"id": "act-cmo-plan", "label": "Abrir Campanhas & Personas", "target_view": "marketing", "safe": True, "cost_brl": 0.0},
+            ]
+        elif any(k in low for k in ("aprov", "pend")):
+            diagnosis_summary = (
+                f"Existem {app_m['pending_total']} item(ns) aguardando sua aprovação "
+                f"({app_m['pending_requests_count']} solicitações formais e {app_m['pending_calendar_count']} publicações no calendário)."
+            )
+            suggested_actions = [
+                {"id": "act-brand-audit", "label": "Abrir Central de Aprovações", "target_view": "approvals", "safe": True, "cost_brl": 0.0},
+            ]
+        elif any(k in low for k in ("nps", "satisf")):
+            nps_txt = f"{nps_m['nps_score']} (escala −100 a +100)" if nps_m["nps_score"] is not None else "sem pesquisas"
+            diagnosis_summary = f"NPS oficial de {brand}: {nps_txt}. {nps_m['sample_disclaimer']}"
+            suggested_actions = [
+                {"id": "act-data-analyst", "label": "Abrir Relacionamento & CS", "target_view": "cs", "safe": True, "cost_brl": 0.0},
+            ]
+        elif any(k in low for k in ("negocia", "deal", "ticket", "venda", "pipeline", "convers")):
+            diagnosis_summary = (
+                f"Pipeline: {crm_m['open_deals_count']} negociação(ões) aberta(s) ({format_brl_ptbr(crm_m['pipeline_open_value_brl'])}), "
+                f"{crm_m['won_deals_count']} ganha(s) (Ticket médio: {format_brl_ptbr(crm_m['avg_ticket_brl'])}, Taxa de vitória: {format_pct_ptbr(crm_m['win_rate_pct'])})."
+            )
+            suggested_actions = [
+                {"id": "act-score-leads", "label": "Abrir Pipeline & Vendas", "target_view": "commercial", "safe": True, "cost_brl": 0.0},
+            ]
+        else:
+            diagnosis_summary = (
+                f"Resumo de {brand} ({norm_mode}): Growth Score {growth_score_val}/100 • {crm_m['leads_total']} lead(s) • "
+                f"{crm_m['open_deals_count']} negociação(ões) • Receita ({rev_origin_pt}) {format_brl_ptbr(fin_m['real_revenue'])} • "
+                f"{app_m['pending_total']} aprovação(ões) • {ops_m['automations_active']}/{ops_m['automations_total']} automações ativas."
+            )
+            suggested_actions = [
+                {"id": "act-data-analyst", "label": "Abrir Relatórios", "target_view": "reports", "safe": True, "cost_brl": 0.0},
+            ]
+        plan_steps = [diagnosis_summary]
     else:
-        plan_steps = [
-            f"1. Revisar prioridades do Command Center e Growth Score atual ({growth_score_val}/100).",
-            "2. Resolver pendências humanas em Meu Trabalho antes de novas campanhas.",
-            "3. Gerar análise analítica consolidada em AI Data Analyst.",
-        ]
-        suggested_actions = [
-            {"id": "act-data-analyst", "label": "Rodar Análise Consolidada (AI Data Analyst)", "target_view": "reports", "safe": True, "cost_brl": 0.0},
-            {"id": "act-brand-audit", "label": "Auditar Consistência da Marca", "target_view": "settings", "safe": True, "cost_brl": 0.0},
-        ]
+        diagnosis_summary = (
+            f"Contexto lido de {brand} (Growth Score {growth_score_val}/100): "
+            f"{mkt_m['campaigns_total']} campanha(s), {mkt_m['total_content_pieces']} conteúdo(s), "
+            f"{crm_m['leads_total']} lead(s) ({hot_uncontacted} quente(s) em entrada), "
+            f"{stalled_open} negociação(ões) aberta(s), {ops_m['automations_active']}/{ops_m['automations_total']} automação(ões) ativa(s), "
+            f"receita ({rev_origin_pt}) {format_brl_ptbr(fin_m['real_revenue'])}."
+        )
+
+        plan_steps: list[str] = []
+        suggested_actions: list[dict[str, Any]] = []
+
+        if intent == "INCREASE_SALES":
+            plan_steps = [
+                f"1. Atender prioritariamente {hot_uncontacted} lead(s) quente(s) e acompanhar {stalled_open} oportunidade(s) aberta(s) no CRM.",
+                f"2. Estruturar campanha de aquisição direcionada para {tenant.target_audience} no nicho {tenant.niche}.",
+                f"3. Gerar conteúdos e propostas comerciais focadas no site {domain or brand} com aprovação humana.",
+            ]
+            suggested_actions = [
+                {"id": "act-score-leads", "label": f"Qualificar {crm_m['leads_total']} Lead(s) & Destravar CRM", "target_view": "crm", "safe": True, "cost_brl": 0.0},
+                {"id": "act-cmo-plan", "label": "Gerar Plano/Campanha Comercial", "target_view": "marketing", "safe": True, "cost_brl": 0.0},
+                {"id": "act-gen-content", "label": "Produzir 30 Conteúdos de Divulgação", "target_view": "content_factory", "safe": True, "cost_brl": 0.0},
+            ]
+        elif intent == "COMPETITIVE_INTEL":
+            plan_steps = [
+                f"1. Auditar posicionamento público de concorrentes respeitando robots.txt ({len(snap['competitors'])} mapeado(s)).",
+                "2. Confrontar diferenciais e termos proibidos na Central de Marca.",
+                "3. Capturar palavras-chave comparativas e comerciais no módulo SEO.",
+            ]
+            suggested_actions = [
+                {"id": "act-brand-audit", "label": "Auditar Diferenciais & Consistência da Marca", "target_view": "competitors", "safe": True, "cost_brl": 0.0},
+                {"id": "act-run-seo", "label": "Auditar SEO & Keywords Comparativas", "target_view": "seo", "safe": True, "cost_brl": 0.0},
+            ]
+        elif intent == "RETENTION_CHURN":
+            plan_steps = [
+                f"1. Revisar feedbacks NPS/CSAT ({len(snap['feedbacks'])} registrado(s)) e sinalizar contas em risco.",
+                "2. Criar rotina automática em Python para monitorar clientes inativos.",
+                "3. Preparar plano de retenção sem disparos externos automáticos.",
+            ]
+            suggested_actions = [
+                {"id": "act-data-analyst", "label": "Consolidar Diagnóstico de Retenção & Receita", "target_view": "cs", "safe": True, "cost_brl": 0.0},
+                {"id": "act-score-leads", "label": "Atualizar Prioridade dos Contatos no CRM", "target_view": "crm", "safe": True, "cost_brl": 0.0},
+            ]
+        elif intent == "PROMOTE_AND_CONTENT":
+            plan_steps = [
+                f"1. Auditar alinhamento dos textos com a marca {brand} e domínio {domain or '(configure o site em Marca)'}.",
+                "2. Produzir 30 publicações multicanal (Instagram, Facebook, TikTok, YouTube, LinkedIn, Blog, E-mail).",
+                "3. Usar Pacote 1-Clique (Modo Assistido) sem depender de contas externas OAuth nem correr riscos de postagem errada.",
+            ]
+            suggested_actions = [
+                {"id": "act-brand-audit", "label": "Checar Consistência de Marca", "target_view": "settings", "safe": True, "cost_brl": 0.0},
+                {"id": "act-gen-content", "label": "Gerar 30 Conteúdos da Marca Agora", "target_view": "content_factory", "safe": True, "cost_brl": 0.0},
+            ]
+        elif intent == "SEO_GROWTH":
+            plan_steps = [
+                f"1. Executar auditoria técnica HTTP real em {domain or 'seu site oficial'}.",
+                f"2. Mapear palavras-chave reais de {tenant.niche} sem inventar volumes de busca.",
+                "3. Publicar artigos otimizados com Schema.org conectados à sua oferta.",
+            ]
+            suggested_actions = [
+                {"id": "act-run-seo", "label": "Auditar Site e Buscar Keywords Agora", "target_view": "seo", "safe": True, "cost_brl": 0.0},
+            ]
+        elif intent == "BUILD_AUTOMATION":
+            conv = build_conversational_automation_service(db, tenant_id, prompt=clean_prompt, dry_run=True, approve_create=False)
+            plan_steps = [
+                f"1. Gatilho identificado: {conv['workflow_preview']['trigger_label']}.",
+                f"2. Ação proposta em Python/APScheduler: {conv['workflow_preview']['action_label']}.",
+                "3. Teste em simulação (dry-run) aprovado em custo R$ 0,00; pronto para você ativar em Automações.",
+            ]
+            suggested_actions = [
+                {"id": "act-create-conv-auto", "label": "Abrir Construtor de Automação Pronto", "target_view": "automations", "safe": True, "cost_brl": 0.0, "workflow": conv["workflow_preview"]},
+            ]
+        else:
+            plan_steps = [
+                f"1. Revisar prioridades do Command Center e Growth Score atual ({growth_score_val}/100).",
+                "2. Resolver pendências humanas em Meu Trabalho antes de novas campanhas.",
+                "3. Gerar análise analítica consolidada em AI Data Analyst.",
+            ]
+            suggested_actions = [
+                {"id": "act-data-analyst", "label": "Rodar Análise Consolidada (AI Data Analyst)", "target_view": "reports", "safe": True, "cost_brl": 0.0},
+                {"id": "act-brand-audit", "label": "Auditar Consistência da Marca", "target_view": "settings", "safe": True, "cost_brl": 0.0},
+            ]
 
     executed_actions: list[dict[str, Any]] = []
     if auto_execute_safe and suggested_actions and suggested_actions[0]["id"] != "act-create-conv-auto":
@@ -1496,12 +1635,14 @@ def ask_union_copilot_service(
     resp_obj = {
         "prompt": clean_prompt,
         "intent": intent,
+        "intent_label": intent_labels.get(intent, "Diagnóstico Executivo"),
         "context_used": {
             "brand": brand,
             "domain": domain,
             "niche": tenant.niche,
             "goals": goals,
             "growth_score": growth_score_val,
+            "data_mode": norm_mode,
             "cost_policy": "FREE_ONLY",
         },
         "diagnosis": diagnosis_summary,

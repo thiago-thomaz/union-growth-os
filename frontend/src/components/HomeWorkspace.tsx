@@ -311,9 +311,16 @@ export function HomeWorkspace({
     };
   }, [allRealFinRecords, allRealLeads, allRealDeals, crmData, financeData, overviewData, period]);
 
-  const campaignsCount = (marketingData?.campaigns || []).length;
-  const readyContentCount = (contentFactoryItems || []).filter((c: any) => !c.published_at).length;
+  const campaignsCount = Number(overviewData?.unified_metrics?.marketing?.campaigns_total ?? (marketingData?.campaigns || []).length);
+  const readyContentCount = Number(
+    overviewData?.unified_metrics?.marketing?.content_factory_ready ??
+      (contentFactoryItems || []).filter((c: any) => c.status !== "PUBLISHED" && !c.published_post_id).length
+  );
   const pendingApprovals = (approvalsData || []).filter((a: any) => a.status === "PENDING");
+  const pendingApprovalsCount = Math.max(
+    pendingApprovals.length,
+    Number(overviewData?.unified_metrics?.approvals?.pending_total ?? 0)
+  );
   const openAlerts = (systemAlerts || []).filter((a: any) => !a.is_resolved && a.status !== "RESOLVED");
 
   // Pulso consolidado dos 12 Agentes (unificado na Visão geral)
@@ -426,16 +433,33 @@ export function HomeWorkspace({
   const primaryKpis: ExecutiveKpi[] = useMemo(() => {
     const kpis: ExecutiveKpi[] = [];
 
-    if (windowStats.revenueBrl > 0 || windowStats.costBrl > 0 || simMode) {
+    const allTimeRevBrl = Number(overviewData?.kpis?.real_revenue ?? financeData?.kpis?.real_revenue ?? 0);
+    const hasGlobalRevenue = allTimeRevBrl > 0 || windowStats.revenueBrl > 0 || windowStats.costBrl > 0 || simMode;
+
+    if (hasGlobalRevenue) {
+      const originLabel = simMode
+        ? "Simulação"
+        : windowStats.revenueOrigin === "IMPORTED"
+          ? "Importado"
+          : windowStats.revenueOrigin === "MIXED"
+            ? "Real + Importado"
+            : "Dado real";
       kpis.push({
         key: "revenue",
-        label: simMode ? "Receita simulada" : windowStats.revenueOrigin === "IMPORTED" ? "Receita importada" : "Receita real",
+        label: simMode
+          ? "Receita simulada"
+          : windowStats.revenueOrigin === "IMPORTED"
+            ? "Receita importada"
+            : "Receita consolidada",
         value: formatBRL(windowStats.revenueBrl),
         delta: windowStats.revDeltaLabel,
         deltaTone: windowStats.revDeltaTone,
-        originLabel: simMode ? "Simulação" : windowStats.revenueOrigin === "IMPORTED" ? "Importado" : "Dado real",
-        isImported: !simMode && windowStats.revenueOrigin === "IMPORTED",
-        context: `Custos ${formatBRL(windowStats.costBrl)}`,
+        originLabel,
+        isImported: !simMode && (windowStats.revenueOrigin === "IMPORTED" || windowStats.revenueOrigin === "MIXED"),
+        context:
+          windowStats.revenueBrl === 0 && windowStats.costBrl === 0 && period !== "ALL" && allTimeRevBrl > 0
+            ? `Sem lançamentos no período • Acumulado: ${formatBRL(allTimeRevBrl)}`
+            : `Custos ${formatBRL(windowStats.costBrl)}`,
         onClick: () => onNavigate("finance"),
       });
     } else if (campaignsCount > 0) {
@@ -529,11 +553,11 @@ export function HomeWorkspace({
   const topPriorities: PriorityItem[] = useMemo(() => {
     const list: PriorityItem[] = [];
 
-    if (pendingApprovals.length > 0) {
+    if (pendingApprovalsCount > 0) {
       list.push({
         id: "approvals",
-        what: `${pluralizePt(pendingApprovals.length, "decisão aguarda", "decisões aguardam")} sua aprovação`,
-        why: "Ações externas ou comerciais estão pausadas até confirmação.",
+        what: `${pluralizePt(pendingApprovalsCount, "decisão aguarda", "decisões aguardam")} sua aprovação`,
+        why: "Publicações ou ações externas estão pausadas até confirmação.",
         actionLabel: "Revisar agora",
         urgency: "HIGH",
         targetView: "approvals",
@@ -678,12 +702,12 @@ export function HomeWorkspace({
   const submitAskUnion = async (customPrompt?: string) => {
     const q = (customPrompt ?? askInput).trim();
     if (!q || q.length < 2) {
-      showNotice("Escreva o que deseja consultar ou resolver.");
+      showNotice("Escreva pelo menos 2 caracteres para perguntar ao Ask Union.", "warning");
       return;
     }
     setAskBusy(true);
     try {
-      const res = await apiFetch("/api/v1/growth-os/ask-union", {
+      const res = await apiFetch(`/api/v1/growth-os/ask-union?data_mode=${encodeURIComponent(dataMode)}`, {
         method: "POST",
         body: JSON.stringify({ prompt: q, auto_execute_safe: false }),
       });
@@ -873,21 +897,18 @@ export function HomeWorkspace({
             return (
               <div
                 key={kpi.key}
-                role="button"
-                tabIndex={0}
-                onClick={kpi.onClick}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    kpi.onClick();
-                  }
-                }}
-                className="relative min-w-0 px-4 py-3.5 md:px-5 md:py-4 text-left flex sm:block items-center justify-between gap-3 sm:space-y-2 hover:bg-[var(--ug-surface-hover)] transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                className="relative min-w-0 px-4 py-3.5 md:px-5 md:py-4 text-left flex sm:block items-center justify-between gap-3 sm:space-y-2 hover:bg-[var(--ug-surface-hover)] transition"
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 sm:justify-between min-w-0">
                     <span className="text-xs font-medium text-[var(--ug-text-muted)] inline-flex items-center gap-1.5 min-w-0">
-                      <span className="truncate">{kpi.label}</span>
+                      <button
+                        type="button"
+                        onClick={kpi.onClick}
+                        className="truncate text-left hover:text-[var(--ug-text-primary)] focus:outline-none focus-visible:underline"
+                      >
+                        {kpi.label}
+                      </button>
                       {hasTooltip && (
                         <button
                           type="button"
@@ -897,10 +918,7 @@ export function HomeWorkspace({
                           onMouseLeave={() => setGsTooltipOpen(false)}
                           onFocus={() => setGsTooltipOpen(true)}
                           onBlur={() => setGsTooltipOpen(false)}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setGsTooltipOpen((v) => !v);
-                          }}
+                          onClick={() => setGsTooltipOpen((v) => !v)}
                           className="p-0.5 rounded text-[var(--ug-text-muted)] hover:text-[var(--ug-text-primary)] transition shrink-0"
                         >
                           <Info className="w-3.5 h-3.5" aria-hidden="true" />
@@ -926,20 +944,26 @@ export function HomeWorkspace({
                   </div>
                 </div>
 
-                <div className="flex flex-col items-end sm:items-baseline sm:flex-row sm:flex-wrap gap-1 sm:gap-2 shrink-0">
-                  <span className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--ug-text-primary)] tabular-nums leading-none">
-                    {kpi.value}
-                  </span>
-                  {kpi.delta && (
-                    <span className={`text-xs font-semibold tabular-nums shrink-0 ${deltaTextClass}`}>
-                      {kpi.delta}
+                <button
+                  type="button"
+                  onClick={kpi.onClick}
+                  className="w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-md"
+                >
+                  <div className="flex flex-col items-end sm:items-baseline sm:flex-row sm:flex-wrap gap-1 sm:gap-2 shrink-0">
+                    <span className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--ug-text-primary)] tabular-nums leading-none">
+                      {kpi.value}
                     </span>
-                  )}
-                </div>
+                    {kpi.delta && (
+                      <span className={`text-xs font-semibold tabular-nums shrink-0 ${deltaTextClass}`}>
+                        {kpi.delta}
+                      </span>
+                    )}
+                  </div>
 
-                <div className="hidden sm:block text-xs text-[var(--ug-text-muted)] truncate">
-                  {kpi.context}
-                </div>
+                  <div className="hidden sm:block text-xs text-[var(--ug-text-muted)] truncate mt-1.5">
+                    {kpi.context}
+                  </div>
+                </button>
 
                 {hasTooltip && gsTooltipOpen && (
                   <div
@@ -1123,10 +1147,10 @@ export function HomeWorkspace({
           />
           <button
             type="submit"
-            disabled={askBusy}
-            className={`min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 shrink-0 transition ${askInput.trim().length > 0
+            disabled={askBusy || askInput.trim().length < 2}
+            className={`min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 shrink-0 transition ${askInput.trim().length >= 2
               ? "bg-indigo-600 hover:bg-indigo-500 text-white"
-              : "border border-[var(--ug-border-subtle)] bg-[var(--ug-surface-2)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-secondary)] hover:text-[var(--ug-text-primary)]"
+              : "border border-[var(--ug-border-subtle)] bg-[var(--ug-surface-2)] text-[var(--ug-text-muted)] cursor-not-allowed opacity-70"
               }`}
           >
             <Send className="w-3 h-3" aria-hidden="true" />
@@ -1231,14 +1255,18 @@ export function HomeWorkspace({
       <Drawer
         open={Boolean(askResult)}
         onClose={() => setAskResult(null)}
-        title={`Ask Union — ${askResult?.intent || "Plano recomendado"}`}
-        subtitle="Recomendação gerada com base nos dados reais do workspace"
+        title={`Ask Union — ${askResult?.intent_label || translateEnumLabel(askResult?.intent, "Plano recomendado")}`}
+        subtitle={
+          simMode
+            ? "Resposta baseada nos dados do Modo Simulação"
+            : "Resposta gerada com base na fonte única de métricas reais do workspace"
+        }
       >
         {askResult && (
           <div className="space-y-4 text-xs">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-sm text-[var(--ug-text-primary)]">Diagnóstico</span>
-              <OriginBadge origin="REAL" />
+              <span className="font-semibold text-sm text-[var(--ug-text-primary)]">Resposta</span>
+              <OriginBadge origin={simMode ? "SIMULATION" : "REAL"} />
             </div>
             <p className="text-sm text-[var(--ug-text-secondary)] leading-relaxed">{askResult.diagnosis}</p>
 

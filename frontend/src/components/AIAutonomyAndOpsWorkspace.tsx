@@ -1,9 +1,180 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { MetricStrip, OriginBadge, StatusPill } from "@/components/DesignSystem";
+import { EmptyState, MetricStrip, OriginBadge, PaginationBar, StatusPill } from "@/components/DesignSystem";
 import { ConversationalAutomationPanel } from "@/components/ConversationalAutomationAndAnalytics";
 import { translateAgentLabel, translateEnumLabel } from "@/lib/plainLanguage";
+
+function UnifiedApprovalsSection({ approvalsData, meData, apiFetch, onReload, showNotice }: any) {
+  const [selectedApprovalIds, setSelectedApprovalIds] = useState<string[]>([]);
+  const [approvalPage, setApprovalPage] = useState(1);
+  const [approvalBusy, setApprovalBusy] = useState(false);
+  const pendingList = (approvalsData || []).filter((r: any) =>
+    ["PENDING", "AWAITING_APPROVAL", "PENDING_REVIEW"].includes(String(r.status || "").toUpperCase())
+  );
+  const pageSize = 20;
+  const pagedApprovals = (approvalsData || []).slice((approvalPage - 1) * pageSize, approvalPage * pageSize);
+
+  const toggleApprovalSelection = (idStr: string) => {
+    setSelectedApprovalIds((prev) => (prev.includes(idStr) ? prev.filter((x) => x !== idStr) : [...prev, idStr]));
+  };
+
+  const runBatchDecision = async (decision: "APPROVE" | "REJECT") => {
+    if (selectedApprovalIds.length === 0 || approvalBusy) return;
+    setApprovalBusy(true);
+    try {
+      await apiFetch("/api/v1/approvals/batch-decide", {
+        method: "POST",
+        body: JSON.stringify({
+          items: selectedApprovalIds.map((id) => ({
+            item_id: id,
+            item_kind: id.startsWith("cal-") ? "CALENDAR_ITEM" : "APPROVAL_REQUEST",
+          })),
+          decision,
+          confirmation_token: meData?.high_impact_confirmation_token || "CONFIRMED_BY_HUMAN",
+        }),
+      });
+      setSelectedApprovalIds([]);
+      await onReload();
+      showNotice(
+        decision === "APPROVE"
+          ? `${selectedApprovalIds.length} item(ns) aprovado(s) em lote!`
+          : `${selectedApprovalIds.length} item(ns) rejeitado(s) em lote.`
+      );
+    } catch (err: any) {
+      showNotice(err?.message || "Erro ao processar aprovações em lote.");
+    } finally {
+      setApprovalBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4 max-w-6xl mx-auto ug-fade-in">
+      <div className="ug-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold text-[var(--ug-text-primary)]">
+            Central de Aprovações Humanas &amp; Governança ({pendingList.length} pendentes)
+          </h1>
+          <p className="text-xs text-[var(--ug-text-muted)]">
+            Publicações externas, conteúdos editoriais, orçamento pago e mudanças críticas unificados nesta fila.
+          </p>
+        </div>
+        {pendingList.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() =>
+                setSelectedApprovalIds(
+                  selectedApprovalIds.length === pendingList.length ? [] : pendingList.map((r: any) => String(r.id))
+                )
+              }
+              className="min-h-[34px] px-3 py-1 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] font-medium"
+            >
+              {selectedApprovalIds.length === pendingList.length ? "Desmarcar Todas" : `Selecionar Pendentes (${pendingList.length})`}
+            </button>
+            {selectedApprovalIds.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  disabled={approvalBusy}
+                  onClick={() => runBatchDecision("APPROVE")}
+                  className="min-h-[34px] px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
+                >
+                  Aprovar Selecionadas ({selectedApprovalIds.length})
+                </button>
+                <button
+                  type="button"
+                  disabled={approvalBusy}
+                  onClick={() => runBatchDecision("REJECT")}
+                  className="min-h-[34px] px-3 py-1 rounded-lg bg-red-700 hover:bg-red-600 text-white font-semibold"
+                >
+                  Rejeitar Selecionadas
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {(approvalsData || []).length === 0 ? (
+        <EmptyState
+          headingLevel={2}
+          title="Nenhuma pendência na fila de aprovações"
+          description="Quando conteúdos editoriais, campanhas ou ações críticas precisarem da sua confirmação, elas aparecerão unificadas aqui."
+        />
+      ) : (
+        <div className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)]">
+          {pagedApprovals.map((req: any) => {
+            const idStr = String(req.id);
+            const isPending = ["PENDING", "AWAITING_APPROVAL", "PENDING_REVIEW"].includes(String(req.status || "").toUpperCase());
+            return (
+              <div key={idStr} className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="flex items-start gap-3 min-w-0">
+                  {isPending && (
+                    <input
+                      type="checkbox"
+                      checked={selectedApprovalIds.includes(idStr)}
+                      onChange={() => toggleApprovalSelection(idStr)}
+                      aria-label={`Selecionar ${req.title}`}
+                      className="mt-1"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-semibold text-[var(--ug-text-primary)] text-sm">{req.title}</div>
+                    <div className="text-[var(--ug-text-muted)]">
+                      Responsável: {translateAgentLabel(req.agent_id)} • {translateEnumLabel(req.action_type)} • Status: {translateEnumLabel(req.status)}
+                    </div>
+                  </div>
+                </div>
+                {isPending && (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await apiFetch(`/api/v1/approvals/${idStr}/decide`, {
+                          method: "POST",
+                          body: JSON.stringify({
+                            decision: "APPROVE",
+                            confirmation_token: meData?.high_impact_confirmation_token || "CONFIRMED_BY_HUMAN",
+                          }),
+                        });
+                        await onReload();
+                        showNotice("Solicitação aprovada!");
+                      }}
+                      className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
+                    >
+                      Aprovar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await apiFetch(`/api/v1/approvals/${idStr}/decide`, {
+                          method: "POST",
+                          body: JSON.stringify({ decision: "REJECT" }),
+                        });
+                        await onReload();
+                        showNotice("Solicitação rejeitada.");
+                      }}
+                      className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-red-700 hover:bg-red-600 text-white font-semibold"
+                    >
+                      Rejeitar
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <PaginationBar
+            page={approvalPage}
+            pageSize={pageSize}
+            total={(approvalsData || []).length}
+            onPageChange={setApprovalPage}
+            itemLabel="aprovações"
+          />
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function AIAutonomyAndOpsWorkspace({
   mode,
@@ -478,63 +649,13 @@ export function AIAutonomyAndOpsWorkspace({
 
   if (mode === "approvals") {
     return (
-      <div className="space-y-4 max-w-6xl mx-auto ug-fade-in">
-        <div className="ug-card rounded-xl p-4">
-          <h1 className="text-lg font-semibold text-[var(--ug-text-primary)]">
-            Central de Aprovações Humanas &amp; Governança
-          </h1>
-          <p className="text-xs text-[var(--ug-text-muted)]">
-            Publicações externas, orçamento pago e mudanças críticas aguardam confirmação humana por padrão.
-          </p>
-        </div>
-        <div className="ug-card rounded-xl divide-y divide-[var(--ug-border-subtle)]">
-          {approvalsData.map((req: any) => (
-            <div key={req.id} className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div>
-                <div className="font-semibold text-[var(--ug-text-primary)] text-sm">{req.title}</div>
-                <div className="text-[var(--ug-text-muted)]">
-                  Responsável: {translateAgentLabel(req.agent_id)} • {translateEnumLabel(req.action_type)} • Status: {translateEnumLabel(req.status)}
-                </div>
-              </div>
-              {req.status === "PENDING" && (
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await apiFetch(`/api/v1/approvals/${req.id}/decide`, {
-                        method: "POST",
-                        body: JSON.stringify({
-                          decision: "APPROVE",
-                          confirmation_token: meData?.high_impact_confirmation_token || "CONFIRMED_BY_HUMAN",
-                        }),
-                      });
-                      await onReload();
-                      showNotice("Solicitação aprovada!");
-                    }}
-                    className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
-                  >
-                    Aprovar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await apiFetch(`/api/v1/approvals/${req.id}/decide`, {
-                        method: "POST",
-                        body: JSON.stringify({ decision: "REJECT" }),
-                      });
-                      await onReload();
-                      showNotice("Solicitação rejeitada.");
-                    }}
-                    className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-red-700 hover:bg-red-600 text-white font-semibold"
-                  >
-                    Rejeitar
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
+      <UnifiedApprovalsSection
+        approvalsData={approvalsData}
+        meData={meData}
+        apiFetch={apiFetch}
+        onReload={onReload}
+        showNotice={showNotice}
+      />
     );
   }
 

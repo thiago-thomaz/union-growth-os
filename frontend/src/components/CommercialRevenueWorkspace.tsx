@@ -1648,7 +1648,10 @@ export function CompetitorsIntelligenceWorkspace({
               Respeita robots.txt, bloqueia SSRF e extrai títulos, propostas, headings e sinais públicos reais de preço.
             </p>
           </div>
-          <OriginBadge origin="REAL" />
+          <div className="flex items-center gap-2">
+            <OriginBadge origin="MIXED" />
+            <span className="text-xs text-[var(--ug-text-muted)]">Fato HTML + Hipóteses IA</span>
+          </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           <input
@@ -1705,12 +1708,19 @@ export function CompetitorsIntelligenceWorkspace({
                 </div>
                 <StatusPill status="EXECUTED" label="robots.txt respeitado" />
               </div>
-              <p className="text-[var(--ug-text-secondary)]">{c.positioning_summary}</p>
-              <p className="text-[var(--ug-text-muted)]">
-                <strong>Sinais Públicos de Preço:</strong> {c.public_pricing_summary}
-              </p>
+              <div className="p-3 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border-subtle)] space-y-1">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ug-accent-fg)]">
+                  Fatos Extraídos do HTML Público
+                </div>
+                <p className="text-[var(--ug-text-secondary)]">{c.positioning_summary}</p>
+                <p className="text-[var(--ug-text-muted)]">
+                  <strong>Sinais Públicos de Preço:</strong> {c.public_pricing_summary}
+                </p>
+              </div>
               <div className="pt-2 border-t border-[var(--ug-border-subtle)] space-y-1">
-                <div className="font-medium text-[var(--ug-success-fg)]">Oportunidades de Diferenciação:</div>
+                <div className="font-medium text-[var(--ug-warning-fg)]">
+                  Recomendações Estratégicas / Hipóteses de Diferenciação (IA — Não Factual):
+                </div>
                 {(c.differentiation_opportunities || []).map((op: string, idx: number) => (
                   <div key={idx} className="text-[var(--ug-text-secondary)]">
                     • {op}

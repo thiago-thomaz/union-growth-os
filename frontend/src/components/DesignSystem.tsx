@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import {
   X,
   CheckCircle2,
@@ -554,6 +554,79 @@ export function SkeletonMetrics({ count = 4 }: { count?: number }) {
   );
 }
 
+export function useAccessibleDialog(
+  open: boolean,
+  containerRef: React.RefObject<HTMLElement | null>,
+  onClose: () => void
+) {
+  useEffect(() => {
+    if (!open || typeof document === "undefined") return;
+    const prevFocus = document.activeElement as HTMLElement | null;
+    const appShell = document.getElementById("ug-app-root");
+    if (appShell) {
+      appShell.setAttribute("inert", "");
+      appShell.setAttribute("aria-hidden", "true");
+    }
+
+    const focusFirst = () => {
+      const el = containerRef.current;
+      if (!el) return;
+      const focusable = el.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      if (focusable.length > 0) {
+        focusable[0].focus();
+      } else {
+        el.focus();
+      }
+    };
+    const raf = window.requestAnimationFrame(focusFirst);
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key === "Tab" && containerRef.current) {
+        const focusable = Array.from(
+          containerRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((node) => node.offsetParent !== null || node.getAttribute("tabindex") !== null);
+        if (focusable.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    const onCloseOverlays = () => onClose();
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("ug:close-overlays", onCloseOverlays);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("ug:close-overlays", onCloseOverlays);
+      if (appShell) {
+        appShell.removeAttribute("inert");
+        appShell.removeAttribute("aria-hidden");
+      }
+      if (prevFocus && typeof prevFocus.focus === "function" && document.contains(prevFocus)) {
+        window.requestAnimationFrame(() => prevFocus.focus());
+      }
+    };
+  }, [open, containerRef, onClose]);
+}
+
 export function ModalShell({
   open,
   onClose,
@@ -573,19 +646,8 @@ export function ModalShell({
   maxWidthClass?: string;
   closeLabel?: string;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    const onCloseOverlays = () => onClose();
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("ug:close-overlays", onCloseOverlays);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("ug:close-overlays", onCloseOverlays);
-    };
-  }, [open, onClose]);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useAccessibleDialog(open, panelRef, onClose);
 
   if (!open) return null;
   return (
@@ -597,7 +659,9 @@ export function ModalShell({
       onClick={onClose}
     >
       <div
-        className={`w-full ${maxWidthClass} max-h-[90dvh] ug-surface border border-[var(--ug-border)] rounded-2xl flex flex-col shadow-2xl ug-fade-in overflow-hidden`}
+        ref={panelRef}
+        tabIndex={-1}
+        className={`w-full ${maxWidthClass} max-h-[90dvh] ug-surface border border-[var(--ug-border)] rounded-2xl flex flex-col shadow-2xl ug-fade-in overflow-hidden focus:outline-none`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 border-b border-[var(--ug-border)] flex items-start justify-between gap-3 shrink-0">
@@ -640,19 +704,8 @@ export function Drawer({
   children: React.ReactNode;
   widthClass?: string;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    const onCloseOverlays = () => onClose();
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("ug:close-overlays", onCloseOverlays);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("ug:close-overlays", onCloseOverlays);
-    };
-  }, [open, onClose]);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useAccessibleDialog(open, panelRef, onClose);
 
   if (!open) return null;
   return (
@@ -664,7 +717,9 @@ export function Drawer({
       onClick={onClose}
     >
       <div
-        className={`relative w-full ${widthClass} h-full ug-surface border-l border-[var(--ug-border)] flex flex-col shadow-2xl ug-fade-in`}
+        ref={panelRef}
+        tabIndex={-1}
+        className={`relative w-full ${widthClass} h-full ug-surface border-l border-[var(--ug-border)] flex flex-col shadow-2xl ug-fade-in focus:outline-none`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 border-b border-[var(--ug-border)] flex items-start justify-between gap-3 shrink-0">

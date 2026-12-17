@@ -252,63 +252,117 @@ def generate_persuasive_copy(
     tone: str = "Executivo e persuasivo",
 ) -> CopyItem:
     """AI Copywriter: Generates Variant A & Variant B copy for A/B testing using ethical persuasion frameworks."""
+    import hashlib as _hashlib
+
     ctype = copy_type.upper()
     fw = framework.upper()
-    aud = target_audience.strip() or tenant.target_audience
-    offer = product_or_offer.strip() or tenant.brand_name
-    benefit = key_benefit.strip() or "gerar resultados e conquistar novos clientes"
-    site_cta = f" em {tenant.domain.strip()}" if getattr(tenant, "domain", "").strip() else ""
+    aud = (target_audience or "").strip() or tenant.target_audience or "empreendedores e empresas"
+    brand = (tenant.brand_name or tenant.name or "Sua Marca").strip()
+    raw_offer = (product_or_offer or "").strip()
+    # BUG-11: nunca gerar redundância "Marca da Marca" ou "Marca (Marca)"
+    if not raw_offer or raw_offer.lower() == brand.lower():
+        offer_ref = f"a solução {brand}"
+        offer_short = f"a plataforma {brand}"
+    elif brand.lower() in raw_offer.lower():
+        offer_ref = raw_offer
+        offer_short = raw_offer
+    else:
+        offer_ref = f"{raw_offer} da {brand}"
+        offer_short = f"{raw_offer} ({brand})"
+
+    raw_benefit = re.sub(r"\b[Ee]letrecista(s?)\b", r"eletricista\1", (key_benefit or "").strip())
+    raw_benefit = raw_benefit.rstrip(".! ")
+    if not raw_benefit:
+        benefit_verb = "gerar resultados reais e conquistar novos clientes"
+        benefit_noun = "resultados consistentes e novos clientes"
+    elif re.match(r"^(aumentar|reduzir|gerar|conquistar|automatizar|organizar|acelerar|escalar|vender|atrair|otimizar|economizar|melhorar|ganhar|obter)\b", raw_benefit, flags=re.I):
+        benefit_verb = raw_benefit[0].lower() + raw_benefit[1:]
+        benefit_noun = benefit_verb
+    else:
+        benefit_noun = raw_benefit[0].lower() + raw_benefit[1:]
+        benefit_verb = f"alcançar {benefit_noun}"
+
+    domain_clean = (getattr(tenant, "domain", "") or "").strip()
+    site_cta = f" em {domain_clean}" if domain_clean else ""
+
+    # Conte o número prévio de variações para rotacionar ângulos e evitar duplicatas idênticas
+    prior_count = (
+        db.query(CopyItem)
+        .filter(
+            CopyItem.tenant_id == tenant.id,
+            CopyItem.copy_type == ctype,
+            CopyItem.framework == fw,
+        )
+        .count()
+    )
+    angle_tags_a = [
+        "Foco em Clareza e Benefício Direto",
+        "Foco em Ganho de Tempo e Produtividade",
+        "Foco em Previsibilidade Comercial",
+        "Foco em Retorno Mensurável",
+    ]
+    angle_tags_b = [
+        "Foco em Redução de Custo de Oportunidade",
+        "Foco em Processo Guiado Sem Burocracia",
+        "Foco em Autoridade e Confiança",
+        "Foco em Implementação Rápida",
+    ]
+    tag_a = angle_tags_a[prior_count % len(angle_tags_a)]
+    tag_b = angle_tags_b[prior_count % len(angle_tags_b)]
 
     if fw == "PAS":
         var_a = (
             f"[PROBLEMA] {aud} frequentemente perdem oportunidades valiosas por falta de divulgação estruturada.\n"
-            f"[AGITAÇÃO] Cada semana sem visibilidade clara significa clientes buscando opções em outro lugar.\n"
-            f"[SOLUÇÃO] Conheça {offer} da {tenant.brand_name}: feito para {benefit} com clareza e confiança.\n"
+            f"[AGITAÇÃO] Cada semana sem visibilidade clara significa clientes escolhendo outras opções.\n"
+            f"[SOLUÇÃO • {tag_a}] Conheça {offer_ref}: estruturada para {benefit_verb} com clareza e confiança.\n"
             f"[CTA] Acesse{site_cta} e comece hoje mesmo."
         )
         var_b = (
-            f"[PROBLEMA] Quanto tempo e clientes você perde dependendo apenas de indicações aleatórias?\n"
-            f"[AGITAÇÃO] Sem um canal direto funcionando todos os dias, seu crescimento fica imprevisível.\n"
-            f"[SOLUÇÃO] Com {offer} ({tenant.brand_name}), {aud} conseguem {benefit} de forma prática.\n"
-            f"[CTA] Clique e acesse{site_cta} agora mesmo."
+            f"[PROBLEMA] Quanto tempo e clientes seu negócio perde dependendo apenas de indicações aleatórias?\n"
+            f"[AGITAÇÃO] Sem um canal direto ativo todos os dias, o crescimento comercial fica imprevisível.\n"
+            f"[SOLUÇÃO • {tag_b}] Com {offer_short}, {aud} conseguem {benefit_verb} de forma prática e contínua.\n"
+            f"[CTA] Visite{site_cta} e solicite uma demonstração agora."
         )
     elif fw == "BAB":
         var_a = (
-            f"[ANTES] Pouca visibilidade, divulgação cansativa e perda de boas oportunidades.\n"
-            f"[DEPOIS] Fluxo constante para {aud} conseguirem {benefit} todas as semanas.\n"
-            f"[PONTE] {offer} da {tenant.brand_name} simplifica tudo em um só lugar.\n"
+            f"[ANTES] Pouca visibilidade, divulgação manual cansativa e perda de boas oportunidades.\n"
+            f"[DEPOIS • {tag_a}] Fluxo constante para {aud} conseguirem {benefit_verb} todas as semanas.\n"
+            f"[PONTE] {offer_ref} simplifica a operação comercial em um só lugar.\n"
             f"[CTA] Visite{site_cta} e dê o próximo passo agora."
         )
         var_b = (
-            f"[ANTES] Esforço manual tentando atrair interessados sem retorno garantido.\n"
-            f"[DEPOIS] Presença clara e direta com foco em {benefit}.\n"
-            f"[PONTE] Conte com {offer} da {tenant.brand_name}.\n"
-            f"[CTA] Acesse{site_cta} para saber como funciona."
+            f"[ANTES] Esforço disperso tentando atrair interessados sem processo definido.\n"
+            f"[DEPOIS • {tag_b}] Presença clara e direta com foco em {benefit_noun}.\n"
+            f"[PONTE] Conte com {offer_short} para transformar contatos em oportunidades reais.\n"
+            f"[CTA] Acesse{site_cta} para conhecer na prática."
         )
     else:  # AIDA / FAB / 4PS / STORYBRAND
         var_a = (
-            f"[ATENÇÃO] Atenção {aud}: veja como {benefit} com a {tenant.brand_name}!\n"
-            f"[INTERESSE] Com {offer}, você conecta seu trabalho diretamente a quem já está procurando.\n"
-            f"[DESEJO] Sem burocracia, com divulgação contínua e foco real em resultados para o seu dia a dia.\n"
-            f"[AÇÃO] Acesse{site_cta} e faça parte da {tenant.brand_name} hoje mesmo."
+            f"[ATENÇÃO • {tag_a}] Atenção, {aud}: descubra como {benefit_verb} com a {brand}.\n"
+            f"[INTERESSE] Com {offer_short}, sua equipe conecta o atendimento a quem já está procurando sua solução.\n"
+            f"[DESEJO] Sem burocracia, com divulgação contínua e foco em {benefit_noun}.\n"
+            f"[AÇÃO] Acesse{site_cta} e dê o próximo passo hoje mesmo."
         )
         var_b = (
-            f"[ATENÇÃO] {benefit.capitalize()}: a oportunidade prática para {aud}.\n"
-            f"[INTERESSE] Conheça {offer} ({tenant.brand_name}) e ganhe destaque onde seus clientes buscam.\n"
-            f"[DESEJO] Mais alcance, mais contatos interessados e processo simples do começo ao fim.\n"
-            f"[AÇÃO] Entre{site_cta} e aproveite agora."
+            f"[ATENÇÃO • {tag_b}] Como {aud} podem {benefit_verb} sem complicação.\n"
+            f"[INTERESSE] Conheça {offer_ref} e ganhe destaque onde seus clientes pesquisam todos os dias.\n"
+            f"[DESEJO] Mais alcance qualificado, atendimento ágil e processo simples do início ao fim.\n"
+            f"[AÇÃO] Entre{site_cta} e veja como funciona agora."
         )
 
     var_a, ok_a = _sanitize_ethical_copy(var_a)
     var_b, ok_b = _sanitize_ethical_copy(var_b)
+    var_a, _ = (re.sub(r"\b[Ee]letrecista(s?)\b", r"eletricista\1", var_a), True)
+    var_b, _ = (re.sub(r"\b[Ee]letrecista(s?)\b", r"eletricista\1", var_b), True)
 
     # Enriquecimento automático via AI Router (Menu 25 — UNION AI ENGINE HUB) quando chave ativa
     try:
         from app.services.ai_engines_hub import AIRouter
         if settings.ENVIRONMENT != "test":
             ai_prompt = (
-                f"Escreva uma copy persuasiva de alta conversão no formato {fw} para '{offer}' da marca '{tenant.brand_name}'. "
-                f"Público-alvo: {aud}. Benefício principal: {benefit}. Tipo de peça: {ctype}. Tom: {tone}."
+                f"Escreva uma copy persuasiva de alta conversão no formato {fw} ({tag_a}) para {offer_short}. "
+                f"Público-alvo: {aud}. Benefício principal: {benefit_verb}. Tipo de peça: {ctype}. Tom: {tone}. "
+                f"Escreva em Português do Brasil correto e natural."
             )
             ai_res = AIRouter.route_and_execute(
                 db=db,
@@ -319,18 +373,42 @@ def generate_persuasive_copy(
                 agent_id="AGENT_06_COPYWRITER",
             )
             if ai_res.get("ok") and ai_res.get("output", {}).get("text"):
-                var_a, ok_a = _sanitize_ethical_copy(ai_res["output"]["text"])
+                candidate_a, ok_cand = _sanitize_ethical_copy(ai_res["output"]["text"])
+                if ok_cand and candidate_a.strip() and candidate_a.strip() != var_b.strip():
+                    var_a = re.sub(r"\b[Ee]letrecista(s?)\b", r"eletricista\1", candidate_a)
+                    ok_a = ok_cand
     except Exception:
         pass
 
-    hypothesis = (
-        f"Testar se a abordagem da Variante A (foco direto em '{benefit}') gera maior CTR/Conversão "
-        f"do que a Variante B (foco em redução de custo de oportunidade) junto ao público '{aud}'."
+    # Garantia absoluta de que Variante A != Variante B e nunca gera duplicata idêntica no banco
+    if var_a.strip() == var_b.strip():
+        var_b = f"[VARIAÇÃO TESTE B — {tag_b}]\n{var_b}\n\nDiferencial adicional: atendimento consultivo imediato."
+
+    existing_hashes = {
+        (
+            _hashlib.sha256((c.variant_a or "").strip().lower().encode("utf-8")).hexdigest()[:16],
+            _hashlib.sha256((c.variant_b or "").strip().lower().encode("utf-8")).hexdigest()[:16],
+        )
+        for c in db.query(CopyItem).filter(CopyItem.tenant_id == tenant.id).limit(100).all()
+    }
+    cur_pair = (
+        _hashlib.sha256(var_a.strip().lower().encode("utf-8")).hexdigest()[:16],
+        _hashlib.sha256(var_b.strip().lower().encode("utf-8")).hexdigest()[:16],
     )
+    if cur_pair in existing_hashes:
+        var_a = f"{var_a}\n[Variação #{prior_count + 1} • {tag_a}]"
+        var_b = f"{var_b}\n[Variação #{prior_count + 1} • {tag_b}]"
+
+    hypothesis = (
+        f"Testar se a abordagem da Variante A ({tag_a}: '{benefit_verb}') gera maior conversão "
+        f"do que a Variante B ({tag_b}) junto ao público '{aud}'."
+    )
+
+    clean_title = re.sub(r"\b[Ee]letrecista(s?)\b", r"eletricista\1", (title or "").strip()) or f"Copy {fw} — {brand}"
 
     item = CopyItem(
         tenant_id=tenant.id,
-        title=title,
+        title=clean_title,
         copy_type=ctype,
         framework=fw,
         tone=tone,

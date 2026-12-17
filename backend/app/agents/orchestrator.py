@@ -691,11 +691,13 @@ NON_REAL_ORIGINS = {"TEST", "SIMULATION", "DEMO", "SANDBOX"}
 
 
 def _period_cutoff(period: str | None) -> datetime | None:
-    """Converte janela temporal ('7D', '30D', '90D', 'TODAY', 'ALL') em corte UTC."""
+    """Converte janela temporal ('7D', '30D', '90D', 'MONTH', 'TODAY', 'ALL') em corte UTC."""
     norm = (period or "ALL").strip().upper()
     now = datetime.now(timezone.utc)
     if norm == "TODAY":
         return now.replace(hour=0, minute=0, second=0, microsecond=0)
+    if norm in ("MONTH", "CURRENT_MONTH", "MES_ATUAL"):
+        return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     if norm == "7D":
         return now - timedelta(days=7)
     if norm == "30D":
@@ -895,9 +897,25 @@ def calculate_tenant_financial_kpis(
         else (round((conversions_count / len(deals)) * 100.0, 1) if deals else 0.0)
     )
 
-    avg_ticket = round(real_revenue / conversions_count, 2) if conversions_count > 0 and real_revenue > 0 else (
-        round(sum(d.value for d in won_deals) / conversions_count, 2) if conversions_count > 0 else 0.0
+    avg_ticket = round(sum(float(d.value or 0.0) for d in won_deals) / conversions_count, 2) if conversions_count > 0 else 0.0
+    rev_direct = (
+        round(sum(r.amount for r in scoped_records if r.record_type == "REVENUE" and (r.data_origin or "REAL").upper() == "REAL"), 2)
+        if norm_mode != "SIMULATION"
+        else 0.0
     )
+    rev_imported = (
+        round(sum(r.amount for r in scoped_records if r.record_type == "REVENUE" and (r.data_origin or "").upper() == "IMPORTED"), 2)
+        if norm_mode != "SIMULATION"
+        else 0.0
+    )
+    if norm_mode == "SIMULATION":
+        revenue_origin = "SIMULATION"
+    elif rev_direct > 0 and rev_imported > 0:
+        revenue_origin = "MIXED"
+    elif rev_imported > 0 and rev_direct == 0:
+        revenue_origin = "IMPORTED"
+    else:
+        revenue_origin = "REAL"
 
     cac = round(real_ad_spend / conversions_count, 2) if conversions_count > 0 and real_ad_spend > 0 else 0.0
     ltv = round(avg_ticket * 6, 2) if avg_ticket > 0 else 0.0  # 6-month conservative retention baseline
@@ -947,6 +965,10 @@ def calculate_tenant_financial_kpis(
             if norm_mode == "SIMULATION" and scoped_records
             else ("SIMULATION_EMPTY" if norm_mode == "SIMULATION" else ("REAL" if scoped_records else "REAL_EMPTY"))
         ),
+        "revenue_origin": revenue_origin,
+        "direct_real_revenue": rev_direct,
+        "imported_revenue": rev_imported,
+        "has_imported_revenue": rev_imported > 0,
         "data_scope": "SIMULATION_ONLY" if norm_mode == "SIMULATION" else "REAL_ONLY",
         "data_mode": norm_mode,
         "period": (period or "ALL").strip().upper(),
@@ -959,9 +981,11 @@ def generate_ceo_daily_briefing_service(db: Session, tenant: Tenant) -> CEODaily
     Agent 01 — AI CEO:
     Generates the CEO DAILY BRIEFING based strictly on real persisted tenant state.
     """
+    from app.services.metrics_service import get_unified_tenant_metrics
+
+    unified = get_unified_tenant_metrics(db, tenant.id, period="ALL", data_mode="PRODUCTION")
     kpis = calculate_tenant_financial_kpis(db, tenant.id)
     goals = db.query(StrategicGoal).filter(StrategicGoal.tenant_id == tenant.id).all()
-    campaigns = db.query(MarketingCampaign).filter(MarketingCampaign.tenant_id == tenant.id).all()
     seo_audits = (
         db.query(SEOAuditReport)
         .filter(SEOAuditReport.tenant_id == tenant.id)
@@ -970,23 +994,24 @@ def generate_ceo_daily_briefing_service(db: Session, tenant: Tenant) -> CEODaily
         .all()
     )
     calendar_items = db.query(EditorialCalendarItem).filter(EditorialCalendarItem.tenant_id == tenant.id).all()
-    pending_approvals = (
-        db.query(ApprovalRequest)
-        .filter(ApprovalRequest.tenant_id == tenant.id, ApprovalRequest.status == "PENDING")
-        .count()
-    )
+    pending_approvals = unified["approvals"]["pending_total"]
     from app.services.integrations_and_social_engine import resolve_canonical_connector_state
 
     integrations = db.query(IntegrationConnection).filter(IntegrationConnection.tenant_id == tenant.id).all()
     connected_count = sum(1 for i in integrations if resolve_canonical_connector_state(i)[0] == "CONNECTED")
 
     today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    rev_src_label = (
+        "Importado"
+        if unified["finance"]["revenue_origin"] == "IMPORTED"
+        else ("Misto (Real + Importado)" if unified["finance"]["revenue_origin"] == "MIXED" else "Dado real")
+    )
 
     what_happened = [
-        f"Receita Real acumulada registrada no banco: {format_brl_ptbr(kpis['real_revenue'])} | Despesas + Ads Reais: {format_brl_ptbr(kpis['real_expenses'] + kpis['real_ad_spend'])}.",
-        f"Lucro Real apurado: {format_brl_ptbr(kpis['real_profit'])} (Margem: {str(kpis['margin_pct']).replace('.', ',')}%) | Origem do dado: {kpis['data_origin']}.",
-        f"Funil Comercial: {kpis['leads_total']} leads reais registrados no CRM e {kpis['conversions_total']} negociações fechadas (Taxa de Conversão: {str(kpis['conversion_rate_pct']).replace('.', ',')}%).",
-        f"Operação de Conteúdo & Social: {len(calendar_items)} publicações no calendário editorial e {len(campaigns)} campanhas ativas.",
+        f"Receita ({rev_src_label}) acumulada no período: {format_brl_ptbr(kpis['real_revenue'])} | Despesas + Ads: {format_brl_ptbr(kpis['real_expenses'] + kpis['real_ad_spend'])}.",
+        f"Saldo apurado ({rev_src_label}): {format_brl_ptbr(kpis['real_profit'])} (Margem: {str(kpis['margin_pct']).replace('.', ',')}%) | Origem do dado: {rev_src_label}.",
+        f"Funil Comercial: {kpis['leads_total']} leads reais registrados no CRM, {unified['crm']['open_deals_count']} negociações abertas e {kpis['conversions_total']} ganhas (Taxa de vitória: {str(kpis['win_rate_pct']).replace('.', ',')}%).",
+        f"Operação de Conteúdo & Social: {unified['marketing']['calendar_total']} publicações no calendário editorial e {unified['marketing']['campaigns_total']} campanha(s) única(s).",
     ]
 
     what_is_working = []
@@ -1017,12 +1042,27 @@ def generate_ceo_daily_briefing_service(db: Session, tenant: Tenant) -> CEODaily
 
     urgent_problems = []
     if pending_approvals > 0:
-        urgent_problems.append(f"Existem {pending_approvals} solicitação(ões) aguardando aprovação humana na Central de Aprovações.")
+        urgent_problems.append(f"Existem {pending_approvals} item(ns) aguardando aprovação humana na Central de Aprovações.")
     failed_pubs = sum(1 for c in calendar_items if c.publish_status == "FAILED")
     if failed_pubs > 0:
         urgent_problems.append(f"{failed_pubs} publicação(ões) falharam e exigem revisão ou reconexão de credenciais.")
+    ops = unified["operations"]
+    if ops["open_incidents_count"] > 0:
+        urgent_problems.append(f"Monitoramento aponta {ops['open_incidents_count']} incidente(s) operacional(is) aberto(s) exigindo verificação.")
+    if ops["open_circuit_breakers"]:
+        urgent_problems.append(
+            f"Provedor(es) de IA com circuit breaker aberto ou degradado: {', '.join(ops['open_circuit_breakers'])}."
+        )
+    if ops["automations_failed_rules"] > 0 or ops["failed_executions_count"] > 0:
+        urgent_problems.append(
+            f"Automações registraram {ops['automations_failed_rules']} regra(s) em falha e {ops['failed_executions_count']} execução(ões) com erro."
+        )
+    if ops["agent_blocked_or_failed_count"] > 0:
+        urgent_problems.append(
+            f"Há {ops['agent_blocked_or_failed_count']} tarefa(s) de agentes bloqueada(s) ou com falha no histórico recente."
+        )
     if not urgent_problems:
-        urgent_problems.append("Nenhum incidente crítico bloqueando a operação no momento.")
+        urgent_problems.append("Nenhum incidente operacional ou pendência crítica registrada até esta checagem.")
 
     recommendations = [
         "1. [Alto Impacto Financeiro] Priorizar o fechamento das negociações abertas no estágio PROPOSAL/NEGOTIATION do CRM.",
@@ -1161,28 +1201,59 @@ class CentralOrchestrator:
                 },
                 "current_roi_pct": kpis["roi_pct"],
             }
-            camp = MarketingCampaign(
-                tenant_id=tenant.id,
-                name=params.get("campaign_name", f"Plano Estratégico Mensal {month_label} — {tenant.brand_name}"),
-                campaign_type="ACQUISITION",
-                channel="Omni-Channel (SEO + Social + CRM)",
-                objective=f"Atrair {aud_focus} para {vp_focus} em {tenant.niche}",
-                funnel_stage="TOFU/MOFU/BOFU",
-                budget_planned=float(params.get("budget_planned", 0.0)),
-                data_origin="GOAL" if float(params.get("budget_planned", 0.0)) > 0 else "REAL",
-                status="ACTIVE",
-                monthly_plan_json=json.dumps(plan, ensure_ascii=False),
-                start_date=f"{month_label}-01",
+            target_name = params.get("campaign_name", f"Plano Estratégico Mensal {month_label} — {tenant.brand_name}")
+            budget_val = float(params.get("budget_planned", 0.0))
+            camp = (
+                db.query(MarketingCampaign)
+                .filter(
+                    MarketingCampaign.tenant_id == tenant.id,
+                    (
+                        (MarketingCampaign.name == target_name)
+                        | (
+                            (MarketingCampaign.campaign_type == "ACQUISITION")
+                            & (
+                                (MarketingCampaign.name.like(f"Plano Estratégico Mensal {month_label}%"))
+                                | (
+                                    (MarketingCampaign.start_date == f"{month_label}-01")
+                                    & (MarketingCampaign.name.like("Plano Estratégico Mensal %"))
+                                )
+                            )
+                        )
+                    ),
+                )
+                .order_by(MarketingCampaign.id.asc())
+                .first()
             )
-            db.add(camp)
+            action_verb = "atualizado (idempotente)"
+            if camp:
+                camp.objective = f"Atrair {aud_focus} para {vp_focus} em {tenant.niche}"
+                camp.monthly_plan_json = json.dumps(plan, ensure_ascii=False)
+                camp.budget_planned = budget_val
+                camp.data_origin = "GOAL" if budget_val > 0 else "REAL"
+            else:
+                action_verb = "gerado e registrado"
+                camp = MarketingCampaign(
+                    tenant_id=tenant.id,
+                    name=target_name,
+                    campaign_type="ACQUISITION",
+                    channel="Omni-Channel (SEO + Social + CRM)",
+                    objective=f"Atrair {aud_focus} para {vp_focus} em {tenant.niche}",
+                    funnel_stage="TOFU/MOFU/BOFU",
+                    budget_planned=budget_val,
+                    data_origin="GOAL" if budget_val > 0 else "REAL",
+                    status="ACTIVE",
+                    monthly_plan_json=json.dumps(plan, ensure_ascii=False),
+                    start_date=f"{month_label}-01",
+                )
+                db.add(camp)
             db.commit()
             db.refresh(camp)
-            output_data = {"campaign_id": camp.id, "monthly_plan": plan}
+            output_data = {"campaign_id": camp.id, "monthly_plan": plan, "idempotent_upsert": True}
             recs = [
                 f"Direcionar chamadas para {tenant.domain or tenant.brand_name} com foco em '{vp_focus}'.",
                 f"Manter cadência semanal para {aud_focus} no CRM e nas redes sociais.",
             ]
-            summary = f"Planejamento mensal de marketing ({month_label}) gerado e registrado (Campanha #{camp.id})."
+            summary = f"Planejamento mensal de marketing ({month_label}) {action_verb} (Campanha #{camp.id})."
 
         elif aid == "AGENT_03_SEO":
             task_type = params.get("mode", "full_seo_cycle")

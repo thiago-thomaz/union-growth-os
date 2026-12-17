@@ -671,10 +671,13 @@ def analyze_competitor_public(
     pricing_signals: list[str] = []
     headings: list[str] = []
 
+    http_ok = False
+    visible_excerpt = ""
     if allowed:
         try:
             resp = safe_public_http_get(url, timeout=6.0, headers={"User-Agent": "UnionGrowthOS-MarketResearch/1.0"})
             if resp.status_code == 200 and resp.text:
+                http_ok = True
                 soup = BeautifulSoup(resp.text, "html.parser")
                 if soup.title and soup.title.string:
                     title = soup.title.string.strip()
@@ -683,6 +686,7 @@ def analyze_competitor_public(
                     desc = str(m.get("content")).strip()
                 headings = [h.get_text(strip=True) for h in soup.find_all(["h1", "h2"]) if h.get_text(strip=True)][:8]
                 text_content = soup.get_text(" ", strip=True)
+                visible_excerpt = re.sub(r"\s+", " ", text_content)[:220].strip()
                 price_matches = re.findall(r"R\$\s?\d+[\d\.,]*|\$\s?\d+[\d\.,]*|planos|preços|grátis|enterprise", text_content, flags=re.I)
                 pricing_signals = list(dict.fromkeys([p.strip() for p in price_matches]))[:6]
         except ValueError:
@@ -690,27 +694,40 @@ def analyze_competitor_public(
         except Exception:
             pass
 
+    # BUG-10: Extrair estritamente o que foi observado no HTML público (sem jamais injetar nicho do próprio tenant)
+    title_label = title if title else "Não identificado no HTML público"
+    desc_label = desc if desc else "Meta description não identificada no HTML público"
     competitor.positioning_summary = (
-        f"Título público: '{title or competitor.name}'. Proposta detectada: '{desc or 'Posicionamento focado em ' + tenant.niche}'."
+        f"[Fato HTML] Título público: '{title_label}'. Descrição detectada: '{desc_label}'."
+        if http_ok
+        else f"[Fato HTML] Página pública inacessível ou bloqueada por robots.txt para coleta automática ({url})."
     )
     competitor.public_pricing_summary = (
-        f"Sinais públicos detectados: {', '.join(pricing_signals)}"
+        f"[Fato HTML] Sinais textuais de preço encontrados: {', '.join(pricing_signals)}"
         if pricing_signals
-        else "Preços sob consulta / não expostos diretamente na homepage pública."
+        else "[Fato HTML] Nenhum preço ou plano explícito identificado na homepage pública."
     )
 
     strengths = [
-        f"Presença ativa no segmento de {competitor.category}",
-        f"Estrutura de tópicos públicos: {', '.join(headings[:3]) if headings else 'Institucional padrão'}",
+        f"[Fato observado] Título HTML: '{title_label}'" if title else "[Não identificado] Tag <title> ausente ou vazia na página analisada.",
+        f"[Fato observado] Cabeçalhos H1/H2 detectados: {', '.join(headings[:3])}" if headings else "[Não identificado] Sem cabeçalhos H1/H2 semânticos extraídos.",
     ]
-    weaknesses = [
-        "Menor nível de automação consultiva e resposta imediata na jornada de pré-venda",
-        "Oportunidade de superação em conteúdo técnico aprofundado (SEO de cauda longa)",
-    ]
+    if visible_excerpt:
+        strengths.append(f"[Trecho verbatim da página] \"{visible_excerpt}...\"")
+
+    weaknesses = []
+    if not desc:
+        weaknesses.append("[Gap técnico observado] Ausência de meta description pública para ranqueamento orgânico.")
+    if not pricing_signals:
+        weaknesses.append("[Observação factual] Página inicial analisada não exibe tabela pública de preços.")
+    if not weaknesses:
+        weaknesses.append("[Hipótese de posicionamento — não factual] Avaliar manualmente diferenciais de SLA e atendimento consultivo na jornada.")
+
     diff_opportunities = [
-        f"Posicionar a {tenant.brand_name} com diagnóstico rápido e proposta de valor transparente.",
-        "Capturar palavras-chave comparativas e transacionais onde o concorrente possui conteúdo raso.",
-        "Oferecer onboarding assistido e SLA superior no atendimento comercial.",
+        f"[Recomendação estratégica — não factual] Comparar oferta pública de {competitor.name} com os diferenciais de {tenant.brand_name}.",
+        "[Recomendação estratégica — não factual] Trabalhar páginas comparativas objetivas para termos de intenção comercial."
+        if desc or headings
+        else "[Recomendação estratégica — não factual] Capturar buscas descritivas do segmento, já que o domínio analisado possui pouco contexto textual público.",
     ]
 
     competitor.strengths_json = json.dumps(strengths, ensure_ascii=False)
@@ -720,9 +737,13 @@ def analyze_competitor_public(
     competitor.analysis_report_json = json.dumps(
         {
             "inspected_url": url,
+            "http_accessible": http_ok,
             "robots_txt_allowed": allowed,
-            "detected_title": title,
+            "data_classification": "FACTUAL_HTML_EXTRACTION_PLUS_AI_SUGGESTIONS",
+            "detected_title": title or None,
+            "detected_description": desc or None,
             "detected_headings": headings,
+            "visible_excerpt": visible_excerpt or None,
             "pricing_signals": pricing_signals,
             "analyzed_at": competitor.last_analyzed_at.isoformat(),
         },

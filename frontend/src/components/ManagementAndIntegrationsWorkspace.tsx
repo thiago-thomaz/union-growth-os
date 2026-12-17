@@ -133,6 +133,7 @@ function FreeConnectorsAndMatrixSection({
 export function FinanceAndReportsWorkspace({
   mode,
   financeData,
+  dataMode,
   finType,
   setFinType,
   finAmount,
@@ -148,32 +149,52 @@ export function FinanceAndReportsWorkspace({
   showNotice,
 }: any) {
   const [finShowTestRecords, setFinShowTestRecords] = useState(false);
-  const [finPeriodFilter, setFinPeriodFilter] = useState<"ALL" | "MONTH" | "30D">("ALL");
+  const [finPeriodFilter, setFinPeriodFilter] = useState<"ALL" | "MONTH" | "30D" | "7D">("ALL");
   const [finBusy, setFinBusy] = useState(false);
   const [finPage, setFinPage] = useState(1);
+  const [periodFinanceData, setPeriodFinanceData] = useState<any>(null);
+  const [periodLoading, setPeriodLoading] = useState(false);
+
+  useEffect(() => {
+    setPeriodFinanceData(null);
+    setFinPeriodFilter("ALL");
+    setFinPage(1);
+  }, [financeData]);
+
+  const handleFinPeriodChange = async (pfId: "ALL" | "MONTH" | "30D" | "7D") => {
+    setFinPeriodFilter(pfId);
+    setFinPage(1);
+    if (pfId === "ALL") {
+      setPeriodFinanceData(null);
+      return;
+    }
+    setPeriodLoading(true);
+    try {
+      const dm = dataMode ? `&data_mode=${encodeURIComponent(dataMode)}` : "";
+      const res = await apiFetch(`/api/v1/finance/overview?period=${encodeURIComponent(pfId)}${dm}`);
+      setPeriodFinanceData(res);
+    } catch {
+      setPeriodFinanceData(null);
+    } finally {
+      setPeriodLoading(false);
+    }
+  };
 
   if (mode === "finance") {
-    const allRecords: any[] = financeData?.records || [];
+    const activeFin = periodFinanceData || financeData;
+    const allRecords: any[] = activeFin?.records || [];
     const realRecords = allRecords.filter(
       (r: any) => !["TEST", "SANDBOX", "SIMULATION"].includes((r.data_origin || "REAL").toUpperCase())
     );
     const baseRecords = finShowTestRecords ? allRecords : realRecords;
-    const now = new Date();
-    const curMonthPrefix = now.toISOString().slice(0, 7);
-    const cutoff30 = now.getTime() - 30 * 86400 * 1000;
-    const filteredRecords = baseRecords.filter((r: any) => {
-      if (finPeriodFilter === "ALL") return true;
-      const dStr = String(r.period_date || r.created_at || "").slice(0, 10);
-      if (!dStr) return true;
-      if (finPeriodFilter === "MONTH") return dStr.startsWith(curMonthPrefix);
-      const ts = new Date(dStr).getTime();
-      return Number.isNaN(ts) || ts >= cutoff30;
-    });
+    const filteredRecords = baseRecords;
     const finPageSize = 15;
     const pagedRecords = filteredRecords.slice((finPage - 1) * finPageSize, finPage * finPageSize);
-    const revBrl = Number(financeData?.kpis?.real_revenue || 0);
-    const costBrl = Number(financeData?.kpis?.real_total_costs ?? Math.max(0, revBrl - Number(financeData?.kpis?.real_profit || 0)));
-    const profitBrl = Number(financeData?.kpis?.real_profit || 0);
+    const kpis = activeFin?.kpis || {};
+    const revBrl = Number(kpis.real_revenue || 0);
+    const costBrl = Number(kpis.real_total_costs ?? Math.max(0, revBrl - Number(kpis.real_profit || 0)));
+    const profitBrl = Number(kpis.real_profit || 0);
+    const revOrigin = String(kpis.revenue_origin || (kpis.has_imported_revenue ? "IMPORTED" : "REAL")).toUpperCase();
 
     return (
       <div className="space-y-6 max-w-7xl mx-auto ug-fade-in">
@@ -183,7 +204,7 @@ export function FinanceAndReportsWorkspace({
               Financeiro, ROI &amp; Razão Contábil
             </h1>
             <p className="text-xs sm:text-sm text-[var(--ug-text-muted)]">
-              Separação rigorosa entre lançamentos reais, estimativas, metas e simulações.
+              Separação rigorosa entre lançamentos reais, importados, estimativas, metas e simulações.
             </p>
           </div>
           <div className="flex items-center gap-1.5" role="group" aria-label="Filtrar período financeiro">
@@ -191,14 +212,13 @@ export function FinanceAndReportsWorkspace({
               { id: "ALL", label: "Todo período" },
               { id: "MONTH", label: "Mês atual" },
               { id: "30D", label: "Últimos 30 dias" },
+              { id: "7D", label: "7 dias" },
             ].map((pf) => (
               <button
                 key={pf.id}
                 type="button"
-                onClick={() => {
-                  setFinPeriodFilter(pf.id as any);
-                  setFinPage(1);
-                }}
+                disabled={periodLoading}
+                onClick={() => handleFinPeriodChange(pf.id as any)}
                 className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium border transition ${
                   finPeriodFilter === pf.id
                     ? "bg-indigo-600 text-white border-indigo-500"
@@ -215,38 +235,43 @@ export function FinanceAndReportsWorkspace({
           items={[
             {
               key: "rev",
-              label: "Receita Real / Importada",
+              label:
+                revOrigin === "IMPORTED"
+                  ? "Receita Importada"
+                  : revOrigin === "MIXED"
+                  ? "Receita Real + Importada"
+                  : "Receita Confirmada",
               value: formatBRL(revBrl),
-              origin: "IMPORTED",
+              origin: revOrigin === "MIXED" ? "MIXED" : revOrigin === "IMPORTED" ? "IMPORTED" : "REAL",
               source: "Razão Financeiro",
-              period: finPeriodFilter === "MONTH" ? "Mês atual" : finPeriodFilter === "30D" ? "30 dias" : "Acumulado",
-              calculationMethod: "Soma de receitas reais ou importadas (exclui simulações QA e estimativas)",
+              period: finPeriodFilter === "MONTH" ? "Mês atual" : finPeriodFilter === "30D" ? "30 dias" : finPeriodFilter === "7D" ? "7 dias" : "Acumulado",
+              calculationMethod: "Soma de receitas do período selecionado (exclui simulações QA e estimativas)",
             },
             {
               key: "prof",
-              label: "Lucro Líquido Real",
+              label: "Lucro Líquido",
               value: formatBRL(profitBrl),
-              delta: revBrl > 0 ? formatPercentBR(financeData.kpis.margin_pct || 0) + " margem" : undefined,
+              delta: revBrl > 0 ? formatPercentBR(kpis.margin_pct || 0) + " margem" : undefined,
               deltaTone: profitBrl >= 0 ? "positive" : "negative",
-              origin: "REAL",
+              origin: revOrigin === "IMPORTED" ? "IMPORTED" : "REAL",
               source: "PostgreSQL",
               period: "Líquido",
-              calculationMethod: "Receita Real menos Custos Operacionais e Investimento em Mídia confirmados",
+              calculationMethod: "Receita menos Custos Operacionais e Investimento em Mídia no período",
             },
             {
               key: "roi",
               label: "Margem / ROI / ROAS",
-              value: `${formatPercentBR(financeData.kpis.margin_pct)} | ${financeData.kpis.roas_multiplier}x`,
-              subtext: `ROI: ${formatPercentBR(financeData.kpis.roi_pct)}`,
-              origin: "REAL",
+              value: `${formatPercentBR(kpis.margin_pct)} | ${kpis.roas_multiplier}x`,
+              subtext: `ROI: ${formatPercentBR(kpis.roi_pct)}`,
+              origin: revOrigin === "IMPORTED" ? "IMPORTED" : "REAL",
               calculationMethod: "Margem = Lucro/Receita • ROAS = Receita/Mídia • ROI = (Receita-Custos)/Custos",
             },
             {
               key: "cac",
               label: "CAC / Ticket Médio",
-              value: `${formatBRL(financeData.kpis.cac_brl)} / ${formatBRL(financeData.kpis.average_ticket_brl)}`,
-              origin: "ESTIMATED",
-              calculationMethod: "CAC = Investimento em Mídia / Clientes convertidos; Ticket = Receita / Negócios ganhos",
+              value: `${formatBRL(kpis.cac_brl)} / ${formatBRL(kpis.average_ticket_brl)}`,
+              origin: Number(kpis.average_ticket_brl || 0) > 0 ? "REAL" : "ESTIMATED",
+              calculationMethod: "Ticket Médio = Receita de negócios ganhos / Negócios ganhos no CRM",
             },
           ]}
         />
@@ -254,14 +279,14 @@ export function FinanceAndReportsWorkspace({
         {/* Visualizações Executivas Financeiras */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <SectionCard
-            title="Receita Real vs. Custos & Resultado"
+            title="Receita vs. Custos & Resultado"
             subtitle="Consolidado financeiro auditável sem registros QA"
-            badge={<OriginBadge origin="REAL" />}
+            badge={<OriginBadge origin={revOrigin === "MIXED" ? "MIXED" : revOrigin === "IMPORTED" ? "IMPORTED" : "REAL"} />}
           >
             <ExecutiveBarChart
               unitLabel="BRL (R$)"
               data={[
-                { key: "rev", label: "Receita Real", value: revBrl, displayValue: formatBRL(revBrl), color: "var(--ug-chart-2)" },
+                { key: "rev", label: "Receita", value: revBrl, displayValue: formatBRL(revBrl), color: "var(--ug-chart-2)" },
                 { key: "cost", label: "Custos & Mídia", value: costBrl, displayValue: formatBRL(costBrl), color: "var(--ug-chart-4)" },
                 { key: "profit", label: "Lucro Líquido", value: Math.max(0, profitBrl), displayValue: formatBRL(profitBrl), color: "var(--ug-chart-1)" },
               ]}
@@ -271,11 +296,11 @@ export function FinanceAndReportsWorkspace({
           <SectionCard
             title="Composição Financeira"
             subtitle="Distribuição proporcional de margem e custos"
-            badge={<OriginBadge origin="REAL" />}
+            badge={<OriginBadge origin={revOrigin === "MIXED" ? "MIXED" : revOrigin === "IMPORTED" ? "IMPORTED" : "REAL"} />}
           >
             <ExecutiveDonutChart
-              centerValue={formatPercentBR(financeData.kpis.margin_pct || 0)}
-              centerLabel="Margem real"
+              centerValue={formatPercentBR(kpis.margin_pct || 0)}
+              centerLabel="Margem no período"
               slices={[
                 { key: "profit", label: "Lucro Líquido", value: Math.max(0, profitBrl), displayValue: formatBRL(profitBrl), color: "var(--ug-chart-2)" },
                 { key: "cost", label: "Custos Totais", value: Math.max(0, costBrl), displayValue: formatBRL(costBrl), color: "var(--ug-chart-4)" },
@@ -288,25 +313,42 @@ export function FinanceAndReportsWorkspace({
           <h2 className="text-sm font-semibold text-[var(--ug-text-primary)]">
             Registrar / Importar Lançamento Financeiro (Sem Mistura de Simulações)
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-3 text-xs">
-            <select value={finType} onChange={(e) => setFinType(e.target.value)} aria-label="Tipo financeiro" className="ug-input">
-              <option value="REVENUE">Receita Confirmada</option>
-              <option value="EXPENSE">Despesa Operacional</option>
-              <option value="AD_SPEND">Investimento em Mídia</option>
-            </select>
-            <input type="number" value={finAmount} onChange={(e) => setFinAmount(e.target.value)} placeholder="Valor R$" aria-label="Valor financeiro" className="ug-input tabular-nums" />
-            <select value={finOrigin} onChange={(e) => setFinOrigin(e.target.value)} aria-label="Origem do dado" className="ug-input">
-              <option value="REAL">Dado Real</option>
-              <option value="IMPORTED">Dado Importado</option>
-              <option value="ESTIMATED">Estimativa</option>
-              <option value="GOAL">Meta</option>
-            </select>
-            <input value={finDesc} onChange={(e) => setFinDesc(e.target.value)} placeholder="Descrição" aria-label="Descrição do lançamento" className="ug-input" />
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end text-xs">
+            <div>
+              <label htmlFor="ug-fin-type" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Tipo *</label>
+              <select id="ug-fin-type" value={finType} onChange={(e) => setFinType(e.target.value)} className="ug-input w-full">
+                <option value="REVENUE">Receita Confirmada</option>
+                <option value="EXPENSE">Despesa Operacional</option>
+                <option value="AD_SPEND">Investimento em Mídia</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="ug-fin-amount" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Valor (R$) *</label>
+              <input id="ug-fin-amount" type="number" min="0.01" step="0.01" value={finAmount} onChange={(e) => setFinAmount(e.target.value)} placeholder="Ex.: 2500.00" className="ug-input w-full tabular-nums" />
+            </div>
+            <div>
+              <label htmlFor="ug-fin-origin" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Origem *</label>
+              <select id="ug-fin-origin" value={finOrigin} onChange={(e) => setFinOrigin(e.target.value)} className="ug-input w-full">
+                <option value="REAL">Dado Real</option>
+                <option value="IMPORTED">Dado Importado</option>
+                <option value="ESTIMATED">Estimativa</option>
+                <option value="GOAL">Meta</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="ug-fin-desc" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">Descrição *</label>
+              <input id="ug-fin-desc" value={finDesc} onChange={(e) => setFinDesc(e.target.value)} placeholder="Ex.: Contrato mensal cliente" className="ug-input w-full" />
+            </div>
             <button
               type="button"
               disabled={finBusy}
               onClick={async () => {
                 if (finBusy) return;
+                const amt = Number(finAmount);
+                if (!amt || amt <= 0 || !String(finDesc || "").trim()) {
+                  showNotice("Informe um valor maior que zero e uma descrição real.");
+                  return;
+                }
                 setFinBusy(true);
                 try {
                   await apiFetch("/api/v1/finance/records", {
@@ -314,11 +356,13 @@ export function FinanceAndReportsWorkspace({
                     body: JSON.stringify({
                       period_date: new Date().toISOString().slice(0, 10),
                       record_type: finType,
-                      amount: Number(finAmount) || 0,
+                      amount: amt,
                       data_origin: finOrigin,
-                      description: finDesc,
+                      description: finDesc.trim(),
                     }),
                   });
+                  setFinAmount("");
+                  setFinDesc("");
                   await onReload();
                   showNotice("Lançamento registrado!");
                 } catch (err: any) {
@@ -341,7 +385,6 @@ export function FinanceAndReportsWorkspace({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                aria-label="Baixar snapshot completo do relatório executivo em JSON"
                 onClick={() => {
                   setFinShowTestRecords(false);
                   setFinPage(1);
@@ -356,7 +399,6 @@ export function FinanceAndReportsWorkspace({
               </button>
               <button
                 type="button"
-                aria-label="Baixar snapshot completo do relatório executivo em JSON"
                 onClick={() => {
                   setFinShowTestRecords(true);
                   setFinPage(1);
@@ -990,8 +1032,23 @@ export function CustomerSuccessWorkspace({
 
       <MetricStrip
         items={[
-          { key: "nps", label: "NPS Médio", value: `${csData.summary.average_nps} / 10`, origin: "REAL", source: "CS Engine" },
-          { key: "csat", label: "CSAT Médio", value: `${csData.summary.average_csat} / 5`, origin: "REAL", source: "CS Engine" },
+          {
+            key: "nps",
+            label: "NPS Oficial (-100 a +100)",
+            value:
+              csData.summary.official_nps !== null && csData.summary.official_nps !== undefined
+                ? `${csData.summary.official_nps > 0 ? "+" : ""}${csData.summary.official_nps}`
+                : "Sem amostra",
+            subtext:
+              csData.summary.sample_disclaimer ||
+              (csData.summary.average_nps !== null && csData.summary.average_nps !== undefined
+                ? `Nota média: ${csData.summary.average_nps}/10`
+                : "Nenhuma resposta registrada"),
+            origin: "REAL",
+            source: "CS Engine",
+            calculationMethod: "% Promotores (9-10) − % Detratores (0-6)",
+          },
+          { key: "csat", label: "CSAT Médio", value: `${csData.summary.average_csat ?? 0} / 5`, origin: "REAL", source: "CS Engine" },
           { key: "churn", label: "Risco de Churn", value: csData.summary.high_churn_risk_count, origin: "REAL" },
           { key: "upsell", label: "Oportunidades Upsell", value: csData.summary.upsell_ready_count, origin: "ESTIMATED" },
         ]}
@@ -1016,9 +1073,10 @@ export function CustomerSuccessWorkspace({
           </div>
           <div>
             <label htmlFor="ug-cs-nps" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
-              Nota NPS
+              Nota NPS (0–10) *
             </label>
             <select id="ug-cs-nps" value={csNps} onChange={(e) => setCsNps(e.target.value)} className="w-full px-3 py-2 rounded-lg bg-[var(--ug-bg)] border border-[var(--ug-border)] text-[var(--ug-text-primary)]">
+              <option value="">Selecione a nota (0–10)...</option>
               {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map((n) => (
                 <option key={n} value={n}>Nota NPS: {n}</option>
               ))}
@@ -1033,19 +1091,23 @@ export function CustomerSuccessWorkspace({
           <button
             type="button"
             onClick={async () => {
-              if (!csName || !csText) return;
+              if (!csName.trim() || !csText.trim() || csNps === "") {
+                showNotice("Informe nome do cliente, nota NPS (0 a 10) e feedback.");
+                return;
+              }
               await apiFetch("/api/v1/customer-success/feedbacks", {
                 method: "POST",
                 body: JSON.stringify({
-                  customer_name: csName,
-                  customer_email: csEmail,
+                  customer_name: csName.trim(),
+                  customer_email: csEmail.trim(),
                   nps_score: Number(csNps),
                   csat_score: Number(csNps) >= 8 ? 5 : 3,
-                  feedback_text: csText,
+                  feedback_text: csText.trim(),
                 }),
               });
               setCsName("");
               setCsEmail("");
+              setCsNps("");
               setCsText("");
               await onReload();
               showNotice("Feedback analisado pelo AI Customer Success!");

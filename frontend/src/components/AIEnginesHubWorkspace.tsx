@@ -146,6 +146,24 @@ export function AIEnginesHubWorkspace({
   const [benchmarkBusy, setBenchmarkBusy] = useState(false);
   const [telemetryData, setTelemetryData] = useState<any>(null);
 
+  const defaultProviderTelemetry = (telemetryData?.providers_telemetry || []).find(
+    (tp: any) => tp.provider_key === defaultProviderKey
+  );
+  const defaultOperationalHealth = String(
+    defaultProviderObj?.operational_health ||
+      (defaultProviderTelemetry?.circuit_breaker_open ? "CIRCUIT_OPEN" : "") ||
+      (hasRealKey ? "HEALTHY" : "UNCONFIGURED")
+  );
+  const anyCircuitOpen = Boolean(
+    (telemetryData?.providers_telemetry || []).some((tp: any) => tp.circuit_breaker_open) ||
+      defaultOperationalHealth === "CIRCUIT_OPEN"
+  );
+  const isDefaultDegraded =
+    defaultOperationalHealth === "CIRCUIT_OPEN" ||
+    defaultOperationalHealth === "DEGRADED" ||
+    Boolean(defaultProviderTelemetry?.circuit_breaker_open);
+  const isDefaultHealthyConnected = hasRealKey && !isDefaultDegraded && defaultOperationalHealth !== "UNCONFIGURED";
+
   useEffect(() => {
     apiFetch("/api/v1/ai/engines-telemetry")
       .then((res) => setTelemetryData(res))
@@ -175,9 +193,20 @@ export function AIEnginesHubWorkspace({
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <StatusPill
-                status={hasRealKey ? "EXECUTED" : "PENDING"}
-                label={hasRealKey ? "Gemini Conectado (Chave Ativa)" : "Aguardando Chave Gratuita (BYO-Key)"}
+                status={isDefaultDegraded ? "FAILED" : isDefaultHealthyConnected ? "EXECUTED" : "PENDING"}
+                label={
+                  defaultOperationalHealth === "CIRCUIT_OPEN" || defaultProviderTelemetry?.circuit_breaker_open
+                    ? `${defaultProviderKey.toUpperCase()}: Circuit Breaker Aberto (Contingência Ativa)`
+                    : isDefaultDegraded
+                    ? `${defaultProviderKey.toUpperCase()}: Degradado (Fallback/Cota)`
+                    : isDefaultHealthyConnected
+                    ? "Gemini Conectado (Operação Saudável)"
+                    : "Aguardando Chave Gratuita (BYO-Key)"
+                }
               />
+              {anyCircuitOpen && (
+                <StatusPill status="PENDING" label="Circuit Breaker Aberto em Provedor" />
+              )}
               <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-[var(--ug-accent-fg)] text-xs font-medium">
                 Política: {translateEnumLabel(aiEnginesConfig.configuration?.cost_policy_mode || "FREE_ONLY")}
               </span>
@@ -239,10 +268,12 @@ export function AIEnginesHubWorkspace({
                 key: "def",
                 label: "Motor Prioritário",
                 value: defaultProviderKey.toUpperCase(),
-                subtext: hasRealKey
-                  ? `Conectado • ${aiEnginesConfig.configuration?.default_text_model}`
+                subtext: isDefaultDegraded
+                  ? `Degradado / Circuit Breaker • ${aiEnginesConfig.configuration?.default_text_model}`
+                  : isDefaultHealthyConnected
+                  ? `Operação saudável • ${aiEnginesConfig.configuration?.default_text_model}`
                   : `Pendente chave • ${aiEnginesConfig.configuration?.default_text_model}`,
-                origin: hasRealKey ? "REAL" : "ESTIMATED",
+                origin: isDefaultHealthyConnected ? "REAL" : "ESTIMATED",
               },
               {
                 key: "policy",

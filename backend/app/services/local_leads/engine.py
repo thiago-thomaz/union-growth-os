@@ -2001,6 +2001,15 @@ def list_whatsapp_contacts(db: Session, tenant_id: int) -> list[dict[str, Any]]:
             linked_crm_ids.add(ld.crm_lead_id)
         if ld.phone_e164:
             existing_e164s.add(ld.phone_e164)
+        has_phone = bool(ld.phone_valid and ld.phone_e164)
+        is_opt_out = ld.whatsapp_status == "OPT_OUT" or ld.status == "OPT_OUT"
+        has_consent = ld.whatsapp_status in ("CONSENT_RECORDED", "WHATSAPP_CONFIRMED") and not is_opt_out
+        eligible = has_phone and not is_opt_out
+        reason = (
+            "Contato bloqueado por opt-out LGPD."
+            if is_opt_out
+            else ("Sem telefone válido (E.164)." if not has_phone else ("Autorizado (LGPD ativo)." if has_consent else "Requer registro de consentimento/base legal LGPD antes do envio."))
+        )
         items.append(
             {
                 "contact_key": f"local:{ld.id}",
@@ -2014,6 +2023,10 @@ def list_whatsapp_contacts(db: Session, tenant_id: int) -> list[dict[str, Any]]:
                 "phone_e164": ld.phone_e164,
                 "phone_country": ld.phone_country or "BR",
                 "phone_valid": bool(ld.phone_valid),
+                "has_valid_phone": has_phone,
+                "has_lgpd_consent": has_consent,
+                "eligible_for_whatsapp": eligible,
+                "eligibility_reason": reason,
                 "phone_verification_status": ld.phone_verification_status or "PHONE_MISSING",
                 "whatsapp_status": ld.whatsapp_status,
                 "status": ld.status,
@@ -2027,7 +2040,16 @@ def list_whatsapp_contacts(db: Session, tenant_id: int) -> list[dict[str, Any]]:
         e164 = norm.get("phone_e164")
         if e164 and e164 in existing_e164s:
             continue
-        wa_st = "OPT_OUT" if crm.opt_out else ("CONSENT_RECORDED" if crm.consent_lgpd else "UNVERIFIED")
+        has_phone = bool(norm.get("phone_valid") and e164)
+        is_opt_out = bool(crm.opt_out)
+        has_consent = bool(crm.consent_lgpd and not is_opt_out)
+        wa_st = "OPT_OUT" if is_opt_out else ("CONSENT_RECORDED" if has_consent else "UNVERIFIED")
+        eligible = has_phone and not is_opt_out
+        reason = (
+            "Contato bloqueado por opt-out LGPD."
+            if is_opt_out
+            else ("Sem telefone válido (E.164)." if not has_phone else ("Autorizado (LGPD ativo)." if has_consent else "Requer registro de consentimento/base legal LGPD antes do envio."))
+        )
         items.append(
             {
                 "contact_key": f"crm:{crm.id}",
@@ -2041,6 +2063,10 @@ def list_whatsapp_contacts(db: Session, tenant_id: int) -> list[dict[str, Any]]:
                 "phone_e164": e164,
                 "phone_country": norm.get("phone_country") or "BR",
                 "phone_valid": bool(norm.get("phone_valid")),
+                "has_valid_phone": has_phone,
+                "has_lgpd_consent": has_consent,
+                "eligible_for_whatsapp": eligible,
+                "eligibility_reason": reason,
                 "phone_verification_status": norm.get("phone_verification_status") or "PHONE_MISSING",
                 "whatsapp_status": wa_st,
                 "status": "OPT_OUT" if crm.opt_out else (crm.qualification_status or "NEW"),

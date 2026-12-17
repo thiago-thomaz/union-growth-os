@@ -28,11 +28,14 @@ export function MarketingCampaignsWorkspace({
   onReload,
   showNotice,
 }: any) {
+  const [planBusy, setPlanBusy] = useState(false);
+  const [campPage, setCampPage] = useState(1);
   const visibleCamps = (marketingData?.campaigns || []).filter((c: any) => {
     const q = (campFilter || "").trim().toLowerCase();
     if (!q) return true;
     return `${c.name || ""} ${c.channel || ""} ${c.status || ""} ${c.objective || ""}`.toLowerCase().includes(q);
   });
+  const pagedCamps = visibleCamps.slice((campPage - 1) * 15, campPage * 15);
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto ug-fade-in">
@@ -45,21 +48,26 @@ export function MarketingCampaignsWorkspace({
         </div>
         <button
           type="button"
+          disabled={planBusy}
           onClick={async () => {
+            if (planBusy) return;
+            setPlanBusy(true);
             try {
-              await apiFetch("/api/v1/agents/AGENT_02_CMO/execute", {
+              const res = await apiFetch("/api/v1/agents/AGENT_02_CMO/execute", {
                 method: "POST",
                 body: JSON.stringify({ task_name: "generate_monthly_marketing_plan" }),
               });
               await onReload();
-              showNotice("Novo Planejamento Mensal de Marketing gerado!");
+              showNotice(res?.summary || "Planejamento Mensal de Marketing atualizado!");
             } catch (err: any) {
               showNotice(err?.message || "Não foi possível gerar planejamento agora.");
+            } finally {
+              setPlanBusy(false);
             }
           }}
-          className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium"
+          className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-medium"
         >
-          Gerar Planejamento Mensal Automático
+          {planBusy ? "Gerando planejamento..." : "Gerar Planejamento Mensal Automático"}
         </button>
       </div>
 
@@ -251,22 +259,25 @@ export function MarketingCampaignsWorkspace({
               description="Preencha o Nome da Campanha acima e clique em Criar Campanha para começar a mensurar ROI."
             />
           ) : (
-            <div className="divide-y divide-[var(--ug-border-subtle)] max-h-96 overflow-y-auto">
-              {visibleCamps.map((c: any) => (
-                <div key={c.id} className="py-3 space-y-1 text-xs tabular-nums">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[var(--ug-text-primary)]">{decodeLegacyHtml(c.name)}</span>
-                    <OriginBadge origin={c.data_origin} />
+            <>
+              <div className="divide-y divide-[var(--ug-border-subtle)]">
+                {pagedCamps.map((c: any) => (
+                  <div key={c.id} className="py-3 space-y-1 text-xs tabular-nums">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[var(--ug-text-primary)]">{decodeLegacyHtml(c.name)}</span>
+                      <OriginBadge origin={c.data_origin} />
+                    </div>
+                    <div className="text-[var(--ug-text-muted)]">
+                      Canal: {c.channel} • Tipo: {translateEnumLabel(c.campaign_type)} • ROI: <strong className="text-[var(--ug-success-fg)]">{formatPercentBR(c.roi_pct)}</strong>
+                    </div>
+                    <div className="text-[var(--ug-text-secondary)]">
+                      Orçamento: {formatBRL(c.budget_planned)} | Gasto Real: {formatBRL(c.spend_real)} | Receita Atribuída: {formatBRL(c.revenue_attributed)}
+                    </div>
                   </div>
-                  <div className="text-[var(--ug-text-muted)]">
-                    Canal: {c.channel} • Tipo: {translateEnumLabel(c.campaign_type)} • ROI: <strong className="text-[var(--ug-success-fg)]">{formatPercentBR(c.roi_pct)}</strong>
-                  </div>
-                  <div className="text-[var(--ug-text-secondary)]">
-                    Orçamento: {formatBRL(c.budget_planned)} | Gasto Real: {formatBRL(c.spend_real)} | Receita Atribuída: {formatBRL(c.revenue_attributed)}
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+              <PaginationBar total={visibleCamps.length} pageSize={15} page={campPage} onPageChange={setCampPage} itemLabel="campanhas" />
+            </>
           )}
         </div>
       </div>
@@ -418,51 +429,85 @@ export function SEOWorkspace({
               </div>
             ) : (
             <div className="divide-y divide-[var(--ug-border-subtle)]">
-              {audits.slice((seoPage - 1) * 10, seoPage * 10).map((a: any) => {
-                const sig = a.technical_signals || a.generated_schema?.technical_signals || {};
-                const prioRecs = a.prioritized_recommendations || a.generated_schema?.prioritized_recommendations || [];
-                return (
-                  <div key={a.id} className="px-5 py-3.5 text-xs space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[var(--ug-accent-fg)] truncate">{a.target_url}</span>
-                      <OriginBadge origin={a.data_origin} />
-                    </div>
-                    <div className="tabular-nums text-[var(--ug-text-secondary)]">
-                      Score: <strong className="text-[var(--ug-success-fg)]">{a.overall_score}/100</strong> • {a.response_time_ms}ms • robots:{" "}
-                      {a.has_robots_txt ? "Sim" : "Não"} • sitemap: {a.has_sitemap_xml ? "Sim" : "Não"}
-                    </div>
-                    {Object.keys(sig).length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 text-xs">
-                        <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
-                          Canonical: {sig.has_canonical ? "OK" : "Ausente"}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
-                          Mobile Viewport: {sig.has_viewport_mobile ? "OK" : "Ausente"}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
-                          OpenGraph: {sig.has_open_graph ? "OK" : "Incompleto"}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)] tabular-nums">
-                          {sig.body_word_count || 0} palavras • H1: {sig.h1_count ?? "-"}
-                        </span>
+              {(() => {
+                const groupedAudits: Array<{ latest: any; history: any[] }> = [];
+                const byUrl: Record<string, number> = {};
+                for (const a of audits) {
+                  const u = String(a.target_url || "").trim().toLowerCase();
+                  if (byUrl[u] === undefined) {
+                    byUrl[u] = groupedAudits.length;
+                    groupedAudits.push({ latest: a, history: [] });
+                  } else {
+                    groupedAudits[byUrl[u]].history.push(a);
+                  }
+                }
+                return groupedAudits.slice((seoPage - 1) * 10, seoPage * 10).map(({ latest: a, history }) => {
+                  const sig = a.technical_signals || a.generated_schema?.technical_signals || {};
+                  const prioRecs = a.prioritized_recommendations || a.generated_schema?.prioritized_recommendations || [];
+                  return (
+                    <div key={a.id} className="px-5 py-3.5 text-xs space-y-2">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-semibold text-[var(--ug-accent-fg)] truncate">{a.target_url}</span>
+                          {history.length > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-[var(--ug-surface-2)] text-[var(--ug-text-muted)] text-xs">
+                              +{history.length} anterior{history.length === 1 ? "" : "es"}
+                            </span>
+                          )}
+                        </div>
+                        <OriginBadge origin={a.data_origin} />
                       </div>
-                    )}
-                    {prioRecs.length > 0 && (
-                      <div className="pt-1 space-y-1">
-                        <div className="text-xs font-semibold text-[var(--ug-warning-fg)]">Correções Priorizadas por Impacto:</div>
-                        {prioRecs.slice(0, 3).map((rec: any) => (
-                          <div key={rec.id} className="text-xs text-[var(--ug-text-muted)]">
-                            • [{translateEnumLabel(rec.priority)} | Impacto {rec.impact_score}/10] {rec.recommendation}
+                      <div className="tabular-nums text-[var(--ug-text-secondary)]">
+                        Score: <strong className="text-[var(--ug-success-fg)]">{a.overall_score}/100</strong> • {a.response_time_ms}ms • robots:{" "}
+                        {a.has_robots_txt ? "Sim" : "Não"} • sitemap: {a.has_sitemap_xml ? "Sim" : "Não"}
+                      </div>
+                      {Object.keys(sig).length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 text-xs">
+                          <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
+                            Canonical: {sig.has_canonical ? "OK" : "Ausente"}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
+                            Mobile Viewport: {sig.has_viewport_mobile ? "OK" : "Ausente"}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)]">
+                            OpenGraph: {sig.has_open_graph ? "OK" : "Incompleto"}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-[var(--ug-surface-2)] border border-[var(--ug-border-subtle)] text-[var(--ug-text-secondary)] tabular-nums">
+                            {sig.body_word_count || 0} palavras • H1: {sig.h1_count ?? "-"}
+                          </span>
+                        </div>
+                      )}
+                      {prioRecs.length > 0 && (
+                        <div className="pt-1 space-y-1">
+                          <div className="text-xs font-semibold text-[var(--ug-warning-fg)]">Correções Priorizadas por Impacto:</div>
+                          {prioRecs.slice(0, 3).map((rec: any) => (
+                            <div key={rec.id} className="text-xs text-[var(--ug-text-muted)]">
+                              • [{translateEnumLabel(rec.priority)} | Impacto {rec.impact_score}/10] {rec.recommendation}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <div className="text-[var(--ug-text-muted)]">
+                        Sugestão Title: <span className="text-[var(--ug-text-primary)]">{decodeLegacyHtml(a.suggested_title)}</span>
+                      </div>
+                      {history.length > 0 && (
+                        <details className="pt-1">
+                          <summary className="cursor-pointer text-xs text-[var(--ug-accent-fg)] hover:underline">
+                            Ver histórico desta URL ({history.length} execução{history.length === 1 ? "" : "ões"})
+                          </summary>
+                          <div className="mt-2 pl-3 border-l border-[var(--ug-border-subtle)] space-y-1">
+                            {history.slice(0, 6).map((h: any) => (
+                              <div key={h.id} className="text-xs text-[var(--ug-text-muted)] tabular-nums">
+                                Score {h.overall_score}/100 • {h.response_time_ms}ms
+                              </div>
+                            ))}
                           </div>
-                        ))}
-                      </div>
-                    )}
-                    <div className="text-[var(--ug-text-muted)]">
-                      Sugestão Title: <span className="text-[var(--ug-text-primary)]">{decodeLegacyHtml(a.suggested_title)}</span>
+                        </details>
+                      )}
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                });
+              })()}
             </div>
             )}
             <div className="px-5 py-3 border-t border-[var(--ug-border-subtle)]">
@@ -991,10 +1036,12 @@ export function SocialAndContentWorkspace({
           </div>
           <div>
             <label htmlFor="ug-cal-date-input" className="block text-xs font-medium text-[var(--ug-text-secondary)] mb-1">
-              Data e Hora (AAAA-MM-DD HH:MM)
+              Data e Hora Programada *
             </label>
             <input
               id="ug-cal-date-input"
+              type="datetime-local"
+              min={new Date().toISOString().slice(0, 16)}
               value={calDate}
               onChange={(e) => setCalDate(e.target.value)}
               className="ug-input"
@@ -1004,8 +1051,8 @@ export function SocialAndContentWorkspace({
             type="button"
             disabled={calBusy === "create"}
             onClick={async () => {
-              if (!calTitle.trim()) {
-                showNotice("Informe o Título da Publicação antes de agendar.");
+              if (!calTitle.trim() || !calDate.trim()) {
+                showNotice("Informe o Título e a Data/Hora da Publicação antes de agendar.");
                 return;
               }
               setCalBusy("create");
@@ -1016,7 +1063,7 @@ export function SocialAndContentWorkspace({
                     title: calTitle.trim(),
                     platform: calPlatform,
                     content_format: calFormat,
-                    scheduled_for: calDate,
+                    scheduled_for: calDate.replace("T", " "),
                     auto_generate_copy: true,
                   }),
                 });
@@ -1316,26 +1363,51 @@ export function CreativeCopyAndGrowthLabWorkspace({
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {pagedCreative.map((asset: any) => (
             <div key={asset.id} className="ug-card rounded-xl overflow-hidden flex flex-col">
-              {asset.preview_data_uri && (
-                <img src={asset.preview_data_uri} alt={asset.title} className="w-full h-56 object-contain bg-[var(--ug-bg)] border-b border-[var(--ug-border-subtle)]" />
+              {asset.preview_data_uri ? (
+                <img src={asset.preview_data_uri} alt={asset.title} loading="lazy" className="w-full h-48 object-contain bg-[var(--ug-bg)] border-b border-[var(--ug-border-subtle)]" />
+              ) : (
+                <div className="w-full h-36 bg-[var(--ug-bg)] border-b border-[var(--ug-border-subtle)] flex flex-col items-center justify-center px-4 text-center gap-1">
+                  <span className="text-xs font-semibold text-[var(--ug-accent-fg)]">{translateEnumLabel(asset.asset_type)}</span>
+                  <span className="text-xs text-[var(--ug-text-muted)] truncate max-w-full">{asset.dimensions} • PNG armazenado no servidor</span>
+                </div>
               )}
               <div className="p-4 space-y-2 text-xs flex-1">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-[var(--ug-accent-fg)]">{translateEnumLabel(asset.asset_type)}</span>
                   <span className="text-[var(--ug-text-muted)]">{asset.dimensions}</span>
                 </div>
                 <div className="font-semibold text-[var(--ug-text-primary)] text-sm">{decodeLegacyHtml(asset.title)}</div>
                 <div className="text-xs text-[var(--ug-success-fg)]">{asset.license_info}</div>
-                {asset.preview_data_uri && (
-                  <a href={asset.preview_data_uri} download={`${asset.title}.png`} className="inline-block mt-2 px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] text-xs">
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const token = typeof window !== "undefined" ? localStorage.getItem("ug_token") || "" : "";
+                      const resp = await fetch(asset.image_url || `/api/v1/creative/assets/${asset.id}/image`, {
+                        headers: token ? { Authorization: `Bearer ${token}` } : {},
+                      });
+                      if (!resp.ok) {
+                        showNotice("Arquivo de imagem não encontrado.");
+                        return;
+                      }
+                      const blob = await resp.blob();
+                      const blobUrl = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = blobUrl;
+                      a.download = `${asset.title || "criativo"}.png`;
+                      a.click();
+                      URL.revokeObjectURL(blobUrl);
+                    }}
+                    className="inline-block px-3 py-1.5 rounded-lg border border-[var(--ug-border)] hover:bg-[var(--ug-surface-hover)] text-[var(--ug-text-primary)] text-xs font-medium"
+                  >
                     Baixar PNG Original
-                  </a>
-                )}
+                  </button>
+                </div>
               </div>
             </div>
           ))}
         </div>
-        <PaginationBar total={(creativeData || []).length} pageSize={12} page={crePage} onPageChange={setCrePage} itemLabel="criativos" />
+        <PaginationBar total={creativeData.length} pageSize={9} page={crePage} onPageChange={setCrePage} itemLabel="criativos" />
       </div>
     );
   }
@@ -1447,7 +1519,7 @@ export function CreativeCopyAndGrowthLabWorkspace({
             </div>
           ))}
         </div>
-        <PaginationBar total={(creativeData || []).length} pageSize={12} page={crePage} onPageChange={setCrePage} itemLabel="criativos" />
+        <PaginationBar total={creativeData.length} pageSize={9} page={crePage} onPageChange={setCrePage} itemLabel="criativos" />
       </div>
     );
   }

@@ -668,10 +668,27 @@ def _resolve_tenant_marketing_context(
         "UNION_PARTNERS": "Curadoria Técnica, Comparativos & Ofertas Verificadas",
     }
 
+    req_company = re.sub(r"\s+", " ", (company_name or "").strip()).lower()
+    req_niche = re.sub(r"\s+", " ", (niche or "").strip()).lower()
+    if req_company and tenant:
+        other_tenants = db.query(Tenant).filter(Tenant.id != tenant.id).all()
+        for ot in other_tenants:
+            ot_names = {
+                re.sub(r"\s+", " ", (ot.brand_name or "").strip()).lower(),
+                re.sub(r"\s+", " ", (ot.name or "").strip()).lower(),
+            }
+            if req_company in ot_names and req_company not in {
+                re.sub(r"\s+", " ", (tenant.brand_name or "").strip()).lower(),
+                re.sub(r"\s+", " ", (tenant.name or "").strip()).lower(),
+            }:
+                raise ValueError("Violação de isolamento multi-tenant: a marca informada pertence a outro workspace.")
+            if req_niche and ot.niche and req_niche == re.sub(r"\s+", " ", ot.niche.strip()).lower() and req_niche != re.sub(r"\s+", " ", (tenant.niche or "").strip()).lower():
+                raise ValueError("Violação de isolamento multi-tenant: contexto de nicho pertence a outro workspace.")
+
     brand_name = (
-        company_name.strip()
-        or (tenant.brand_name.strip() if tenant and tenant.brand_name else "")
+        (tenant.brand_name.strip() if tenant and tenant.brand_name else "")
         or (tenant.name.strip() if tenant and tenant.name else "")
+        or company_name.strip()
         or "Sua Empresa"
     )
     site_url = (tenant.domain.strip() if tenant and tenant.domain else "")
@@ -681,12 +698,12 @@ def _resolve_tenant_marketing_context(
     is_default_niche = raw_tenant_niche in ("", "Tecnologia & B2B SaaS")
     unit_req = business_unit_code.strip().upper()
 
-    if niche.strip():
+    if raw_tenant_niche and (not niche.strip() or niche.strip().lower() == raw_tenant_niche.lower()):
+        niche_label = raw_tenant_niche
+    elif niche.strip():
         niche_label = niche.strip()
     elif unit_req in unit_prefixes and (unit_req != "UNION_TECH" or is_default_niche):
         niche_label = unit_prefixes[unit_req]
-    elif raw_tenant_niche:
-        niche_label = raw_tenant_niche
     else:
         niche_label = "Serviços & Soluções Digitais"
 
@@ -1546,7 +1563,7 @@ def get_operational_dashboard_service(
         "total_items": db.query(EditorialCalendarItem).filter(EditorialCalendarItem.tenant_id == tenant_id).count(),
         "published": db.query(EditorialCalendarItem).filter(EditorialCalendarItem.tenant_id == tenant_id, EditorialCalendarItem.publish_status == "PUBLISHED").count(),
         "scheduled": db.query(EditorialCalendarItem).filter(EditorialCalendarItem.tenant_id == tenant_id, EditorialCalendarItem.publish_status == "QUEUED").count(),
-        "waiting_approval": db.query(EditorialCalendarItem).filter(EditorialCalendarItem.tenant_id == tenant_id, EditorialCalendarItem.approval_status == "PENDING_REVIEW").count(),
+        "waiting_approval": db.query(EditorialCalendarItem).filter(EditorialCalendarItem.tenant_id == tenant_id, EditorialCalendarItem.approval_status.in_(["PENDING", "PENDING_REVIEW", "AWAITING_APPROVAL"]), EditorialCalendarItem.publish_status != "PUBLISHED").count(),
         "pending_credentials": db.query(EditorialCalendarItem).filter(EditorialCalendarItem.tenant_id == tenant_id, EditorialCalendarItem.publish_status == "WAITING_CREDENTIALS").count(),
         "content_factory_planned": db.query(ContentFactoryItem).filter(ContentFactoryItem.tenant_id == tenant_id).count(),
     }

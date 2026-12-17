@@ -66,10 +66,14 @@ def growth_os_fast_bootstrap(
     from app.api.routes import get_dashboard_overview, get_me
 
     tid = get_active_tenant_id(user)
+    me_payload = get_me(user=user, db=db)
+    effective_mode = data_mode
+    if not effective_mode or effective_mode.strip().upper() not in ("PRODUCTION", "SIMULATION"):
+        effective_mode = me_payload.get("user", {}).get("data_mode", "PRODUCTION")
     return {
-        "me": get_me(user=user, db=db),
-        "overview": get_dashboard_overview(period=period, data_mode=data_mode, user=user, db=db),
-        "command_center": get_growth_command_center_service(db, tenant_id=tid),
+        "me": me_payload,
+        "overview": get_dashboard_overview(period=period, data_mode=effective_mode, user=user, db=db),
+        "command_center": get_growth_command_center_service(db, tenant_id=tid, data_mode=effective_mode),
         "activation_retention": get_activation_and_retention_service(db, tenant_id=tid),
         "ceo_daily_plan": get_ceo_daily_plan_service(db, tenant_id=tid),
         "version_info": get_system_version_payload(db),

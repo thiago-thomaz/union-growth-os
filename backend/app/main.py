@@ -34,6 +34,8 @@ async def lifespan(app: FastAPI):
     db = SessionLocal()
     try:
         ensure_initial_workspace_seeded(db)
+        from app.services.startup_hygiene import run_startup_hygiene_and_deduplication
+        run_startup_hygiene_and_deduplication(db)
         sync_release_records_service(db)
     finally:
         db.close()
@@ -85,6 +87,8 @@ async def security_headers_middleware(request: Request, call_next):
         "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; "
         "script-src 'self' 'unsafe-inline'; connect-src 'self' https:; frame-ancestors 'self'",
     )
+    if "server" in response.headers:
+        del response.headers["server"]
     if request.url.path.startswith("/api/"):
         response.headers.setdefault("Cache-Control", "no-store")
     return response

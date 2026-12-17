@@ -105,9 +105,9 @@ export const PRIMARY_AREAS: AreaConfig[] = [
       { id: "local_leads", label: "Prospecção Inteligente", shortDesc: "Busca no Google Places e fontes abertas com deduplicação", legacyNum: "13L" },
       { id: "whatsapp", label: "Central de WhatsApp", shortDesc: "Conversas, fluxo guiado, modelos, fila e API Meta", legacyNum: "13W" },
       { id: "commercial", label: "Pipeline & Vendas", shortDesc: "Funil comercial e negociações ativas", legacyNum: "14" },
-      { id: "multibusiness", label: "Propostas, Contratos & 3 Unidades", shortDesc: "Propostas PDF, ofertas e cobranças", legacyNum: "17M" },
-      { id: "cs", label: "Relacionamento & CS", shortDesc: "Satisfação, saúde do cliente e retenção", legacyNum: "17" },
-      { id: "competitors", label: "Concorrentes", shortDesc: "Monitoramento ético de mercado", legacyNum: "15" },
+      { id: "multibusiness", label: "Propostas & Contratos", shortDesc: "Propostas PDF, ofertas, contratos e 3 unidades", legacyNum: "17M" },
+      { id: "cs", label: "Relacionamento & CS", shortDesc: "Satisfação NPS oficial, risco de churn e retenção", legacyNum: "17" },
+      { id: "competitors", label: "Concorrentes", shortDesc: "Monitoramento ético de sites públicos", legacyNum: "15" },
     ],
   },
   {
@@ -122,7 +122,7 @@ export const PRIMARY_AREAS: AreaConfig[] = [
       { id: "content_factory", label: "Fábrica de Conteúdo", shortDesc: "Produção mensal em lote (30 dias)", legacyNum: "06" },
       { id: "social", label: "Calendário & Redes", shortDesc: "Agenda editorial e publicação assistida", legacyNum: "05/18" },
       { id: "seo", label: "SEO & Artigos", shortDesc: "Auditoria técnica do site, palavras-chave e blog", legacyNum: "04" },
-      { id: "creative", label: "Criativos", shortDesc: "Peças visuais e roteiros", legacyNum: "10" },
+      { id: "creative", label: "Estúdio Criativo", shortDesc: "Peças visuais e roteiros", legacyNum: "10" },
       { id: "copywriter", label: "Copywriting A/B", shortDesc: "Textos persuasivos e testes A/B", legacyNum: "11", advancedOnly: true },
       { id: "growth", label: "Growth & Testes", shortDesc: "Experimentos de conversão", legacyNum: "12", advancedOnly: true },
     ],
@@ -132,11 +132,11 @@ export const PRIMARY_AREAS: AreaConfig[] = [
     label: "Inteligência Artificial",
     description: "Equipe de agentes, serviços de IA e automações 24/7.",
     defaultView: "ai_team_overview",
-    primaryCtaLabel: "Serviços de IA",
+    primaryCtaLabel: "Provedores de IA",
     primaryCtaTarget: "ai_engines",
     subtabs: [
       { id: "ai_team_overview", label: "Visão & Agentes", shortDesc: "Papel dos 12 agentes e autonomia" },
-      { id: "ai_engines", label: "Modelos & Provedores", shortDesc: "Serviços de IA conectados (Gemini gratuito, Groq e limites)", legacyNum: "25", advancedOnly: true },
+      { id: "ai_engines", label: "Provedores de IA", shortDesc: "Serviços de IA conectados (Gemini gratuito, Groq e limites)", legacyNum: "25", advancedOnly: true },
       { id: "ceo", label: "AI CEO & Estratégia", shortDesc: "Briefings executivos e metas", legacyNum: "02" },
       { id: "automations", label: "Automações 24/7", shortDesc: "Rotinas automáticas em linguagem natural", legacyNum: "19" },
       { id: "operational247", label: "Monitoramento & Alertas", shortDesc: "Saúde contínua das rotinas e custos", legacyNum: "08", advancedOnly: true },
@@ -152,13 +152,66 @@ export const PRIMARY_AREAS: AreaConfig[] = [
     primaryCtaTarget: "reports",
     subtabs: [
       { id: "finance", label: "Financeiro & ROI", shortDesc: "Receita real vs importada, custos e margem", legacyNum: "16" },
-      { id: "reports", label: "Relatórios", shortDesc: "Indicadores, funil e atribuição", legacyNum: "21" },
+      { id: "reports", label: "Relatórios & Analytics", shortDesc: "Indicadores, funil e atribuição", legacyNum: "21" },
       { id: "integrations", label: "Integrações", shortDesc: "Conectar ferramentas externas", legacyNum: "22" },
-      { id: "settings", label: "Configurações & Planos", shortDesc: "Marca, empresas e autonomia", legacyNum: "23" },
+      { id: "settings", label: "Configurações & Empresas", shortDesc: "Marca, empresas e autonomia", legacyNum: "23" },
       { id: "audit", label: "Auditoria & Logs", shortDesc: "Histórico completo de ações e segurança", legacyNum: "24", advancedOnly: true },
     ],
   },
 ];
+
+export const VIEW_TO_PATH: Record<LegacyMenuId, string> = {
+  overview: "/visao-geral",
+  dashboard: "/visao-geral",
+  my_work: "/trabalho",
+  approvals: "/trabalho/aprovacoes",
+  ceo_plan: "/trabalho/plano-diario",
+  crm: "/comercial/leads",
+  local_leads: "/comercial/prospeccao",
+  whatsapp: "/comercial/whatsapp",
+  commercial: "/comercial/pipeline",
+  multibusiness: "/comercial/propostas",
+  cs: "/comercial/relacionamento",
+  competitors: "/comercial/concorrentes",
+  marketing: "/marketing/campanhas",
+  content_factory: "/marketing/fabrica",
+  social: "/marketing/calendario",
+  calendar: "/marketing/calendario",
+  seo: "/marketing/seo",
+  creative: "/marketing/criativos",
+  copywriter: "/marketing/copywriter",
+  growth: "/marketing/growth",
+  ai_team_overview: "/ia/equipe",
+  ai_engines: "/ia/provedores",
+  ceo: "/ia/ceo",
+  automations: "/ia/automacoes",
+  operational247: "/ia/monitoramento",
+  pilot7d: "/ia/piloto",
+  finance: "/gestao/financeiro",
+  reports: "/gestao/relatorios",
+  integrations: "/gestao/integracoes",
+  settings: "/configuracoes",
+  audit: "/gestao/auditoria",
+  all_resources: "/recursos",
+};
+
+export function getViewFromPath(pathname: string): LegacyMenuId | null {
+  const clean = pathname.replace(/\/+$/, "") || "/";
+  if (clean === "/" || clean === "/visao-geral" || clean === "/dashboard" || clean === "/dashboard-executivo") {
+    return "overview";
+  }
+  if (clean === "/gestao/configuracoes") return "settings";
+  for (const [viewId, routePath] of Object.entries(VIEW_TO_PATH)) {
+    if (clean === routePath) return viewId as LegacyMenuId;
+  }
+  return null;
+}
+
+export function getPageTitleForView(viewId: LegacyMenuId, brandName?: string): string {
+  const meta = getResourceMeta(viewId);
+  const viewTitle = meta ? meta.name.split(" — ")[0] : "Visão geral";
+  return brandName ? `${viewTitle} — ${brandName} | UNION GROWTH OS` : `${viewTitle} — UNION GROWTH OS`;
+}
 
 export const RESOURCE_CATALOG: ResourceCatalogItem[] = [
   { id: "overview", area: "inicio", category: "Início & Trabalho", legacyNum: "01", name: "Visão geral — Central Executiva", description: "KPIs executivos, prioridades de hoje, ASK UNION e operação dos 12 agentes em squads.", keywords: ["inicio", "home", "visao geral", "dashboard", "executivo", "kpis", "squads"], statusHint: "OPERATIONAL" },

@@ -870,6 +870,25 @@ class ConversationalAutomationRequest(BaseModel):
     approve_create: bool = False
 
 
+class UserPreferencesUpdateRequest(BaseModel):
+    data_mode: Literal["PRODUCTION", "SIMULATION"] | None = None
+    ui_mode: Literal["SIMPLE", "ADVANCED"] | None = None
+    dismiss_p0_hours: int | None = Field(default=None, ge=1, le=72)
+
+
+class ApprovalBatchItem(BaseModel):
+    item_id: str
+    item_kind: Literal["APPROVAL_REQUEST", "CALENDAR_ITEM"] = "APPROVAL_REQUEST"
+
+
+class ApprovalBatchDecisionRequest(BaseModel):
+    items: list[ApprovalBatchItem] = Field(min_length=1, max_length=100)
+    decision: Literal["APPROVE", "REJECT"]
+    review_notes: str = ""
+    confirmation_token: str | None = None
+
+
+
 
 
 

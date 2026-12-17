@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Search, ArrowRight, Command, Sparkles, Users, Megaphone, FileText, ShieldCheck, Plug, X } from "lucide-react";
+import { useAccessibleDialog } from "@/components/DesignSystem";
 import { LegacyMenuId, RESOURCE_CATALOG } from "@/lib/navigation";
 import { formatBRL } from "@/lib/formatters";
 import { translateAgentLabel, translateEnumLabel } from "@/lib/plainLanguage";
@@ -52,30 +53,45 @@ export function CommandCenter({
     }
   }, [open]);
 
+  const norm = (s: string) =>
+    s
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[&/\\|,.;:()[\]{}_-]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+
+  const matchesQuery = (haystack: string, qNorm: string) => {
+    if (!qNorm) return true;
+    const h = norm(haystack);
+    const tokens = qNorm.split(" ").filter(Boolean);
+    return tokens.every((tok) => h.includes(tok));
+  };
+
   const results = useMemo<SearchResultItem[]>(() => {
-    const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    const q = norm(query.trim());
+    const q = norm(query);
     const out: SearchResultItem[] = [];
 
     const quickActions: SearchResultItem[] = [
       { id: "act-lead", group: "Ações Rápidas", title: "Cadastrar Novo Lead no CRM", subtitle: "Comercial → Leads & CRM", targetMenu: "crm", badge: "Ação" },
       { id: "act-camp", group: "Ações Rápidas", title: "Criar Nova Campanha de Marketing", subtitle: "Marketing → Campanhas", targetMenu: "marketing", badge: "Ação" },
       { id: "act-seo", group: "Ações Rápidas", title: "Executar Auditoria Técnica SEO", subtitle: "Marketing → SEO & Artigos", targetMenu: "seo", badge: "Ação" },
-      { id: "act-gemini", group: "Ações Rápidas", title: "Configurar ou Testar Motor Google Gemini", subtitle: "IA → Modelos & Provedores", targetMenu: "ai_engines", badge: "IA" },
-      { id: "act-prop", group: "Ações Rápidas", title: "Gerar Proposta Comercial ou Ver PDF", subtitle: "Comercial → Propostas & 3 Unidades", targetMenu: "multibusiness", badge: "Comercial" },
+      { id: "act-gemini", group: "Ações Rápidas", title: "Configurar ou Testar Motor Google Gemini", subtitle: "IA → Provedores de IA", targetMenu: "ai_engines", badge: "IA" },
+      { id: "act-prop", group: "Ações Rápidas", title: "Gerar Proposta Comercial ou Ver PDF", subtitle: "Comercial → Propostas & Contratos", targetMenu: "multibusiness", badge: "Comercial" },
       { id: "act-fin", group: "Ações Rápidas", title: "Consultar Caixa, Receita & Pagamentos", subtitle: "Gestão → Financeiro", targetMenu: "finance", badge: "Financeiro" },
       { id: "act-auto", group: "Ações Rápidas", title: "Ver Automações & Regras Ativas", subtitle: "IA → Automações", targetMenu: "automations", badge: "Rotina" },
       { id: "act-rep", group: "Ações Rápidas", title: "Ver Relatório Executivo & Backup", subtitle: "Gestão → Relatórios", targetMenu: "reports", badge: "Gestão" },
     ];
     for (const act of quickActions) {
-      if (!q || norm(`${act.title} ${act.subtitle}`).includes(q)) {
+      if (matchesQuery(`${act.title} ${act.subtitle}`, q)) {
         out.push(act);
       }
     }
 
     for (const mod of RESOURCE_CATALOG) {
-      const hay = norm(`${mod.name} ${mod.description} ${mod.category} ${mod.keywords.join(" ")}`);
-      if (!q || hay.includes(q)) {
+      const hay = `${mod.name} ${mod.description} ${mod.category} ${mod.keywords.join(" ")}`;
+      if (matchesQuery(hay, q)) {
         out.push({
           id: `mod-${mod.id}`,
           group: "Recursos",
@@ -88,8 +104,8 @@ export function CommandCenter({
     }
 
     for (const l of (crmData?.leads || []).slice(0, 40)) {
-      const hay = norm(`${l.full_name} ${l.company_name || ""} ${l.email || ""}`);
-      if (q && hay.includes(q)) {
+      const hay = `${l.full_name} ${l.company_name || ""} ${l.email || ""}`;
+      if (q && matchesQuery(hay, q)) {
         out.push({
           id: `lead-${l.id}`,
           group: "Leads no CRM",
@@ -102,8 +118,8 @@ export function CommandCenter({
     }
 
     for (const c of (marketingData?.campaigns || []).slice(0, 40)) {
-      const hay = norm(`${c.name} ${c.channel || ""} ${c.campaign_type || ""}`);
-      if (q && hay.includes(q)) {
+      const hay = `${c.name} ${c.channel || ""} ${c.campaign_type || ""}`;
+      if (q && matchesQuery(hay, q)) {
         out.push({
           id: `camp-${c.id}`,
           group: "Campanhas",
@@ -116,8 +132,8 @@ export function CommandCenter({
     }
 
     for (const p of (mbDashboard?.proposals || []).slice(0, 25)) {
-      const hay = norm(`${p.proposal_number} ${p.client_company} ${p.client_name} ${p.status}`);
-      if (q && hay.includes(q)) {
+      const hay = `${p.proposal_number} ${p.client_company} ${p.client_name} ${p.status}`;
+      if (q && matchesQuery(hay, q)) {
         out.push({
           id: `prop-${p.id}`,
           group: "Propostas Comerciais",
@@ -130,8 +146,8 @@ export function CommandCenter({
     }
 
     for (const cf of (contentFactoryItems || []).slice(0, 30)) {
-      const hay = norm(`${cf.title || ""} ${cf.channel || ""} ${cf.theme || ""}`);
-      if (q && hay.includes(q)) {
+      const hay = `${cf.title || ""} ${cf.channel || ""} ${cf.theme || ""}`;
+      if (q && matchesQuery(hay, q)) {
         out.push({
           id: `cf-${cf.id}`,
           group: "Conteúdos",
@@ -144,7 +160,7 @@ export function CommandCenter({
     }
 
     for (const ap of (approvalsData || []).slice(0, 20)) {
-      if (q && norm(`${ap.title} ${ap.action_type}`).includes(q)) {
+      if (q && matchesQuery(`${ap.title} ${ap.action_type}`, q)) {
         out.push({
           id: `ap-${ap.id}`,
           group: "Aprovações",
@@ -157,7 +173,7 @@ export function CommandCenter({
     }
 
     for (const intg of integrationsData || []) {
-      if (q && norm(`${intg.provider_name} ${intg.provider_key}`).includes(q)) {
+      if (q && matchesQuery(`${intg.provider_name} ${intg.provider_key}`, q)) {
         const canonical = intg.unified_status || (intg.status === "CONNECTED" ? "CONNECTED" : "UNCONFIGURED");
         out.push({
           id: `intg-${intg.provider_key}`,
@@ -171,8 +187,8 @@ export function CommandCenter({
     }
 
     for (const d of (crmData?.deals || []).slice(0, 40)) {
-      const hay = norm(`${d.title || ""} ${d.stage || ""} ${d.next_action || ""}`);
-      if (q && hay.includes(q)) {
+      const hay = `${d.title || ""} ${d.stage || ""} ${d.next_action || ""}`;
+      if (q && matchesQuery(hay, q)) {
         out.push({
           id: `deal-${d.id}`,
           group: "Pipeline & Negociações",
@@ -219,6 +235,9 @@ export function CommandCenter({
     setActiveIndex(0);
   }, [query]);
 
+  const panelRef = useRef<HTMLDivElement>(null);
+  useAccessibleDialog(open, panelRef, onClose);
+
   if (!open) return null;
 
   const grouped = results.reduce<Record<string, SearchResultItem[]>>((acc, item) => {
@@ -264,7 +283,9 @@ export function CommandCenter({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl ug-surface border border-[var(--ug-border)] rounded-2xl shadow-2xl overflow-hidden ug-fade-in"
+        ref={panelRef}
+        tabIndex={-1}
+        className="w-full max-w-2xl ug-surface border border-[var(--ug-border)] rounded-2xl shadow-2xl overflow-hidden ug-fade-in focus:outline-none"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
